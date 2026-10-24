@@ -1,4 +1,5 @@
 use std::marker::PhantomData;
+use std::ops::{Add, Div, Mul, Sub};
 
 use crate::{CurrencyKind, Mode, Money, Rounded};
 
@@ -19,6 +20,58 @@ where
     /// Minor-unit amount stored in this value.
     pub const fn minor_units(&self) -> T {
         self.value
+    }
+}
+
+impl<C, T> Add for Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: Copy + Add<Output = T>,
+{
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self::from_minor_units(self.value + rhs.value)
+    }
+}
+
+impl<C, T> Sub for Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: Copy + Sub<Output = T>,
+{
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self::from_minor_units(self.value - rhs.value)
+    }
+}
+
+impl<C, T, S> Mul<S> for Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: Copy + Mul<S, Output = T>,
+{
+    type Output = Self;
+
+    fn mul(self, rhs: S) -> Self::Output {
+        Self::from_minor_units(self.value * rhs)
+    }
+}
+
+impl<C, T, S> Div<S> for Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: Copy + Div<S, Output = T>,
+{
+    type Output = Self;
+
+    fn div(self, rhs: S) -> Self::Output {
+        Self::from_minor_units(self.value / rhs)
     }
 }
 
@@ -51,6 +104,21 @@ mod tests {
         let high = Money::<Usd, Rounded<i32>>::from_minor_units(99);
         assert!(low < high);
         assert_eq!(low.cmp(&high), std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn add_and_sub_minor_units() {
+        let a = Money::<Usd, Rounded<i32>>::from_minor_units(100);
+        let b = Money::<Usd, Rounded<i32>>::from_minor_units(40);
+        assert_eq!((a + b).minor_units(), 140);
+        assert_eq!((a - b).minor_units(), 60);
+    }
+
+    #[test]
+    fn mul_and_div_by_scalar() {
+        let price = Money::<Usd, Rounded<i32>>::from_minor_units(199);
+        assert_eq!((price * 3).minor_units(), 597);
+        assert_eq!((price / 2).minor_units(), 99);
     }
 
     #[test]
