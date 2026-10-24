@@ -1,3 +1,4 @@
+use std::any::type_name;
 use std::marker::PhantomData;
 
 mod mode;
@@ -6,10 +7,10 @@ mod money;
 pub use mode::Rounded;
 
 pub trait Mode {
-    type Container: Copy + PartialEq + Eq + std::fmt::Debug;
+    type Container: Copy + PartialEq + Eq;
 }
 
-pub trait CurrencyKind: std::fmt::Debug {}
+pub trait CurrencyKind {}
 
 pub struct Currency<'a> {
     code: &'a str,
@@ -17,10 +18,32 @@ pub struct Currency<'a> {
 }
 
 #[repr(transparent)]
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq)]
 pub struct Money<C: CurrencyKind, M: Mode> {
     value: M::Container,
     currency: PhantomData<C>,
+}
+
+impl<C, M> std::fmt::Debug for Money<C, M>
+where
+    C: CurrencyKind,
+    M: Mode,
+    <M as Mode>::Container: std::fmt::Debug,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Money")
+            .field("value", &self.value)
+            .field("currency", &CurrencyName::<C>(PhantomData))
+            .finish()
+    }
+}
+
+struct CurrencyName<C: CurrencyKind>(PhantomData<C>);
+
+impl<C: CurrencyKind> std::fmt::Debug for CurrencyName<C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(type_name::<C>())
+    }
 }
 
 pub struct AnyMoney<'a, M: Mode> {

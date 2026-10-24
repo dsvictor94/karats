@@ -30,7 +30,6 @@ mod tests {
     use super::*;
     use crate::CurrencyKind;
 
-    #[derive(Debug)]
     struct Usd;
     impl CurrencyKind for Usd {}
 

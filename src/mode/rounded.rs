@@ -1,3 +1,4 @@
+use std::cmp::{Eq, PartialEq};
 use std::marker::PhantomData;
 
 use crate::Mode;
@@ -8,7 +9,10 @@ use crate::Mode;
 /// `1.9` becomes `1`, and `-1.9` becomes `-1`.
 pub struct Rounded<T>(PhantomData<fn(T)>);
 
-impl<T> Mode for Rounded<T> {
+impl<T> Mode for Rounded<T>
+where
+    T: Copy + PartialEq + Eq,
+{
     type Container = T;
 }
 
