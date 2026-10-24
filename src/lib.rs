@@ -1,6 +1,7 @@
 use std::marker::PhantomData;
 
 mod mode;
+mod money;
 
 pub use mode::Rounded;
 

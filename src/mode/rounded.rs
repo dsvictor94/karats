@@ -2,7 +2,10 @@ use std::marker::PhantomData;
 
 use crate::Mode;
 
-/// Whole minor units; fractional amounts are rounded before storage.
+/// Stores amounts as whole minor units.
+///
+/// When converting from fractional values, rounding is **toward zero** (truncation):
+/// `1.9` becomes `1`, and `-1.9` becomes `-1`.
 pub struct Rounded<T>(PhantomData<fn(T)>);
 
 impl<T> Mode for Rounded<T> {
