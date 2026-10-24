@@ -1,4 +1,5 @@
-use std::cmp::{Eq, PartialEq};
+use std::cmp::{Eq, Ord, PartialEq, PartialOrd};
+use std::hash::Hash;
 use std::marker::PhantomData;
 
 use crate::Mode;
@@ -11,7 +12,7 @@ pub struct Rounded<T>(PhantomData<fn(T)>);
 
 impl<T> Mode for Rounded<T>
 where
-    T: Copy + PartialEq + Eq,
+    T: Copy + PartialEq + Eq + PartialOrd + Ord + Hash,
 {
     type Container = T;
 }

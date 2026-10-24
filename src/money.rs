@@ -58,4 +58,27 @@ mod tests {
         assert!(s.contains("42"));
         assert!(s.contains("Usd"));
     }
+
+    #[test]
+    fn orders_by_minor_units() {
+        let low = Money::<Usd, Rounded<i32>>::from_minor_units(10);
+        let high = Money::<Usd, Rounded<i32>>::from_minor_units(99);
+        assert!(low < high);
+        assert_eq!(low.cmp(&high), std::cmp::Ordering::Less);
+    }
+
+    #[test]
+    fn hashes_equal_amounts() {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        let a = Money::<Usd, Rounded<i32>>::from_minor_units(100);
+        let b = Money::<Usd, Rounded<i32>>::from_minor_units(100);
+
+        let mut hasher_a = DefaultHasher::new();
+        let mut hasher_b = DefaultHasher::new();
+        a.hash(&mut hasher_a);
+        b.hash(&mut hasher_b);
+        assert_eq!(hasher_a.finish(), hasher_b.finish());
+    }
 }
