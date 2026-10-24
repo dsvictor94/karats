@@ -8,6 +8,7 @@ use crate::Mode;
 ///
 /// When converting from fractional values, rounding is **toward zero** (truncation):
 /// `1.9` becomes `1`, and `-1.9` becomes `-1`.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Rounded<T>(PhantomData<fn(T)>);
 
 impl<T> Mode for Rounded<T>

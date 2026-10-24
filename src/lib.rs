@@ -1,6 +1,6 @@
 use std::any::type_name;
-use std::cmp::{Eq, Ord, Ordering, PartialEq, PartialOrd};
-use std::hash::{Hash, Hasher};
+use std::cmp::{Eq, Ord, PartialEq, PartialOrd};
+use std::hash::Hash;
 use std::marker::PhantomData;
 
 mod mode;
@@ -8,11 +8,11 @@ mod money;
 
 pub use mode::Rounded;
 
-pub trait Mode {
+pub trait Mode: PartialEq + Eq + PartialOrd + Ord + Hash {
     type Container: Copy + PartialEq + Eq + PartialOrd + Ord + Hash;
 }
 
-pub trait CurrencyKind {}
+pub trait CurrencyKind: PartialEq + Eq + PartialOrd + Ord + Hash {}
 
 pub struct Currency<'a> {
     code: &'a str,
@@ -20,62 +20,10 @@ pub struct Currency<'a> {
 }
 
 #[repr(transparent)]
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Money<C: CurrencyKind, M: Mode> {
     value: M::Container,
     currency: PhantomData<C>,
-}
-
-impl<C, M> PartialEq for Money<C, M>
-where
-    C: CurrencyKind,
-    M: Mode,
-    <M as Mode>::Container: PartialEq,
-{
-    fn eq(&self, other: &Self) -> bool {
-        self.value == other.value
-    }
-}
-
-impl<C, M> Eq for Money<C, M>
-where
-    C: CurrencyKind,
-    M: Mode,
-    <M as Mode>::Container: Eq,
-{
-}
-
-impl<C, M> PartialOrd for Money<C, M>
-where
-    C: CurrencyKind,
-    M: Mode,
-    <M as Mode>::Container: PartialOrd,
-{
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        self.value.partial_cmp(&other.value)
-    }
-}
-
-impl<C, M> Ord for Money<C, M>
-where
-    C: CurrencyKind,
-    M: Mode,
-    <M as Mode>::Container: Ord,
-{
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.value.cmp(&other.value)
-    }
-}
-
-impl<C, M> Hash for Money<C, M>
-where
-    C: CurrencyKind,
-    M: Mode,
-    <M as Mode>::Container: Hash,
-{
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.value.hash(state);
-    }
 }
 
 impl<C, M> std::fmt::Debug for Money<C, M>
