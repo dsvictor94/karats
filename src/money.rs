@@ -25,19 +25,12 @@ impl<C: CurrencyKind> Money<C, Rounded<i32>> {
     }
 }
 
-impl<C: CurrencyKind> std::fmt::Debug for Money<C, Rounded<i32>> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Money")
-            .field("minor_units", &self.value)
-            .finish()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::CurrencyKind;
 
+    #[derive(Debug)]
     struct Usd;
     impl CurrencyKind for Usd {}
 
@@ -57,5 +50,13 @@ mod tests {
     fn from_minor_units_is_exact() {
         let m = Money::<Usd, Rounded<i32>>::from_minor_units(42);
         assert_eq!(m.minor_units(), 42);
+    }
+
+    #[test]
+    fn debug_includes_value_and_currency() {
+        let m = Money::<Usd, Rounded<i32>>::from_minor_units(42);
+        let s = format!("{m:?}");
+        assert!(s.contains("42"));
+        assert!(s.contains("Usd"));
     }
 }
