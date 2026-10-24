@@ -8,6 +8,9 @@ mod money;
 
 pub use mode::Rounded;
 
+/// How amounts are rounded and the raw type used to store them (e.g. minor units in `i32`).
+///
+/// Each implementor is one strategy (such as [`Rounded`]) plus its [`Mode::Container`].
 pub trait Mode {
     type Container: Copy + PartialEq + Eq + PartialOrd + Ord + Hash;
 }

@@ -4,12 +4,12 @@ use std::marker::PhantomData;
 
 use crate::Mode;
 
-/// Stores amounts as whole minor units.
+/// Rounding toward zero; amounts are stored as whole minor units in `T` ([`Mode::Container`]).
 ///
 /// When converting from fractional values, rounding is **toward zero** (truncation):
 /// `1.9` becomes `1`, and `-1.9` becomes `-1`.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Rounded<T>(PhantomData<fn(T)>);
+pub struct Rounded<T>(PhantomData<T>);
 
 impl<T> Mode for Rounded<T>
 where
