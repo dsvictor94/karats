@@ -17,9 +17,31 @@ pub trait Mode {
 
 pub trait CurrencyKind {}
 
+/// Compile-time currency metadata (`INFO`) for a [`CurrencyKind`] marker type.
+pub trait StaticCurrency: CurrencyKind {
+    const INFO: Currency<'static>;
+}
+
 pub struct Currency<'a> {
     code: &'a str,
     minor_units: u8,
+}
+
+impl<'a> Currency<'a> {
+    pub const fn new(code: &'a str, minor_units: u8) -> Self {
+        Self {
+            code,
+            minor_units,
+        }
+    }
+
+    pub const fn code(self) -> &'a str {
+        self.code
+    }
+
+    pub const fn minor_units(self) -> u8 {
+        self.minor_units
+    }
 }
 
 #[repr(transparent)]
