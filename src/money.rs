@@ -25,22 +25,6 @@ impl<C: CurrencyKind> Money<C, Rounded<i32>> {
     }
 }
 
-impl<C: CurrencyKind> Copy for Money<C, Rounded<i32>> {}
-
-impl<C: CurrencyKind> Clone for Money<C, Rounded<i32>> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<C: CurrencyKind> PartialEq for Money<C, Rounded<i32>> {
-    fn eq(&self, other: &Self) -> bool {
-        self.value == other.value
-    }
-}
-
-impl<C: CurrencyKind> Eq for Money<C, Rounded<i32>> {}
-
 impl<C: CurrencyKind> std::fmt::Debug for Money<C, Rounded<i32>> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Money")

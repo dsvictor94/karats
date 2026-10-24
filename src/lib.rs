@@ -17,7 +17,11 @@ pub struct Currency<'a> {
 }
 
 #[repr(transparent)]
-pub struct Money<C: CurrencyKind, M: Mode> {
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub struct Money<C: CurrencyKind, M: Mode>
+where
+    M::Container: Copy + PartialEq + Eq,
+{
     value: M::Container,
     currency: PhantomData<C>,
 }
