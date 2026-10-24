@@ -1,10 +1,26 @@
 use std::marker::PhantomData;
 
-use crate::{CurrencyKind, Money, Rounded};
+use crate::{CurrencyKind, Mode, Money, Rounded};
 
-impl<C: CurrencyKind> Money<C, Rounded<i32>> {
+/// Converts a major-unit float into minor units (toward zero), for [`Money::from_major_units`].
+trait FromScaledMajor {
+    fn from_scaled_major(amount: f64, minor_unit_digits: u8) -> Self;
+}
+
+impl FromScaledMajor for i32 {
+    fn from_scaled_major(amount: f64, minor_unit_digits: u8) -> Self {
+        let factor = 10_f64.powi(minor_unit_digits as i32);
+        (amount * factor).trunc() as Self
+    }
+}
+
+impl<C, T> Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+{
     /// Amount already expressed in minor units (no rounding applied).
-    pub const fn from_minor_units(minor: i32) -> Self {
+    pub const fn from_minor_units(minor: T) -> Self {
         Self {
             value: minor,
             currency: PhantomData,
@@ -12,16 +28,21 @@ impl<C: CurrencyKind> Money<C, Rounded<i32>> {
     }
 
     /// Minor-unit amount stored in this value.
-    pub const fn minor_units(&self) -> i32 {
+    pub const fn minor_units(&self) -> T {
         self.value
     }
+}
 
+impl<C, T> Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: FromScaledMajor,
+{
     /// Builds from a major-unit floating-point amount, scaling by `10^minor_unit_digits`
     /// and rounding toward zero before storage.
     pub fn from_major_units(amount: f64, minor_unit_digits: u8) -> Self {
-        let factor = 10_f64.powi(minor_unit_digits as i32);
-        let minor = (amount * factor).trunc();
-        Self::from_minor_units(minor as i32)
+        Self::from_minor_units(T::from_scaled_major(amount, minor_unit_digits))
     }
 }
 
