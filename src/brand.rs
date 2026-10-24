@@ -1,0 +1,85 @@
+use generativity::{Guard, Id};
+
+use crate::{AnyMoney, Currency, CurrencyKind, CurrencyMismatch, Mode, Money};
+
+/// Currency marker tied to a unique [`CurrencyGuard`] brand.
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BrandedCurrency<'id> {
+    _brand: Id<'id>,
+}
+
+impl<'id> CurrencyKind for BrandedCurrency<'id> {}
+
+/// Binds one runtime [`Currency`] to a unique brand for typed [`Money`].
+pub struct CurrencyGuard<'id, 'a> {
+    currency: &'a Currency<'a>,
+    _brand: Id<'id>,
+}
+
+impl<'id, 'a> CurrencyGuard<'id, 'a> {
+    /// Consumes the unique guard, binding its brand to one currency.
+    pub fn new(currency: &'a Currency<'a>, guard: Guard<'id>) -> Self {
+        Self {
+            currency,
+            _brand: guard.into(),
+        }
+    }
+
+    pub fn currency(&self) -> &'a Currency<'a> {
+        self.currency
+    }
+
+    /// Value is already expressed in minor units.
+    pub fn from_raw<M: Mode>(&self, value: M::Container) -> Money<BrandedCurrency<'id>, M> {
+        Money::with_container(value)
+    }
+
+    /// Validates currency identity once, then attaches the brand.
+    pub fn try_bind<M: Mode>(
+        &self,
+        money: AnyMoney<'_, M>,
+    ) -> Result<Money<BrandedCurrency<'id>, M>, CurrencyMismatch> {
+        if money.currency() != self.currency {
+            return Err(CurrencyMismatch);
+        }
+
+        Ok(self.from_raw(money.into_container()))
+    }
+
+    /// Only money carrying this guard's brand is accepted.
+    pub fn into_any<M: Mode>(&self, money: Money<BrandedCurrency<'id>, M>) -> AnyMoney<'a, M> {
+        AnyMoney::new(self.currency, money.into_container())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Rounded;
+
+    #[test]
+    fn try_bind_matches_currency() {
+        let usd = Currency::new("USD", 2);
+        generativity::make_guard!(guard);
+        let binding = CurrencyGuard::new(&usd, guard);
+
+        let any = AnyMoney::<Rounded<i32>>::new(&usd, 199);
+        let typed = binding.try_bind(any).unwrap();
+        assert_eq!(typed.minor_units(), 199);
+
+        let back = binding.into_any(typed);
+        assert_eq!(back.currency(), &usd);
+        assert_eq!(back.into_container(), 199);
+    }
+
+    #[test]
+    fn try_bind_rejects_mismatch() {
+        let usd = Currency::new("USD", 2);
+        let eur = Currency::new("EUR", 2);
+        generativity::make_guard!(guard);
+        let binding = CurrencyGuard::new(&usd, guard);
+
+        let any = AnyMoney::<Rounded<i32>>::new(&eur, 100);
+        assert!(binding.try_bind(any).is_err());
+    }
+}

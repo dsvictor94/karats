@@ -3,9 +3,11 @@ use std::cmp::{Eq, Ord, PartialEq, PartialOrd};
 use std::hash::Hash;
 use std::marker::PhantomData;
 
+mod brand;
 mod mode;
 mod money;
 
+pub use brand::{BrandedCurrency, CurrencyGuard};
 pub use mode::Rounded;
 
 /// How amounts are rounded and the raw type used to store them (e.g. minor units in `i32`).
@@ -22,6 +24,7 @@ pub trait StaticCurrency: CurrencyKind {
     const INFO: Currency<'static>;
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Currency<'a> {
     code: &'a str,
     minor_units: u8,
@@ -44,11 +47,33 @@ impl<'a> Currency<'a> {
     }
 }
 
+/// [`CurrencyGuard::try_bind`] failed because [`AnyMoney`] did not match the guard's currency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CurrencyMismatch;
+
 #[repr(transparent)]
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Money<C: CurrencyKind, M: Mode> {
     value: M::Container,
     currency: PhantomData<C>,
+}
+
+impl<C, M> Money<C, M>
+where
+    C: CurrencyKind,
+    M: Mode,
+    <M as Mode>::Container: Copy,
+{
+    pub(crate) const fn with_container(value: M::Container) -> Self {
+        Self {
+            value,
+            currency: PhantomData,
+        }
+    }
+
+    pub const fn into_container(self) -> M::Container {
+        self.value
+    }
 }
 
 impl<C, M> std::fmt::Debug for Money<C, M>
@@ -68,4 +93,21 @@ where
 pub struct AnyMoney<'a, M: Mode> {
     value: M::Container,
     currency: &'a Currency<'a>,
+}
+
+impl<'a, M: Mode> AnyMoney<'a, M>
+where
+    <M as Mode>::Container: Copy,
+{
+    pub const fn new(currency: &'a Currency<'a>, value: M::Container) -> Self {
+        Self { value, currency }
+    }
+
+    pub const fn currency(&self) -> &'a Currency<'a> {
+        self.currency
+    }
+
+    pub const fn into_container(self) -> M::Container {
+        self.value
+    }
 }
