@@ -1,5 +1,9 @@
 use std::marker::PhantomData;
 
+mod mode;
+
+pub use mode::Rounded;
+
 pub trait Mode {
     type Container;
 }
