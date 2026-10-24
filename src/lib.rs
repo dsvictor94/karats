@@ -35,16 +35,8 @@ where
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Money")
             .field("value", &self.value)
-            .field("currency", &CurrencyName::<C>(PhantomData))
+            .field("currency", &type_name::<C>())
             .finish()
-    }
-}
-
-struct CurrencyName<C: CurrencyKind>(PhantomData<C>);
-
-impl<C: CurrencyKind> std::fmt::Debug for CurrencyName<C> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(type_name::<C>())
     }
 }
 
