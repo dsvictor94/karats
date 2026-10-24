@@ -8,11 +8,11 @@ mod money;
 
 pub use mode::Rounded;
 
-pub trait Mode: PartialEq + Eq + PartialOrd + Ord + Hash {
+pub trait Mode {
     type Container: Copy + PartialEq + Eq + PartialOrd + Ord + Hash;
 }
 
-pub trait CurrencyKind: PartialEq + Eq + PartialOrd + Ord + Hash {}
+pub trait CurrencyKind {}
 
 pub struct Currency<'a> {
     code: &'a str,
