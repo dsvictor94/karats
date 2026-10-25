@@ -6,11 +6,10 @@ Rust library for representing and working with money (amounts and currencies).
 
 ## Where to extend
 
-- `src/mode` — a storage or rounding strategy. Implement `Mode`, and put that mode's constructors beside it.
-- `src/ops` — a math operation, one file per operation, implemented for each mode that supports it.
-- `src/currency` — currency metadata, static markers, and the code registry.
-- `src/brand.rs` — bind one runtime `Currency` to typed `Money`.
-- `src/money.rs` — the amount types (`Money`, `AnyMoney`).
+- `src/mode` — one file per storage or rounding strategy, including that mode's arithmetic. The currency parameter is any `CurrencyKind`, so the mode works for static and branded amounts.
+- `src/currency.rs` — `Currency` and the behavior that needs its code or scale, plus static markers, `define_currency!`, and the registry.
+- `src/guard.rs` — `CurrencyGuard` and the branded wrappers around `Currency` behavior.
+- `src/money.rs` — `Money`, `AnyMoney`, and the static wrappers around `Currency` behavior.
 
 ```bash
 cargo test

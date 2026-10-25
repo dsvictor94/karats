@@ -1,9 +1,14 @@
 //! Amounts of a currency.
 //!
-//! [`Money`] is the container from [`Mode`](crate::Mode) plus a type-level
-//! currency. [`AnyMoney`] is the same container plus a runtime
-//! [`Currency`](crate::Currency). Neither type knows how a particular mode
-//! rounds, or which arithmetic it supports: that lives with the mode and in `ops`.
+//! [`Money`] stores a [`Mode`](crate::Mode) container and a type-level currency.
+//! [`AnyMoney`] stores the same container plus a runtime
+//! [`Currency`](crate::Currency).
+//!
+//! Methods that need the currency's code or scale, and apply to every static
+//! marker, are implemented on [`Money`] here. They read
+//! [`StaticCurrency::INFO`](crate::StaticCurrency::INFO) and call the behavior
+//! on [`Currency`](crate::Currency). The branded counterparts live on
+//! [`CurrencyGuard`](crate::CurrencyGuard). Mode arithmetic lives with the mode.
 
 use std::any::type_name;
 use std::marker::PhantomData;

@@ -1,5 +1,9 @@
 //! Bind one runtime [`Currency`](crate::Currency) to a unique type so
 //! [`Money`](crate::Money) can name that currency.
+//!
+//! Methods that need the currency's code or scale take the branded amount and
+//! call the same [`Currency`](crate::Currency) behavior as the static methods
+//! on [`Money`](crate::Money).
 
 use generativity::{Guard, Id};
 

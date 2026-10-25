@@ -7,8 +7,9 @@
 //! Currencies known at compile time are declared with [`define_currency`].
 //! A runtime [`Currency`] can be bound to typed [`Money`] through [`CurrencyGuard`].
 //!
-//! A new storage or rounding strategy implements [`Mode`]. Arithmetic is
-//! implemented per mode, so adding an operation does not change [`Money`].
+//! A new storage or rounding strategy implements [`Mode`] in its own file.
+//! Arithmetic for that mode lives there too, so adding an operation does not
+//! change [`Money`].
 //!
 //! # Example
 //!
@@ -23,21 +24,20 @@
 //! assert_eq!(Usd::INFO.code(), "USD");
 //! ```
 
-mod brand;
 mod currency;
+mod guard;
 mod mode;
 mod money;
-mod ops;
 
 /// Re-exported so [`define_currency`] can register currencies without making
 /// every downstream crate depend on `inventory` directly.
 #[doc(hidden)]
 pub extern crate inventory;
 
-pub use brand::{BrandedCurrency, CurrencyGuard, CurrencyMismatch};
 pub use currency::{
     currency_by_code, registered_currencies, Currency, CurrencyKind, RegisteredCurrency,
     StaticCurrency,
 };
+pub use guard::{BrandedCurrency, CurrencyGuard, CurrencyMismatch};
 pub use mode::{Mode, Rounded};
 pub use money::{AnyMoney, Money};

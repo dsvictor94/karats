@@ -1,10 +1,12 @@
 //! [`Rounded`] amounts are whole minor units.
 //!
-//! The accessors below are generic over the container. The add and subtract
-//! impls in `src/ops` are too. Supporting another integer width is a [`Mode`]
-//! impl for `Rounded<NewWidth>`; those operations then apply unchanged.
+//! Accessors and arithmetic are generic over the container and over
+//! [`CurrencyKind`](crate::CurrencyKind), so they apply to static markers and
+//! to branded amounts. Supporting another integer width is a [`Mode`] impl for
+//! `Rounded<NewWidth>`.
 
 use std::marker::PhantomData;
+use std::ops::{Add, Sub};
 
 use super::Mode;
 use crate::currency::CurrencyKind;
@@ -40,6 +42,32 @@ where
     }
 }
 
+impl<C, T> Add for Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: Copy + Add<Output = T>,
+{
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self::Output {
+        Self::from_container(self.into_container() + rhs.into_container())
+    }
+}
+
+impl<C, T> Sub for Money<C, Rounded<T>>
+where
+    C: CurrencyKind,
+    Rounded<T>: Mode<Container = T>,
+    T: Copy + Sub<Output = T>,
+{
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        Self::from_container(self.into_container() - rhs.into_container())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Mode;
@@ -61,5 +89,13 @@ mod tests {
         let amount = Money::<Usd, Rounded<i32>>::from_minor_units(42);
         assert_eq!(amount.minor_units(), 42);
         assert_eq!(amount.into_container(), 42);
+    }
+
+    #[test]
+    fn adds_and_subtracts_minor_units() {
+        let left = Money::<Usd, Rounded<i32>>::from_minor_units(100);
+        let right = Money::<Usd, Rounded<i32>>::from_minor_units(40);
+        assert_eq!((left + right).minor_units(), 140);
+        assert_eq!((left - right).minor_units(), 60);
     }
 }

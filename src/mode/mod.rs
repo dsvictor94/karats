@@ -2,14 +2,15 @@
 //!
 //! # Adding a mode
 //!
-//! 1. Add a sibling module and implement [`Mode`].
-//! 2. Put that mode's constructors and accessors in the same file. Build values
-//!    with `Money`'s crate-private `from_container`.
-//! 3. Implement each math operation the mode supports under `src/ops`.
+//! Add a sibling module and implement [`Mode`]. Put that mode's constructors,
+//! accessors, and arithmetic in the same file. Build values with `Money`'s
+//! crate-private `from_container`. Bound the currency parameter on
+//! [`CurrencyKind`](crate::CurrencyKind) so the mode works for static markers
+//! and for branded amounts.
 //!
 //! [`Rounded`] stores whole minor units. Its arithmetic is generic over the
 //! container, so another integer width is a new [`Mode`] impl for
-//! `Rounded<NewWidth>`, not a new operation.
+//! `Rounded<NewWidth>`.
 
 use std::hash::Hash;
 
@@ -20,9 +21,9 @@ pub use rounded::Rounded;
 /// How amounts are rounded and the raw type used to store them (e.g. minor units in `i32`).
 ///
 /// Each implementor is one strategy (such as [`Rounded`]) plus its [`Mode::Container`].
-/// Implement this trait for a new storage or rounding strategy. Arithmetic is
-/// implemented separately, per mode, so [`Money`](crate::Money) itself stays
-/// independent of any one strategy.
+/// Implement this trait in the mode's own file, together with the arithmetic
+/// that strategy supports. [`Money`](crate::Money) stays independent of any one
+/// strategy.
 pub trait Mode {
     type Container: Copy + PartialEq + Eq + PartialOrd + Ord + Hash;
 }
