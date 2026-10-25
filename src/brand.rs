@@ -46,7 +46,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
             return Err(CurrencyMismatch);
         }
 
-        Ok(self.from_raw(money.into_container()))
+        Ok(self.from_minor_units(money.into_container()))
     }
 
     /// Only money carrying this guard's brand is accepted.
@@ -59,6 +59,16 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
 mod tests {
     use super::*;
     use crate::Rounded;
+
+    #[test]
+    fn from_minor_units_builds_branded_money() {
+        let usd = Currency::new("USD", 2);
+        generativity::make_guard!(guard);
+        let binding = CurrencyGuard::new(&usd, guard);
+
+        let typed = binding.from_minor_units::<Rounded<i32>>(199);
+        assert_eq!(typed.minor_units(), 199);
+    }
 
     #[test]
     fn try_bind_matches_currency() {
