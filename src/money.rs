@@ -52,19 +52,15 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Currency, CurrencyKind, StaticCurrency};
+    use crate::{currency_by_code, define_currency, StaticCurrency};
 
-    #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    struct Usd;
-    impl CurrencyKind for Usd {}
-    impl StaticCurrency for Usd {
-        const INFO: Currency<'static> = Currency::new("USD", 2);
-    }
+    define_currency!(Usd, "USD", 2);
 
     #[test]
     fn static_currency_info() {
         assert_eq!(Usd::INFO.code(), "USD");
         assert_eq!(Usd::INFO.minor_units(), 2);
+        assert_eq!(currency_by_code("USD"), Some(Usd::INFO));
     }
 
     #[test]

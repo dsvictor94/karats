@@ -4,11 +4,15 @@ use std::hash::Hash;
 use std::marker::PhantomData;
 
 mod brand;
+#[macro_use]
+mod macros;
 mod mode;
 mod money;
+mod registry;
 
 pub use brand::{BrandedCurrency, CurrencyGuard};
 pub use mode::Rounded;
+pub use registry::{currency_by_code, registered_currencies, RegisteredCurrency};
 
 /// How amounts are rounded and the raw type used to store them (e.g. minor units in `i32`).
 ///
