@@ -28,7 +28,7 @@ pub trait StaticCurrency: CurrencyKind {
     const INFO: Currency<'static>;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Currency<'a> {
     code: &'a str,
     minor_units: u8,
