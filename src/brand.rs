@@ -29,9 +29,12 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         self.currency
     }
 
-    /// Value is already expressed in minor units.
-    pub fn from_raw<M: Mode>(&self, value: M::Container) -> Money<BrandedCurrency<'id>, M> {
-        Money::with_container(value)
+    /// Amount already expressed in minor units (no rounding applied).
+    pub fn from_minor_units<M: Mode>(
+        &self,
+        minor: M::Container,
+    ) -> Money<BrandedCurrency<'id>, M> {
+        Money::with_container(minor)
     }
 
     /// Validates currency identity once, then attaches the brand.
