@@ -1,80 +1,94 @@
+//! Amounts of a currency.
+//!
+//! [`Money`] is the container from [`Mode`](crate::Mode) plus a type-level
+//! currency. [`AnyMoney`] is the same container plus a runtime
+//! [`Currency`](crate::Currency). Neither type knows how a particular mode
+//! rounds, or which arithmetic it supports: that lives with the mode and in `ops`.
+
+use std::any::type_name;
 use std::marker::PhantomData;
-use std::ops::{Add, Sub};
 
-use crate::{CurrencyKind, Mode, Money, Rounded};
+use crate::currency::{Currency, CurrencyKind};
+use crate::mode::Mode;
 
-impl<C, T> Money<C, Rounded<T>>
+/// An amount in currency `C` stored under mode `M`.
+#[repr(transparent)]
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Money<C: CurrencyKind, M: Mode> {
+    value: M::Container,
+    currency: PhantomData<C>,
+}
+
+impl<C, M> Money<C, M>
 where
     C: CurrencyKind,
-    Rounded<T>: Mode<Container = T>,
-    T: Copy,
+    M: Mode,
 {
-    /// Amount already expressed in minor units (no rounding applied).
-    pub const fn from_minor_units(minor: T) -> Self {
+    /// Stored amount produced by a mode or an operation.
+    pub(crate) const fn from_container(value: M::Container) -> Self {
         Self {
-            value: minor,
+            value,
             currency: PhantomData,
         }
     }
 
-    /// Minor-unit amount stored in this value.
-    pub const fn minor_units(&self) -> T {
+    pub(crate) const fn container(&self) -> M::Container {
+        self.value
+    }
+
+    pub const fn into_container(self) -> M::Container {
         self.value
     }
 }
 
-impl<C, T> Add for Money<C, Rounded<T>>
+impl<C, M> std::fmt::Debug for Money<C, M>
 where
     C: CurrencyKind,
-    Rounded<T>: Mode<Container = T>,
-    T: Copy + Add<Output = T>,
+    M: Mode,
+    M::Container: std::fmt::Debug,
 {
-    type Output = Self;
-
-    fn add(self, rhs: Self) -> Self::Output {
-        Self::from_minor_units(self.value + rhs.value)
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Money")
+            .field("value", &self.value)
+            .field("currency", &type_name::<C>())
+            .finish()
     }
 }
 
-impl<C, T> Sub for Money<C, Rounded<T>>
-where
-    C: CurrencyKind,
-    Rounded<T>: Mode<Container = T>,
-    T: Copy + Sub<Output = T>,
-{
-    type Output = Self;
+/// An amount stored under mode `M` whose currency is chosen at runtime.
+pub struct AnyMoney<'a, M: Mode> {
+    value: M::Container,
+    currency: &'a Currency<'a>,
+}
 
-    fn sub(self, rhs: Self) -> Self::Output {
-        Self::from_minor_units(self.value - rhs.value)
+impl<'a, M: Mode> AnyMoney<'a, M> {
+    pub const fn new(currency: &'a Currency<'a>, value: M::Container) -> Self {
+        Self { value, currency }
+    }
+
+    pub const fn currency(&self) -> &'a Currency<'a> {
+        self.currency
+    }
+
+    pub const fn into_container(self) -> M::Container {
+        self.value
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use crate::{currency_by_code, define_currency, StaticCurrency};
+    use crate::{CurrencyKind, Money, Rounded};
 
-    define_currency!(Usd, "USD", 2);
-
-    #[test]
-    fn static_currency_info() {
-        assert_eq!(Usd::INFO.code(), "USD");
-        assert_eq!(Usd::INFO.minor_units(), 2);
-        assert_eq!(currency_by_code("USD"), Some(Usd::INFO));
-    }
-
-    #[test]
-    fn from_minor_units_is_exact() {
-        let m = Money::<Usd, Rounded<i32>>::from_minor_units(42);
-        assert_eq!(m.minor_units(), 42);
-    }
+    #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    struct Usd;
+    impl CurrencyKind for Usd {}
 
     #[test]
     fn debug_includes_value_and_currency() {
-        let m = Money::<Usd, Rounded<i32>>::from_minor_units(42);
-        let s = format!("{m:?}");
-        assert!(s.contains("42"));
-        assert!(s.contains("Usd"));
+        let amount = Money::<Usd, Rounded<i32>>::from_minor_units(42);
+        let rendered = format!("{amount:?}");
+        assert!(rendered.contains("42"));
+        assert!(rendered.contains("Usd"));
     }
 
     #[test]
@@ -86,25 +100,17 @@ mod tests {
     }
 
     #[test]
-    fn add_and_sub_minor_units() {
-        let a = Money::<Usd, Rounded<i32>>::from_minor_units(100);
-        let b = Money::<Usd, Rounded<i32>>::from_minor_units(40);
-        assert_eq!((a + b).minor_units(), 140);
-        assert_eq!((a - b).minor_units(), 60);
-    }
-
-    #[test]
     fn hashes_equal_amounts() {
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
 
-        let a = Money::<Usd, Rounded<i32>>::from_minor_units(100);
-        let b = Money::<Usd, Rounded<i32>>::from_minor_units(100);
+        let left = Money::<Usd, Rounded<i32>>::from_minor_units(100);
+        let right = Money::<Usd, Rounded<i32>>::from_minor_units(100);
 
-        let mut hasher_a = DefaultHasher::new();
-        let mut hasher_b = DefaultHasher::new();
-        a.hash(&mut hasher_a);
-        b.hash(&mut hasher_b);
-        assert_eq!(hasher_a.finish(), hasher_b.finish());
+        let mut hasher_left = DefaultHasher::new();
+        let mut hasher_right = DefaultHasher::new();
+        left.hash(&mut hasher_left);
+        right.hash(&mut hasher_right);
+        assert_eq!(hasher_left.finish(), hasher_right.finish());
     }
 }

@@ -1,6 +1,6 @@
-use crate::Currency;
+use super::Currency;
 
-/// One statically defined currency registered via [`define_currency`].
+/// One statically defined currency registered via [`define_currency`](crate::define_currency).
 pub struct RegisteredCurrency {
     pub info: Currency<'static>,
 }
@@ -45,7 +45,10 @@ mod tests {
 
     #[test]
     fn lists_registered() {
-        let codes: Vec<_> = registered_currencies().into_iter().map(|c| c.code()).collect();
+        let codes: Vec<_> = registered_currencies()
+            .into_iter()
+            .map(|c| c.code())
+            .collect();
         assert!(codes.contains(&"USD"));
         assert!(codes.contains(&"EUR"));
     }

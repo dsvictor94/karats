@@ -1,6 +1,11 @@
+//! Bind one runtime [`Currency`](crate::Currency) to a unique type so
+//! [`Money`](crate::Money) can name that currency.
+
 use generativity::{Guard, Id};
 
-use crate::{AnyMoney, Currency, CurrencyKind, CurrencyMismatch, Mode, Money};
+use crate::currency::{Currency, CurrencyKind};
+use crate::mode::Mode;
+use crate::money::{AnyMoney, Money};
 
 /// Currency marker tied to a unique [`CurrencyGuard`] brand.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -8,7 +13,11 @@ pub struct BrandedCurrency<'id> {
     _brand: Id<'id>,
 }
 
-impl<'id> CurrencyKind for BrandedCurrency<'id> {}
+impl CurrencyKind for BrandedCurrency<'_> {}
+
+/// [`CurrencyGuard::try_bind`] failed because [`AnyMoney`] did not match the guard's currency.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CurrencyMismatch;
 
 /// Binds one runtime [`Currency`] to a unique brand for typed [`Money`].
 pub struct CurrencyGuard<'id, 'a> {
@@ -30,11 +39,8 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     /// Amount already expressed in minor units (no rounding applied).
-    pub fn from_minor_units<M: Mode>(
-        &self,
-        minor: M::Container,
-    ) -> Money<BrandedCurrency<'id>, M> {
-        Money::with_container(minor)
+    pub fn from_minor_units<M: Mode>(&self, minor: M::Container) -> Money<BrandedCurrency<'id>, M> {
+        Money::from_container(minor)
     }
 
     /// Validates currency identity once, then attaches the brand.
@@ -58,7 +64,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Rounded;
+    use crate::{AnyMoney, Currency, Rounded};
 
     #[test]
     fn from_minor_units_builds_branded_money() {
