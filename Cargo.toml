@@ -1,8 +1,43 @@
 [package]
 name = "karats"
 version = "0.1.0"
-edition = "2021"
+edition = "2024"
+rust-version = "1.85"
+description = "Typed money: the currency is a zero-sized type and the value is only the amount"
+license = "MIT OR Apache-2.0"
+readme = "README.md"
 
 [dependencies]
-generativity = "=1.1.0"
-inventory = "0.3"
+generativity = "1.2"
+linkme = "0.3"
+paste = "1"
+
+[dependencies.rust_decimal]
+version = "1"
+optional = true
+default-features = false
+
+[dependencies.num-traits]
+version = "0.2"
+optional = true
+default-features = false
+
+[dependencies.serde]
+version = "1"
+optional = true
+default-features = false
+features = ["derive"]
+
+[features]
+default = ["std", "iso"]
+std = ["alloc", "serde?/std", "rust_decimal?/std"]
+alloc = ["serde?/alloc"]
+iso = []
+decimal = ["dep:rust_decimal", "dep:num-traits", "alloc"]
+approx = []
+serde = ["dep:serde", "alloc"]
+
+[dev-dependencies]
+proptest = "1"
+serde_json = "1"
+trybuild = "1"
