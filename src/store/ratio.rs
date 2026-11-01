@@ -9,7 +9,7 @@ use super::sealed::Sealed;
 use super::{Store, StoreOps};
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
-use crate::wide::{U256, gcd_u256, mul_u128};
+use crate::wide::{U256, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store. `I` is `i128` in v1.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -176,27 +176,47 @@ pub(crate) fn normalize(num: i128, den: u128) -> Result<RatioParts, MoneyError> 
 }
 
 pub(crate) fn add_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, MoneyError> {
-    // a/b + c/d = (a*d + c*b) / (b*d)
-    let left = mul_signed_u128(a.num, b.den);
-    let right = mul_signed_u128(b.num, a.den);
+    // a/b + c/d = (a*(d/g) + c*(b/g)) / lcm(b, d), with g = gcd(b, d).
+    let g = gcd_u128(a.den, b.den);
+    let b_reduced = b.den / g;
+    let a_reduced = a.den / g;
+    let left = mul_signed_u128(a.num, b_reduced);
+    let right = mul_signed_u128(b.num, a_reduced);
     let num = add_signed(left, right)?;
-    let den = mul_u128(a.den, b.den);
+    let den = mul_u128(a.den, b_reduced);
     reduce(num, den)
 }
 
 pub(crate) fn sub_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, MoneyError> {
-    add_parts(
-        a,
-        RatioParts {
-            num: b.num.checked_neg().ok_or(MoneyError::Overflow)?,
-            den: b.den,
-        },
-    )
+    let flipped = RatioParts {
+        num: b.num,
+        den: b.den,
+    };
+    // Subtract by adding the negation without `checked_neg` on `i128::MIN`.
+    let g = gcd_u128(a.den, flipped.den);
+    let b_reduced = flipped.den / g;
+    let a_reduced = a.den / g;
+    let left = mul_signed_u128(a.num, b_reduced);
+    let mut right = mul_signed_u128(flipped.num, a_reduced);
+    right.neg = !right.neg && !right.mag.is_zero();
+    let num = add_signed(left, right)?;
+    let den = mul_u128(a.den, b_reduced);
+    reduce(num, den)
 }
 
 pub(crate) fn neg_parts(a: RatioParts) -> Result<RatioParts, MoneyError> {
+    if a.num == i128::MIN {
+        // `-(MIN / den) = 2^127 / den`, which reduces.
+        return reduce(
+            Signed {
+                neg: false,
+                mag: U256::from_u128(1u128 << 127),
+            },
+            U256::from_u128(a.den),
+        );
+    }
     Ok(RatioParts {
-        num: a.num.checked_neg().ok_or(MoneyError::Overflow)?,
+        num: -a.num,
         den: a.den,
     })
 }
@@ -207,20 +227,37 @@ pub(crate) fn mul_parts_factor(
     num_mag: u128,
     den: u128,
 ) -> Result<RatioParts, MoneyError> {
-    if den == 0 || num_mag == 0 && false {
-        return Err(MoneyError::DivisionByZero);
-    }
     if den == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    // (n/d) * (fn/fd) = (n*fn) / (d*fd)
-    let n_mag = mul_u128(parts.num.unsigned_abs(), num_mag);
-    let d_mag = mul_u128(parts.den, den);
-    let neg = (parts.num < 0) ^ num_neg;
     if num_mag == 0 || parts.num == 0 {
         return Ok(RatioParts { num: 0, den: 1 });
     }
-    reduce(Signed { neg, mag: n_mag }, d_mag)
+    // Cancel before multiplying so a reducible product is not rejected.
+    let mut n1 = parts.num.unsigned_abs();
+    let mut n2 = num_mag;
+    let mut d1 = parts.den;
+    let mut d2 = den;
+    let g = gcd_u128(n1, d1);
+    n1 /= g;
+    d1 /= g;
+    let g = gcd_u128(n1, d2);
+    n1 /= g;
+    d2 /= g;
+    let g = gcd_u128(n2, d1);
+    n2 /= g;
+    d1 /= g;
+    let g = gcd_u128(n2, d2);
+    n2 /= g;
+    d2 /= g;
+    let neg = (parts.num < 0) ^ num_neg;
+    reduce(
+        Signed {
+            neg,
+            mag: mul_u128(n1, n2),
+        },
+        mul_u128(d1, d2),
+    )
 }
 
 pub(crate) fn div_parts_factor(
@@ -328,5 +365,15 @@ mod tests {
         let sum = add_parts(a, b).unwrap();
         assert_eq!(sum.numerator(), 5);
         assert_eq!(sum.denominator(), 6);
+    }
+
+    #[test]
+    fn negation_and_subtraction_of_min_reduce() {
+        let min_half = normalize(i128::MIN, 2).unwrap();
+        let flipped = neg_parts(min_half).unwrap();
+        assert_eq!(flipped.numerator(), 1i128 << 126);
+        assert_eq!(flipped.denominator(), 1);
+        let zero = sub_parts(min_half, min_half).unwrap();
+        assert_eq!(zero.numerator(), 0);
     }
 }

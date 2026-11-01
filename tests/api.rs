@@ -133,10 +133,9 @@ fn split_and_allocate_conserve_the_total() {
         Err(MoneyError::ZeroWeightSum)
     );
     assert!(usd(i64::MIN).checked_add(usd(0)).is_ok());
-    assert_eq!(
-        usd(i64::MIN).split_array::<2>().unwrap_err(),
-        MoneyError::Overflow
-    );
+    let halves = usd(i64::MIN).split_array::<2>().unwrap();
+    assert_eq!(halves[0].minor() + halves[1].minor(), i64::MIN);
+    assert_eq!(halves[0].minor(), halves[1].minor());
 }
 
 #[test]

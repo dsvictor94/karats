@@ -61,19 +61,18 @@ impl StoreOps for Dec {
         }
         let left = dec_ratio(a)?;
         let right = dec_ratio(b)?;
-        // (n1/d1) / (n2/d2) = (n1*d2) / (d1*|n2|)
-        let n_mag = crate::wide::mul_u128(left.numerator().unsigned_abs(), right.denominator());
-        let d_mag = crate::wide::mul_u128(left.denominator(), right.numerator().unsigned_abs());
-        if n_mag.hi != 0 || d_mag.hi != 0 {
-            return Err(MoneyError::Overflow);
-        }
-        let sign = if (left.numerator() < 0) ^ (right.numerator() < 0) {
-            -1i128
-        } else {
-            1
-        };
-        let numer = sign * i128::try_from(n_mag.lo).map_err(|_| MoneyError::Overflow)?;
-        Fraction::new(numer, d_mag.lo)
+        // (n1/d1) / (n2/d2) = (n1*d2) / (d1*|n2|), reduced before fitting.
+        let neg = (left.numerator() < 0) ^ (right.numerator() < 0);
+        let parts = crate::store::ratio::mul_parts_factor(
+            crate::store::ratio::RatioParts::new_reduced(left.numerator(), left.denominator()),
+            neg ^ (left.numerator() < 0),
+            right.denominator(),
+            right.numerator().unsigned_abs(),
+        )?;
+        Ok(Fraction::from_reduced(
+            parts.numerator(),
+            parts.denominator(),
+        ))
     }
     fn write_amount(
         raw: Self::Raw,

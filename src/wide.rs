@@ -116,18 +116,20 @@ impl U256 {
             let (q, r) = self.div_rem_u128(d.lo)?;
             return Ok((q, Self::from_u128(r)));
         }
+        // Binary long division. The remainder needs two bits above the 256-bit
+        // limb: a divisor greater than 2^255 makes `2*r` reach bit 257.
         let mut q = Self::ZERO;
-        let mut top;
+        let mut extra: u32 = 0;
         let mut r = Self::ZERO;
         for i in (0..256).rev() {
-            let new_top = r.hi >> 127 == 1;
+            let shift_out = u32::from(r.hi >> 127 == 1);
+            extra = (extra << 1) | shift_out;
             r = r.shl1();
             if self.bit(i) {
                 r.lo |= 1;
             }
-            top = new_top;
-            if ge_top(top, r, d) {
-                sub_top(&mut top, &mut r, d);
+            if extra > 0 || r >= d {
+                sub_wide(&mut extra, &mut r, d);
                 q.set_bit(i);
             }
         }
@@ -135,20 +137,12 @@ impl U256 {
     }
 }
 
-fn ge_top(top: bool, r: U256, d: U256) -> bool {
-    top || r >= d
-}
-
-fn sub_top(top: &mut bool, r: &mut U256, d: U256) {
-    if *top {
-        if *r >= d {
-            *r = r.wrapping_sub(d);
-        } else {
-            *r = r.wrapping_sub(d);
-            *top = false;
-        }
+fn sub_wide(extra: &mut u32, r: &mut U256, d: U256) {
+    if *r >= d {
+        *r = r.wrapping_sub(d);
     } else {
         *r = r.wrapping_sub(d);
+        *extra -= 1;
     }
 }
 
@@ -187,6 +181,15 @@ pub(crate) fn pow10_u128(exp: u32) -> Result<u128, MoneyError> {
     } else {
         Ok(p.lo)
     }
+}
+
+pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
 }
 
 pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> Result<U256, MoneyError> {
@@ -272,6 +275,35 @@ mod tests {
         let (q, r) = U256 { hi: 1, lo: 0 }.div_rem_u128(2).unwrap();
         assert_eq!(q, U256::from_u128(1 << 127));
         assert_eq!(r, 0);
+    }
+
+    #[test]
+    fn div_rem_large_divisor() {
+        // 3 * 2^200 + 5 divided by 2^200 is 3 remainder 5.
+        let divisor = U256 { hi: 1 << 72, lo: 0 };
+        let numer = U256 {
+            hi: 3 * (1 << 72),
+            lo: 5,
+        };
+        let (q, r) = numer.div_rem(divisor).unwrap();
+        assert_eq!(q, U256::from_u128(3));
+        assert_eq!(r, U256::from_u128(5));
+        let (q, r) = U256 {
+            hi: u128::MAX,
+            lo: u128::MAX,
+        }
+        .div_rem(U256 {
+            hi: 1 << 127,
+            lo: 0,
+        })
+        .unwrap();
+        assert!(
+            r < U256 {
+                hi: 1 << 127,
+                lo: 0
+            }
+        );
+        let _ = q;
     }
 
     #[test]

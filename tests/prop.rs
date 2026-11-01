@@ -1,4 +1,4 @@
-use karats::{Money, MoneyError, Usd};
+use karats::{Money, Usd};
 use proptest::prelude::*;
 
 proptest! {
@@ -30,9 +30,10 @@ proptest! {
 }
 
 #[test]
-fn i64_min_split_is_overflow() {
+fn i64_min_split_fits() {
+    let parts = Money::<Usd>::from_minor(i64::MIN).split_vec(2).unwrap();
     assert_eq!(
-        Money::<Usd>::from_minor(i64::MIN).split_vec(2).unwrap_err(),
-        MoneyError::Overflow
+        parts[0].minor() as i128 + parts[1].minor() as i128,
+        i64::MIN as i128
     );
 }

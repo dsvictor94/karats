@@ -50,34 +50,32 @@ pub(crate) fn rescale_int(
     to: u32,
     round: Round,
 ) -> Result<i128, MoneyError> {
-    use crate::round::{round_div_i128, round_div_u256};
+    use crate::round::round_div_u256;
     use crate::wide::{U256, mul_u128, pow10};
 
-    if from == to {
+    if from == to || value == 0 {
         return Ok(value);
     }
+    let neg = value < 0;
+    let mag = value.unsigned_abs();
     if to > from {
-        let factor = pow10(to - from)?;
-        if value == 0 {
-            return Ok(0);
-        }
-        if factor.hi != 0 {
+        let exp = to - from;
+        // `10^39` already exceeds `i128::MAX`, so a nonzero product cannot fit.
+        if exp > 38 {
             return Err(MoneyError::Overflow);
         }
-        let prod = mul_u128(value.unsigned_abs(), factor.lo);
-        crate::wide::fit_i128(value < 0, prod)
+        let factor = pow10(exp)?;
+        let prod = mul_u128(mag, factor.lo);
+        crate::wide::fit_i128(neg, prod)
     } else {
-        let factor = pow10(from - to)?;
-        if factor.hi == 0 {
-            round_div_i128(value, factor.lo, round)
-        } else {
-            round_div_u256(
-                U256::from_u128(value.unsigned_abs()),
-                factor,
-                value < 0,
-                round,
-            )
+        let exp = from - to;
+        if exp > 77 {
+            // `|value| < 10^exp / 2`, so the quotient is 0 and the remainder is
+            // nonzero and below half. `1/4` has that same rounding decision.
+            return round_div_u256(U256::from_u128(1), U256::from_u128(4), neg, round);
         }
+        let factor = pow10(exp)?;
+        round_div_u256(U256::from_u128(mag), factor, neg, round)
     }
 }
 

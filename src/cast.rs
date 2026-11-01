@@ -2,11 +2,10 @@
 //! Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::round::{Round, mul_div_fit};
+use crate::round::Round;
 use crate::store::minor::scaled_ratio;
 use crate::store::ratio::{RatioParts, normalize};
 use crate::store::{Fixed, Minor, Ratio, Store, fit_width, rescale_int};
-use crate::wide::pow10_u128;
 
 #[doc(hidden)]
 pub trait CastFrom<R: Store>: Store {
@@ -34,24 +33,30 @@ fn ratio_to_int(
     round: Round,
     to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    let factor = pow10_u128(scale).or_else(|_| {
-        if parts.numerator() == 0 {
-            Ok(0)
-        } else {
-            Err(MoneyError::Overflow)
-        }
-    })?;
     if parts.numerator() == 0 {
         return Ok(0);
     }
-    mul_div_fit(
-        parts.numerator(),
-        false,
-        factor,
-        parts.denominator(),
-        round,
-        to_i64,
-    )
+    let neg = parts.numerator() < 0;
+    let mag = parts.numerator().unsigned_abs();
+    let mut den = parts.denominator();
+    let mut scale = scale;
+    let twos = den.trailing_zeros().min(scale);
+    if twos > 0 && twos < 128 {
+        den >>= twos;
+        scale -= twos;
+    }
+    while scale > 0 && den % 5 == 0 {
+        den /= 5;
+        scale -= 1;
+    }
+    let rounded = crate::round::mul_div_pow10(neg, mag, scale, den, round)?;
+    if to_i64 {
+        i64::try_from(rounded)
+            .map(i128::from)
+            .map_err(|_| MoneyError::Overflow)
+    } else {
+        Ok(rounded)
+    }
 }
 
 impl CastFrom<Minor<i64>> for Minor<i64> {

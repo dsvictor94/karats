@@ -91,19 +91,24 @@ fn ratio_ints(a: i128, b: i128) -> Result<Fraction, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    let den = b.unsigned_abs();
-    // `i128::MIN.unsigned_abs()` fits in `u128` and the sign stays on `num`.
-    if a == i128::MIN && den == (1u128 << 127) && b < 0 {
-        return Fraction::new(1, 1);
-    }
-    Fraction::new(
-        if b < 0 {
-            a.checked_neg().ok_or(MoneyError::Overflow)?
+    let neg = (a < 0) ^ (b < 0);
+    let mut num = a.unsigned_abs();
+    let mut den = b.unsigned_abs();
+    let g = crate::wide::gcd_u128(num, den);
+    num /= g;
+    den /= g;
+    let numer = if num == 1u128 << 127 {
+        if neg {
+            i128::MIN
         } else {
-            a
-        },
-        den,
-    )
+            return Err(MoneyError::Overflow);
+        }
+    } else if neg {
+        -(num as i128)
+    } else {
+        num as i128
+    };
+    Ok(Fraction::from_reduced(numer, den))
 }
 
 impl StoreOps for Minor<i64> {
@@ -182,10 +187,50 @@ pub(crate) fn scaled_ratio(raw: i128, scale: u32) -> Result<(i128, u128), MoneyE
     if raw == 0 {
         return Ok((0, 1));
     }
-    if scale > 38 {
-        return Err(MoneyError::Overflow);
+    let neg = raw < 0;
+    let mut mag = raw.unsigned_abs();
+    let mut scale = scale;
+    // Cancel factors of ten, then leftover factors of two and five, so
+    // `100 / 10^40` becomes `1 / 10^38` instead of overflowing the power.
+    let tens = trailing_tens(mag).min(scale);
+    mag /= pow10_small(tens);
+    scale -= tens;
+    let twos = mag.trailing_zeros().min(scale);
+    mag >>= twos;
+    scale -= twos;
+    while scale > 0 && mag % 5 == 0 {
+        mag /= 5;
+        scale -= 1;
     }
-    let den = crate::wide::pow10_u128(scale)?;
-    let fraction = Fraction::new(raw, den)?;
-    Ok((fraction.numerator(), fraction.denominator()))
+    let den = pow10_u128_checked(scale)?;
+    let numer = if neg {
+        if mag > i128::MAX as u128 {
+            return Err(MoneyError::Overflow);
+        }
+        -(mag as i128)
+    } else {
+        i128::try_from(mag).map_err(|_| MoneyError::Overflow)?
+    };
+    Ok((numer, den))
+}
+
+fn trailing_tens(mut mag: u128) -> u32 {
+    let mut n = 0u32;
+    while mag % 10 == 0 && mag > 0 {
+        mag /= 10;
+        n += 1;
+    }
+    n
+}
+
+fn pow10_small(exp: u32) -> u128 {
+    let mut acc = 1u128;
+    for _ in 0..exp {
+        acc *= 10;
+    }
+    acc
+}
+
+fn pow10_u128_checked(exp: u32) -> Result<u128, MoneyError> {
+    crate::wide::pow10_u128(exp).or(Err(MoneyError::Overflow))
 }

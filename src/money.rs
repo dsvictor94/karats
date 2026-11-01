@@ -877,16 +877,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
         let ptr = out.as_mut_ptr();
-        split::allocate_i64_each(
-            self.raw,
-            weights,
-            out.len(),
-            |index, raw| {
-                unsafe { ptr.add(index).write(Self { currency, raw }) };
-                Ok(())
-            },
-            |index| unsafe { (*ptr.add(index)).raw },
-        )
+        split::allocate_i64_each(self.raw, weights, out.len(), |index, raw| {
+            unsafe { ptr.add(index).write(Self { currency, raw }) };
+            Ok(())
+        })
     }
 }
 
@@ -908,16 +902,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
         let ptr = out.as_mut_ptr();
-        split::allocate_i128_each(
-            self.raw,
-            weights,
-            out.len(),
-            |index, raw| {
-                unsafe { ptr.add(index).write(Self { currency, raw }) };
-                Ok(())
-            },
-            |index| unsafe { (*ptr.add(index)).raw },
-        )
+        split::allocate_i128_each(self.raw, weights, out.len(), |index, raw| {
+            unsafe { ptr.add(index).write(Self { currency, raw }) };
+            Ok(())
+        })
     }
 }
 
@@ -939,16 +927,10 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
         let ptr = out.as_mut_ptr();
-        split::allocate_i64_each(
-            self.raw,
-            weights,
-            out.len(),
-            |index, raw| {
-                unsafe { ptr.add(index).write(Self { currency, raw }) };
-                Ok(())
-            },
-            |index| unsafe { (*ptr.add(index)).raw },
-        )
+        split::allocate_i64_each(self.raw, weights, out.len(), |index, raw| {
+            unsafe { ptr.add(index).write(Self { currency, raw }) };
+            Ok(())
+        })
     }
 }
 
@@ -970,15 +952,9 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
         let ptr = out.as_mut_ptr();
-        split::allocate_i128_each(
-            self.raw,
-            weights,
-            out.len(),
-            |index, raw| {
-                unsafe { ptr.add(index).write(Self { currency, raw }) };
-                Ok(())
-            },
-            |index| unsafe { (*ptr.add(index)).raw },
-        )
+        split::allocate_i128_each(self.raw, weights, out.len(), |index, raw| {
+            unsafe { ptr.add(index).write(Self { currency, raw }) };
+            Ok(())
+        })
     }
 }

@@ -8,9 +8,6 @@ use crate::error::MoneyError;
 use crate::wide::U256;
 
 pub(crate) fn split_i64(amount: i64, out: &mut [i64]) -> Result<(), MoneyError> {
-    if amount == i64::MIN {
-        return Err(MoneyError::Overflow);
-    }
     split_equal(i128::from(amount), out.len(), |index, part| {
         out[index] = i64::try_from(part).map_err(|_| MoneyError::Overflow)?;
         Ok(())
@@ -18,13 +15,22 @@ pub(crate) fn split_i64(amount: i64, out: &mut [i64]) -> Result<(), MoneyError> 
 }
 
 pub(crate) fn split_i128(amount: i128, out: &mut [i128]) -> Result<(), MoneyError> {
-    if amount == i128::MIN {
-        return Err(MoneyError::Overflow);
-    }
     split_equal(amount, out.len(), |index, part| {
         out[index] = part;
         Ok(())
     })
+}
+
+fn signed_part(mag: u128, neg: bool) -> Result<i128, MoneyError> {
+    if !neg {
+        i128::try_from(mag).map_err(|_| MoneyError::Overflow)
+    } else if mag == 1u128 << 127 {
+        Ok(i128::MIN)
+    } else if mag > i128::MAX as u128 {
+        Err(MoneyError::Overflow)
+    } else {
+        Ok(-(mag as i128))
+    }
 }
 
 fn split_equal(
@@ -42,8 +48,7 @@ fn split_equal(
     let extra = usize::try_from(abs % n_u).map_err(|_| MoneyError::Overflow)?;
     for i in 0..n {
         let part_abs = if i < extra { base + 1 } else { base };
-        let part = i128::try_from(part_abs).map_err(|_| MoneyError::Overflow)?;
-        write(i, if neg { -part } else { part })?;
+        write(i, signed_part(part_abs, neg)?)?;
     }
     Ok(())
 }
@@ -53,22 +58,10 @@ pub(crate) fn allocate_i64(
     weights: &[u32],
     out: &mut [i64],
 ) -> Result<(), MoneyError> {
-    if amount == i64::MIN {
-        return Err(MoneyError::Overflow);
-    }
-    let ptr = out.as_mut_ptr();
-    allocate_abs(
-        i128::from(amount),
-        weights,
-        out.len(),
-        |index, part| {
-            let part = i64::try_from(part).map_err(|_| MoneyError::Overflow)?;
-            // SAFETY: `index < out.len()`, and callbacks do not overlap.
-            unsafe { ptr.add(index).write(part) };
-            Ok(())
-        },
-        |index| unsafe { i128::from(ptr.add(index).read()) },
-    )
+    allocate_abs(i128::from(amount), weights, out.len(), |index, part| {
+        out[index] = i64::try_from(part).map_err(|_| MoneyError::Overflow)?;
+        Ok(())
+    })
 }
 
 pub(crate) fn split_i64_each(
@@ -76,9 +69,6 @@ pub(crate) fn split_i64_each(
     n: usize,
     mut write: impl FnMut(usize, i64) -> Result<(), MoneyError>,
 ) -> Result<(), MoneyError> {
-    if amount == i64::MIN {
-        return Err(MoneyError::Overflow);
-    }
     split_equal(i128::from(amount), n, move |index, part| {
         write(
             index,
@@ -92,9 +82,6 @@ pub(crate) fn split_i128_each(
     n: usize,
     write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
 ) -> Result<(), MoneyError> {
-    if amount == i128::MIN {
-        return Err(MoneyError::Overflow);
-    }
     split_equal(amount, n, write)
 }
 
@@ -103,23 +90,13 @@ pub(crate) fn allocate_i64_each(
     weights: &[u32],
     n: usize,
     mut write: impl FnMut(usize, i64) -> Result<(), MoneyError>,
-    mut read: impl FnMut(usize) -> i64,
 ) -> Result<(), MoneyError> {
-    if amount == i64::MIN {
-        return Err(MoneyError::Overflow);
-    }
-    allocate_abs(
-        i128::from(amount),
-        weights,
-        n,
-        |index, part| {
-            write(
-                index,
-                i64::try_from(part).map_err(|_| MoneyError::Overflow)?,
-            )
-        },
-        |index| i128::from(read(index)),
-    )
+    allocate_abs(i128::from(amount), weights, n, |index, part| {
+        write(
+            index,
+            i64::try_from(part).map_err(|_| MoneyError::Overflow)?,
+        )
+    })
 }
 
 pub(crate) fn allocate_i128_each(
@@ -127,12 +104,8 @@ pub(crate) fn allocate_i128_each(
     weights: &[u32],
     n: usize,
     write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
-    read: impl FnMut(usize) -> i128,
 ) -> Result<(), MoneyError> {
-    if amount == i128::MIN {
-        return Err(MoneyError::Overflow);
-    }
-    allocate_abs(amount, weights, n, write, read)
+    allocate_abs(amount, weights, n, write)
 }
 
 pub(crate) fn allocate_i128(
@@ -140,20 +113,10 @@ pub(crate) fn allocate_i128(
     weights: &[u32],
     out: &mut [i128],
 ) -> Result<(), MoneyError> {
-    if amount == i128::MIN {
-        return Err(MoneyError::Overflow);
-    }
-    let ptr = out.as_mut_ptr();
-    allocate_abs(
-        amount,
-        weights,
-        out.len(),
-        |index, part| {
-            unsafe { ptr.add(index).write(part) };
-            Ok(())
-        },
-        |index| unsafe { ptr.add(index).read() },
-    )
+    allocate_abs(amount, weights, out.len(), |index, part| {
+        out[index] = part;
+        Ok(())
+    })
 }
 
 fn allocate_abs(
@@ -161,7 +124,6 @@ fn allocate_abs(
     weights: &[u32],
     n: usize,
     mut write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
-    mut read: impl FnMut(usize) -> i128,
 ) -> Result<(), MoneyError> {
     if weights.len() != n || weights.is_empty() {
         return Err(MoneyError::EmptyAllocation);
@@ -178,46 +140,28 @@ fn allocate_abs(
     let neg = amount < 0;
     let abs = amount.unsigned_abs();
     let mut sum_base: u128 = 0;
-    for (i, w) in weights.iter().enumerate() {
+    for w in weights {
         let (base, _) = share(abs, u128::from(*w), total)?;
         sum_base = sum_base.checked_add(base).ok_or(MoneyError::Overflow)?;
-        let base_i = i128::try_from(base).map_err(|_| MoneyError::Overflow)?;
-        write(i, base_i)?;
     }
-    let mut leftover = abs - sum_base;
-    while leftover > 0 {
-        let mut best: Option<usize> = None;
-        for (i, w) in weights.iter().enumerate() {
-            let (base, rem) = share(abs, u128::from(*w), total)?;
-            if rem == 0 {
-                continue;
-            }
-            let current = u128::try_from(read(i)).map_err(|_| MoneyError::Overflow)?;
-            if current > base {
-                continue;
-            }
-            match best {
-                None => best = Some(i),
-                Some(b) => {
-                    let (_, best_rem) = share(abs, u128::from(weights[b]), total)?;
-                    if rem > best_rem {
-                        best = Some(i);
-                    }
+    let leftover = abs - sum_base;
+    for i in 0..n {
+        let (base, rem) = share(abs, u128::from(weights[i]), total)?;
+        let mut better = 0u128;
+        if rem != 0 {
+            for (j, w) in weights.iter().enumerate() {
+                let (_, other) = share(abs, u128::from(*w), total)?;
+                if other > rem || (other == rem && j < i) {
+                    better += 1;
                 }
             }
         }
-        let Some(i) = best else {
-            return Err(MoneyError::Overflow);
+        let mag = if rem != 0 && better < leftover {
+            base + 1
+        } else {
+            base
         };
-        let updated = read(i).checked_add(1).ok_or(MoneyError::Overflow)?;
-        write(i, updated)?;
-        leftover -= 1;
-    }
-    if neg {
-        for i in 0..n {
-            let signed = read(i).checked_neg().ok_or(MoneyError::Overflow)?;
-            write(i, signed)?;
-        }
+        write(i, signed_part(mag, neg)?)?;
     }
     Ok(())
 }
@@ -258,5 +202,15 @@ mod tests {
             allocate_i64(1, &[0, 0], &mut out),
             Err(MoneyError::ZeroWeightSum)
         );
+
+        let mut min_parts = [0i64; 2];
+        split_i64(i64::MIN, &mut min_parts).unwrap();
+        assert_eq!(
+            min_parts[0] as i128 + min_parts[1] as i128,
+            i64::MIN as i128
+        );
+        let mut only = [0i128; 1];
+        allocate_i128(i128::MIN, &[1], &mut only).unwrap();
+        assert_eq!(only[0], i128::MIN);
     }
 }

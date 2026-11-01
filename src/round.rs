@@ -123,6 +123,7 @@ pub(crate) fn round_div_u256(
     fit_i128(neg, quot)
 }
 
+#[cfg_attr(not(feature = "decimal"), allow(dead_code))]
 pub(crate) fn round_div_i128(numer: i128, den: u128, round: Round) -> Result<i128, MoneyError> {
     if den == 0 {
         return Err(MoneyError::DivisionByZero);
@@ -134,6 +135,33 @@ pub(crate) fn round_div_i128(numer: i128, den: u128, round: Round) -> Result<i12
         neg,
         round,
     )
+}
+
+/// `round(mag * 10^exp / den)` into an `i128`.
+pub(crate) fn mul_div_pow10(
+    neg: bool,
+    mag: u128,
+    exp: u32,
+    den: u128,
+    round: Round,
+) -> Result<i128, MoneyError> {
+    use crate::wide::{U256, pow10};
+    if den == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if mag == 0 {
+        return Ok(0);
+    }
+    if exp == 0 {
+        return round_div_u256(U256::from_u128(mag), U256::from_u128(den), neg, round);
+    }
+    // A quotient that fits in `i128` cannot need a product wider than 256 bits
+    // when `den` fits in `u128`. `10^78` is already past that bound.
+    if exp > 77 {
+        return Err(MoneyError::Overflow);
+    }
+    let prod = pow10(exp)?.mul_u128(mag)?;
+    round_div_u256(prod, U256::from_u128(den), neg, round)
 }
 
 /// `round(value * num_mag / den)` into `i64` or `i128`.
