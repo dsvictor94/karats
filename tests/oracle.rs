@@ -1,0 +1,256 @@
+//! Exact-rational oracle for rounding and overflow.
+//!
+//! Every checked path is compared with one rounding of the true rational. An
+//! `Overflow` is accepted only when that rounded integer does not fit.
+
+use std::str::FromStr;
+
+use karats::{Fixed, Fraction, Minor, Money, MoneyError, Ratio, Round, StaticCurrency, Usd};
+use num_bigint::BigInt;
+use num_integer::Integer;
+use num_rational::BigRational;
+use num_traits::{Signed, ToPrimitive, Zero};
+use proptest::prelude::*;
+
+const MODES: [Round; 10] = [
+    Round::HalfEven,
+    Round::HalfUp,
+    Round::HalfDown,
+    Round::HalfCeiling,
+    Round::HalfFloor,
+    Round::Up,
+    Round::Down,
+    Round::Ceiling,
+    Round::Floor,
+    Round::Unnecessary,
+];
+
+fn mode_index() -> impl Strategy<Value = Round> {
+    (0..MODES.len()).prop_map(|i| MODES[i])
+}
+
+/// One rounding of `numer/den` (denominator may be negative). `None` means
+/// [`Round::Unnecessary`] saw a nonzero remainder.
+fn round_rational(numer: BigInt, den: BigInt, round: Round) -> Result<BigInt, MoneyError> {
+    if den.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    let neg = numer.is_negative() ^ den.is_negative();
+    let numer = numer.abs();
+    let den = den.abs();
+    let (quot, rem) = numer.div_rem(&den);
+    if rem.is_zero() {
+        return Ok(if neg { -quot } else { quot });
+    }
+    if round == Round::Unnecessary {
+        return Err(MoneyError::Inexact);
+    }
+    let two_rem = &rem * 2u8;
+    let half = two_rem.cmp(&den);
+    let odd = !(&quot % 2u8).is_zero();
+    let bump = match round {
+        Round::Down => false,
+        Round::Up => true,
+        Round::Ceiling => !neg,
+        Round::Floor => neg,
+        Round::HalfUp => half != std::cmp::Ordering::Less,
+        Round::HalfDown => half == std::cmp::Ordering::Greater,
+        Round::HalfEven => {
+            half == std::cmp::Ordering::Greater || (half == std::cmp::Ordering::Equal && odd)
+        }
+        Round::HalfCeiling => {
+            if neg {
+                half == std::cmp::Ordering::Greater
+            } else {
+                half != std::cmp::Ordering::Less
+            }
+        }
+        Round::HalfFloor => {
+            if neg {
+                half != std::cmp::Ordering::Less
+            } else {
+                half == std::cmp::Ordering::Greater
+            }
+        }
+        Round::Unnecessary => false,
+    };
+    let mag = if bump { quot + 1 } else { quot };
+    Ok(if neg { -mag } else { mag })
+}
+
+fn narrow(result: Result<BigInt, MoneyError>, wide: bool) -> Result<i128, MoneyError> {
+    match result {
+        Err(err) => Err(err),
+        Ok(value) if wide => value.to_i128().ok_or(MoneyError::Overflow),
+        Ok(value) => value.to_i64().map(i128::from).ok_or(MoneyError::Overflow),
+    }
+}
+
+fn assert_same(got: Result<i128, MoneyError>, expect: Result<i128, MoneyError>) {
+    match (got, expect) {
+        (Ok(value), Ok(exact)) => assert_eq!(value, exact, "rounded value"),
+        (Err(MoneyError::Overflow), Err(MoneyError::Overflow)) => {}
+        (Err(MoneyError::Inexact), Err(MoneyError::Inexact)) => {}
+        (Err(MoneyError::Overflow), Ok(exact)) => panic!("false overflow, exact {exact}"),
+        (got, expect) => panic!("got {got:?}, expect {expect:?}"),
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(80))]
+
+    #[test]
+    fn minor_i64_fraction_mul_rounds_once(
+        raw in any::<i64>(),
+        num in any::<i16>(),
+        den in 1u32..50_000,
+        round in mode_index(),
+    ) {
+        let money = Money::<Usd, Minor<i64>>::from_minor(raw);
+        let got = money
+            .checked_mul(Fraction::new(i128::from(num), u128::from(den)).unwrap(), round)
+            .map(|value| i128::from(value.minor()));
+        let expect = narrow(
+            round_rational(
+                BigInt::from(raw) * BigInt::from(num),
+                BigInt::from(den),
+                round,
+            ),
+            false,
+        );
+        assert_same(got, expect);
+    }
+
+    #[test]
+    fn minor_i128_near_limits_divides_without_false_overflow(
+        raw in prop_oneof![Just(i128::MIN), Just(i128::MAX), any::<i128>()],
+        divisor in prop_oneof![Just(-2i32), Just(2), Just(-3), Just(3), Just(i32::MIN), any::<i32>().prop_filter("nonzero", |v| *v != 0)],
+        round in mode_index(),
+    ) {
+        let money = Money::<Usd, Minor<i128>>::from_minor(raw);
+        let got = money
+            .checked_div(divisor, round)
+            .map(|value| value.minor());
+        let expect = narrow(
+            round_rational(BigInt::from(raw), BigInt::from(divisor), round),
+            true,
+        );
+        assert_same(got, expect);
+    }
+
+    #[test]
+    fn rescale_matches_one_rounding(
+        value in any::<i64>(),
+        pair in prop::sample::select(vec![(0u8, 2u8), (2, 0), (2, 4), (4, 2), (18, 0), (19, 0), (0, 19), (18, 2), (2, 18)]),
+        round in mode_index(),
+    ) {
+        let (from, to) = pair;
+        let got = dispatch_rescale(from, to, i128::from(value), round);
+        let pow_from = BigInt::from(10).pow(u32::from(from));
+        let pow_to = BigInt::from(10).pow(u32::from(to));
+        let expect = narrow(
+            round_rational(BigInt::from(value) * &pow_to, pow_from, round),
+            true,
+        );
+        assert_same(got, expect);
+    }
+
+    #[test]
+    fn ratio_addition_matches_reduced_rational(
+        n1 in any::<i64>(),
+        d1 in 1u64..1_000_000,
+        n2 in any::<i64>(),
+        d2 in 1u64..1_000_000,
+    ) {
+        let left = Money::<Usd, Ratio<i128>>::from_ratio(i128::from(n1), u128::from(d1)).unwrap();
+        let right = Money::<Usd, Ratio<i128>>::from_ratio(i128::from(n2), u128::from(d2)).unwrap();
+        let got = left.checked_add(right);
+        let exact = BigRational::new(BigInt::from(n1), BigInt::from(d1))
+            + BigRational::new(BigInt::from(n2), BigInt::from(d2));
+        match got {
+            Ok(sum) => {
+                let reduced = BigRational::new(
+                    BigInt::from(sum.parts().numerator()),
+                    BigInt::from(sum.parts().denominator()),
+                );
+                prop_assert_eq!(reduced, exact);
+            }
+            Err(MoneyError::Overflow) => {
+                prop_assert!(
+                    exact.numer().to_i128().is_none() || exact.denom().to_u128().is_none()
+                );
+            }
+            Err(err) => panic!("unexpected {err:?}"),
+        }
+    }
+}
+
+fn dispatch_rescale(from: u8, to: u8, value: i128, round: Round) -> Result<i128, MoneyError> {
+    macro_rules! arm {
+        ($from:literal, $to:literal) => {
+            if from == $from && to == $to {
+                let money = Money::<Usd, Fixed<i128, $from>>::from_fixed(value);
+                return money.rescale::<$to>(round).map(|out| out.fixed());
+            }
+        };
+    }
+    arm!(0, 0);
+    arm!(0, 2);
+    arm!(0, 4);
+    arm!(2, 0);
+    arm!(2, 4);
+    arm!(2, 18);
+    arm!(4, 2);
+    arm!(18, 2);
+    arm!(18, 0);
+    arm!(19, 0);
+    arm!(0, 19);
+    let _ = (from, to, value, round);
+    Ok(value)
+}
+
+#[test]
+fn regressions_for_false_overflow_and_false_ties() {
+    let min_ratio = Money::<Usd, Ratio<i128>>::from_ratio(i128::MIN, 2).unwrap();
+    assert_eq!((-min_ratio).parts().numerator(), 1i128 << 126);
+    assert_eq!(
+        min_ratio
+            .checked_sub(min_ratio)
+            .unwrap()
+            .parts()
+            .numerator(),
+        0
+    );
+    let ratio = Money::<Usd, Minor<i128>>::from_minor(i128::MIN)
+        .checked_ratio(Money::<Usd, Minor<i128>>::from_minor(-2))
+        .unwrap();
+    assert_eq!(ratio.numerator(), 1i128 << 126);
+    assert_eq!(ratio.denominator(), 1);
+
+    let wide = Money::<Usd, Fixed<i128, 40>>::from_fixed(100);
+    let as_ratio = wide.to_ratio().unwrap();
+    assert_eq!(as_ratio.parts().numerator(), 1);
+    assert_eq!(as_ratio.parts().denominator(), 10u128.pow(38));
+
+    let tiny = Money::<Usd, Fixed<i128, 80>>::from_fixed(1);
+    assert_eq!(tiny.rescale::<0>(Round::Up).unwrap().fixed(), 1);
+    assert_eq!(tiny.rescale::<0>(Round::Down).unwrap().fixed(), 0);
+    assert_eq!(tiny.rescale::<0>(Round::Ceiling).unwrap().fixed(), 1);
+    assert_eq!(tiny.rescale::<0>(Round::Floor).unwrap().fixed(), 0);
+    assert_eq!(
+        tiny.rescale::<0>(Round::Unnecessary).unwrap_err(),
+        MoneyError::Inexact
+    );
+
+    let text = format!("1.{}", "0".repeat(80));
+    let parsed = Money::<Usd, Minor<i128>>::from_str(&text).unwrap();
+    assert_eq!(parsed.minor(), 100);
+    let currency = *Usd::INFO;
+    assert_eq!(currency.parse("0.125000001", Round::HalfEven).unwrap(), 13);
+    assert_eq!(currency.parse("0.125", Round::HalfEven).unwrap(), 12);
+    assert!(currency.parse("0.125000001", Round::Unnecessary).is_err());
+
+    let min = Money::<Usd, Minor<i128>>::from_minor(i128::MIN);
+    let split = min.split_array::<2>().unwrap();
+    assert_eq!(split[0].minor() + split[1].minor(), i128::MIN);
+}
