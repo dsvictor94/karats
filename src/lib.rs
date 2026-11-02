@@ -1,43 +1,85 @@
 //! Typed amounts of money.
 //!
-//! [`Money<C, M>`](Money) is an amount in currency `C` stored under mode `M`.
-//! [`Rounded`] stores whole minor units. [`AnyMoney`] is that amount with the
-//! currency chosen at runtime.
-//!
-//! Currencies known at compile time are declared with [`define_currency`].
-//! A runtime [`Currency`] can be bound to typed [`Money`] through [`CurrencyGuard`].
-//!
-//! A new storage or rounding strategy implements [`Mode`] in its own file.
-//! Arithmetic for that mode lives there too, so adding an operation does not
-//! change [`Money`].
+//! [`Money<C, R>`](Money) stores only the amount. The currency `C` is a
+//! zero-sized marker, either a [`StaticCurrency`] declared with
+//! [`define_currency`] or a [`BrandedCurrency`] minted by [`CurrencyGuard`].
+//! [`AnyMoney`] is the same amount plus a borrowed [`Currency`].
 //!
 //! # Example
 //!
 //! ```
-//! use karats::{define_currency, Money, Rounded, StaticCurrency};
+//! use karats::{define_currency, Fraction, Money, Round, StaticCurrency};
 //!
 //! define_currency!(Usd, "USD", 2);
 //!
-//! let price = Money::<Usd, Rounded<i32>>::from_minor_units(199);
-//! let tax = Money::<Usd, Rounded<i32>>::from_minor_units(16);
-//! assert_eq!((price + tax).minor_units(), 215);
+//! let price = Money::<Usd>::from_minor(1_999);
+//! let line = price * 3i64;
+//! let tax = line
+//!     .checked_mul(Fraction::new(875, 10_000).unwrap(), Round::HalfUp)
+//!     .unwrap();
+//! assert_eq!((line.checked_add(tax).unwrap()).minor(), 6_522);
+//! assert_eq!(price.to_string(), "USD 19.99");
 //! assert_eq!(Usd::INFO.code(), "USD");
 //! ```
+//!
+//! Two amounts do not multiply. `*` is scalar multiplication.
+//!
+//! ```compile_fail
+//! use karats::{Money, Usd};
+//! let price = Money::<Usd>::from_minor(10);
+//! let _ = price * price;
+//! ```
 
+#![no_std]
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
+
+#[cfg(feature = "std")]
+extern crate std;
+
+mod cast;
 mod currency;
+mod error;
+mod format;
+mod fraction;
 mod guard;
-mod mode;
 mod money;
+mod round;
+mod scalar;
+mod split;
+mod store;
+mod wide;
 
-/// Re-exported so [`define_currency`] can register currencies without making
-/// every downstream crate depend on `inventory` directly.
+#[cfg(feature = "approx")]
+pub mod approx;
+
+#[cfg(feature = "iso")]
+mod iso;
+
+#[cfg(feature = "serde")]
+mod serde_impl;
+
 #[doc(hidden)]
-pub extern crate inventory;
+pub use linkme;
+#[doc(hidden)]
+pub use paste;
 
-pub use currency::{
-    currency_by_code, registered_currencies, Currency, CurrencyKind, RegisteredCurrency,
-    StaticCurrency,
-};
-pub use guard::{BrandedCurrency, CurrencyGuard, CurrencyMismatch};
-pub use mode::{Mode, Rounded};
+pub use generativity;
+
+#[doc(hidden)]
+pub use currency::CURRENCY_REGISTRY;
+pub use currency::{Currency, CurrencyKind, StaticCurrency};
+pub use error::MoneyError;
+pub use fraction::Fraction;
+pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use money::{AnyMoney, Money};
+pub use round::Round;
+pub use scalar::ScalarFor;
+pub use store::{Fixed, Minor, Ratio, RatioParts, Store};
+
+#[cfg(feature = "decimal")]
+pub use store::Dec;
+
+#[cfg(feature = "iso")]
+pub use iso::*;

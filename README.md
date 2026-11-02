@@ -1,16 +1,76 @@
 # karats
 
-Rust library for representing and working with money (amounts and currencies).
+Typed money for Rust. The currency is a compile-time type and the in-memory value is only the amount.
 
-`Money<C, M>` is an amount in currency `C` stored under mode `M`. `Rounded<i32>` stores whole minor units and supports addition and subtraction. `AnyMoney` carries the same kind of amount with the currency chosen at runtime. `define_currency!` declares a compile-time currency and registers it for lookup by code.
+`Money<C, R>` stores `R::Raw` and nothing else. `C` is a zero-sized marker from [`define_currency!`] or a [`BrandedCurrency`] minted by [`CurrencyGuard`]. `R` is the store: minor units, a fixed scale, an exact ratio, or (optionally) a `rust_decimal` value. The spec is [DESIGN.md](DESIGN.md).
+
+```rust
+use karats::{define_currency, Fraction, Money, Round};
+
+define_currency!(Usd, "USD", 2);
+
+let price = Money::<Usd>::from_minor(1_999);
+let line = price * 3i64;
+let tax = line
+    .checked_mul(Fraction::new(875, 10_000).unwrap(), Round::HalfUp)
+    .unwrap();
+assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
+assert_eq!(price.to_string(), "USD 19.99");
+```
+
+`Money` implements `Mul` for every primitive integer, so an unsuffixed literal such as `3` is ambiguous. Suffix it, or call `checked_mul_exact`.
+
+## Runtime currencies
+
+[`Currency::find`] resolves a registered code, case-insensitively, including its scale. Two registrations of one code at different scales are [`MoneyError::ConflictingCurrency`].
+
+```rust
+use karats::{Currency, CurrencyGuard, Round};
+
+let currency = *Currency::find("usd").unwrap();
+karats::generativity::make_guard!(guard);
+let guard = CurrencyGuard::bind(guard, currency);
+let price = guard.parse("19.99", Round::Unnecessary).unwrap();
+assert_eq!(guard.format_minor(&price), "19.99");
+```
+
+Two `make_guard!` calls are two types, even when both codes are USD. [`CurrencyGuard::try_adopt`] compares code and scale once. A branded amount is not a serde type; persist it with `to_any` or `try_into_static`.
+
+## Serde
+
+With the `serde` feature, static money and `AnyMoney` of `Minor`, `Fixed`, and `Dec` serialize as:
+
+```json
+{ "currency": "USD", "amount": "123.50" }
+```
+
+The amount string keeps the store's scale, including trailing zeros. Deserialization does not round. `Ratio` is not a serde type.
 
 ## Where to extend
 
-- `src/mode` — one file per storage or rounding strategy, including that mode's arithmetic. The currency parameter is any `CurrencyKind`, so the mode works for static and branded amounts.
-- `src/currency.rs` — `Currency` and the behavior that needs its code or scale, plus static markers, `define_currency!`, and the registry.
-- `src/guard.rs` — `CurrencyGuard` and the branded wrappers around `Currency` behavior.
-- `src/money.rs` — `Money`, `AnyMoney`, and the static wrappers around `Currency` behavior.
+- `src/store` — one module per representation (`Minor`, `Fixed`, `Ratio`, `Dec`). Arithmetic that depends on the representation lives with the store.
+- `src/round.rs` — the ten rounding modes. Decisions compare an integer remainder with the divisor.
+- `src/scalar.rs` — `ScalarFor` implementations. `f64` is not a scalar; `approx::ApproxF64` is opt-in and is not re-exported at the crate root.
+- `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`.
+- `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
+- `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
+- `src/split.rs` — largest-remainder split and allocate.
+
+Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this crate yet.
+
+## Features
+
+| Feature | Default | Effect |
+|---|---|---|
+| `std` | yes | Pulls in `alloc` |
+| `alloc` | via `std` | `String` formatting, `split_vec`, `allocate` |
+| `iso` | yes | Built-in ISO 4217 markers |
+| `serde` | no | `{ currency, amount }` |
+| `decimal` | no | `Dec` store and `Decimal` scalars |
+| `approx` | no | `karats::approx::ApproxF64` |
 
 ```bash
 cargo test
+cargo clippy --all-targets
+cargo fmt --check
 ```
