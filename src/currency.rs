@@ -82,8 +82,7 @@ impl<'a> Currency<'a> {
     /// with `round`. [`Round::Unnecessary`] fails with [`MoneyError::Inexact`]
     /// when a discarded digit is nonzero.
     pub fn parse(&self, amount: &str, round: Round) -> Result<i64, MoneyError> {
-        let wide = format::parse_i128(amount, u32::from(self.scale), round)?;
-        i64::try_from(wide).map_err(|_| MoneyError::Overflow)
+        format::parse_i64(amount, u32::from(self.scale), round)
     }
 
     #[cfg(feature = "alloc")]

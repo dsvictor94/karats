@@ -9,7 +9,8 @@ use super::sealed::Sealed;
 use super::{Store, StoreOps};
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
-use crate::wide::{U256, gcd_u128, gcd_u256, mul_u128};
+use crate::round::fit_i128_u128;
+use crate::wide::{U256, cross_cmp, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store. `I` is `i128` in v1.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -67,9 +68,12 @@ impl Ord for RatioParts {
             (1 | 0, -1) => Ordering::Greater,
             (-1, 1 | 0) => Ordering::Less,
             (sign, _) => {
-                let left = mul_u128(self.num.unsigned_abs(), other.den);
-                let right = mul_u128(other.num.unsigned_abs(), self.den);
-                let ord = left.cmp(&right);
+                let ord = cross_cmp(
+                    self.num.unsigned_abs(),
+                    self.den,
+                    other.num.unsigned_abs(),
+                    other.den,
+                );
                 if sign < 0 { ord.reverse() } else { ord }
             }
         }
@@ -175,7 +179,44 @@ pub(crate) fn normalize(num: i128, den: u128) -> Result<RatioParts, MoneyError> 
     })
 }
 
+fn mul_i128_u128(num: i128, factor: u128) -> Option<i128> {
+    if num == 0 || factor == 0 {
+        return Some(0);
+    }
+    if factor <= i128::MAX as u128 {
+        return num.checked_mul(factor as i128);
+    }
+    if num == -1 && factor == 1u128 << 127 {
+        return Some(i128::MIN);
+    }
+    None
+}
+
+/// Sum in `i128` when every product fits. `None` means the caller should use
+/// the 256-bit path instead of reporting a false overflow.
+fn try_narrow_sum(
+    a: RatioParts,
+    b: RatioParts,
+    subtract: bool,
+) -> Option<Result<RatioParts, MoneyError>> {
+    let g = gcd_u128(a.den, b.den);
+    let b_reduced = b.den / g;
+    let a_reduced = a.den / g;
+    let left = mul_i128_u128(a.num, b_reduced)?;
+    let right = mul_i128_u128(b.num, a_reduced)?;
+    let num = if subtract {
+        left.checked_sub(right)?
+    } else {
+        left.checked_add(right)?
+    };
+    let den = a.den.checked_mul(b_reduced)?;
+    Some(normalize(num, den))
+}
+
 pub(crate) fn add_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, MoneyError> {
+    if let Some(narrow) = try_narrow_sum(a, b, false) {
+        return narrow;
+    }
     // a/b + c/d = (a*(d/g) + c*(b/g)) / lcm(b, d), with g = gcd(b, d).
     let g = gcd_u128(a.den, b.den);
     let b_reduced = b.den / g;
@@ -188,6 +229,9 @@ pub(crate) fn add_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, Mone
 }
 
 pub(crate) fn sub_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, MoneyError> {
+    if let Some(narrow) = try_narrow_sum(a, b, true) {
+        return narrow;
+    }
     let flipped = RatioParts {
         num: b.num,
         den: b.den,
@@ -205,19 +249,20 @@ pub(crate) fn sub_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, Mone
 }
 
 pub(crate) fn neg_parts(a: RatioParts) -> Result<RatioParts, MoneyError> {
-    if a.num == i128::MIN {
-        // `-(MIN / den) = 2^127 / den`, which reduces.
-        return reduce(
-            Signed {
-                neg: false,
-                mag: U256::from_u128(1u128 << 127),
-            },
-            U256::from_u128(a.den),
-        );
+    if a.num != i128::MIN {
+        return Ok(RatioParts {
+            num: -a.num,
+            den: a.den,
+        });
     }
+    // `-(MIN / den) = 2^127 / den`. Reduce with a `u128` gcd; no product is wider
+    // than the magnitude itself.
+    let mag = 1u128 << 127;
+    let g = gcd_u128(mag, a.den);
+    let numer = fit_i128_u128(false, mag / g)?;
     Ok(RatioParts {
-        num: -a.num,
-        den: a.den,
+        num: numer,
+        den: a.den / g,
     })
 }
 
@@ -251,6 +296,9 @@ pub(crate) fn mul_parts_factor(
     n2 /= g;
     d2 /= g;
     let neg = (parts.num < 0) ^ num_neg;
+    if let (Some(num), Some(den)) = (n1.checked_mul(n2), d1.checked_mul(d2)) {
+        return normalize_mag(neg, num, den);
+    }
     reduce(
         Signed {
             neg,
@@ -258,6 +306,20 @@ pub(crate) fn mul_parts_factor(
         },
         mul_u128(d1, d2),
     )
+}
+
+fn normalize_mag(neg: bool, num: u128, den: u128) -> Result<RatioParts, MoneyError> {
+    if den == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if num == 0 {
+        return Ok(RatioParts { num: 0, den: 1 });
+    }
+    let g = gcd_u128(num, den);
+    Ok(RatioParts {
+        num: fit_i128_u128(neg, num / g)?,
+        den: den / g,
+    })
 }
 
 pub(crate) fn div_parts_factor(
@@ -278,10 +340,18 @@ fn trunc_quot(a: RatioParts, b: RatioParts) -> Result<i128, MoneyError> {
         return Err(MoneyError::DivisionByZero);
     }
     // |a/b| = |a.num| * b.den / (|b.num| * a.den), toward zero.
-    let numer = mul_u128(a.num.unsigned_abs(), b.den);
-    let denom = mul_u128(b.num.unsigned_abs(), a.den);
-    let (q, _) = numer.div_rem(denom)?;
+    let an = a.num.unsigned_abs();
+    let bn = b.num.unsigned_abs();
     let neg = (a.num < 0) ^ (b.num < 0);
+    if let (Some(numer), Some(denom)) = (an.checked_mul(b.den), bn.checked_mul(a.den)) {
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        return fit_i128_u128(neg, numer / denom);
+    }
+    let numer = mul_u128(an, b.den);
+    let denom = mul_u128(bn, a.den);
+    let (q, _) = numer.div_rem(denom)?;
     crate::wide::fit_i128(neg, q)
 }
 
@@ -314,10 +384,22 @@ impl StoreOps for Ratio<i128> {
             return Err(MoneyError::DivisionByZero);
         }
         // (a/b) = (a.num * b.den) / (a.den * b.num)
-        let num_mag = mul_u128(a.num.unsigned_abs(), b.den);
-        let den_mag = mul_u128(a.den, b.num.unsigned_abs());
         let neg = (a.num < 0) ^ (b.num < 0);
-        let reduced = reduce(Signed { neg, mag: num_mag }, den_mag)?;
+        let num_abs = a.num.unsigned_abs();
+        let den_abs = b.num.unsigned_abs();
+        let reduced = if let (Some(num), Some(den)) =
+            (num_abs.checked_mul(b.den), a.den.checked_mul(den_abs))
+        {
+            normalize_mag(neg, num, den)?
+        } else {
+            reduce(
+                Signed {
+                    neg,
+                    mag: mul_u128(num_abs, b.den),
+                },
+                mul_u128(a.den, den_abs),
+            )?
+        };
         Ok(Fraction::from_reduced(reduced.num, reduced.den))
     }
     fn write_amount(
@@ -337,10 +419,7 @@ impl StoreOps for Ratio<i128> {
         raw.num.signum() as i8
     }
     fn abs(raw: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        Ok(RatioParts {
-            num: raw.num.checked_abs().ok_or(MoneyError::Overflow)?,
-            den: raw.den,
-        })
+        if raw.num < 0 { neg_parts(raw) } else { Ok(raw) }
     }
 }
 
@@ -365,6 +444,16 @@ mod tests {
         let sum = add_parts(a, b).unwrap();
         assert_eq!(sum.numerator(), 5);
         assert_eq!(sum.denominator(), 6);
+    }
+
+    #[test]
+    fn wide_sum_reduces_after_the_numerator_overflows_i128() {
+        let half = normalize(i128::MAX, 2).unwrap();
+        let sum = add_parts(half, half).unwrap();
+        assert_eq!(sum.numerator(), i128::MAX);
+        assert_eq!(sum.denominator(), 1);
+        let zero = sub_parts(half, half).unwrap();
+        assert_eq!(zero.numerator(), 0);
     }
 
     #[test]

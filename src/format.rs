@@ -1,14 +1,19 @@
 //! Decimal text for minor-unit integers.
 //!
-//! [`parse_i128`] accepts an optional sign and one dot, then rounds to `scale`.
-//! [`parse_strict_i128`] accepts that text only when the fractional length is
-//! already `scale`. Neither accepts a currency code, spaces, or grouping marks.
+//! [`parse_i64`] and [`parse_i128`] accept an optional sign and one dot, then
+//! round to `scale`. The strict parsers accept that text only when the
+//! fractional length is already `scale`. None of them accept a currency code,
+//! spaces, or grouping marks.
+//!
+//! Digits accumulate in `u64` for an `i64` result and in `u128` for an `i128`
+//! result. Both magnitudes fit in that unsigned width, so the scan never needs
+//! a 256-bit limb.
 
 use core::fmt;
 
 use crate::error::MoneyError;
-use crate::round::Round;
-use crate::wide::{U256, fit_i128, pow10};
+use crate::pow10::{pow10_u64, pow10_u128};
+use crate::round::{Round, fit_i64_u64, fit_i128_u128};
 
 #[cfg(feature = "alloc")]
 use alloc::string::String;
@@ -16,8 +21,10 @@ use alloc::string::String;
 /// Digits past the target scale, compared with half a minor unit.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tail {
-    /// No discarded digit, or only zeros.
+    /// No discarded digit yet.
     Exact,
+    /// Discarded digits seen, and every one of them is zero.
+    Zeros,
     /// Nonzero and strictly below half.
     Below,
     /// Exactly half. Later nonzero digits promote this to [`Tail::Above`].
@@ -26,13 +33,17 @@ enum Tail {
     Above,
 }
 
+/// The first discarded digit is the tenths place. A later `5` after a `0` is
+/// `0.05`, which is below half, not a tie.
 fn observe(tail: Tail, digit: u8) -> Tail {
     match tail {
-        Tail::Exact => match digit {
-            0 => Tail::Exact,
+        Tail::Exact | Tail::Zeros => match digit {
+            0 => Tail::Zeros,
             1..=4 => Tail::Below,
-            5 => Tail::Half,
-            _ => Tail::Above,
+            5 if matches!(tail, Tail::Exact) => Tail::Half,
+            5 => Tail::Below,
+            _ if matches!(tail, Tail::Exact) => Tail::Above,
+            _ => Tail::Below,
         },
         Tail::Half if digit == 0 => Tail::Half,
         Tail::Half => Tail::Above,
@@ -40,15 +51,15 @@ fn observe(tail: Tail, digit: u8) -> Tail {
     }
 }
 
-fn bump_tail(acc: &U256, neg: bool, tail: Tail, round: Round) -> Result<bool, MoneyError> {
-    if tail == Tail::Exact {
+fn bump_tail(odd: bool, neg: bool, tail: Tail, round: Round) -> Result<bool, MoneyError> {
+    if matches!(tail, Tail::Exact | Tail::Zeros) {
         return Ok(false);
     }
     if round == Round::Unnecessary {
         return Err(MoneyError::Inexact);
     }
     let bump = match tail {
-        Tail::Exact => false,
+        Tail::Exact | Tail::Zeros => false,
         Tail::Below => match round {
             Round::Up => true,
             Round::Ceiling => !neg,
@@ -66,14 +77,85 @@ fn bump_tail(acc: &U256, neg: bool, tail: Tail, round: Round) -> Result<bool, Mo
             Round::Up | Round::HalfUp => true,
             Round::Ceiling | Round::HalfCeiling => !neg,
             Round::Floor | Round::HalfFloor => neg,
-            Round::HalfEven => acc.is_odd(),
+            Round::HalfEven => odd,
             Round::Unnecessary => false,
         },
     };
     Ok(bump)
 }
 
-pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, MoneyError> {
+trait Digits: Copy {
+    type Out;
+    const ZERO: Self;
+    fn is_zero(self) -> bool;
+    fn is_odd(self) -> bool;
+    fn mul10_add(self, digit: u8) -> Result<Self, MoneyError>;
+    fn mul_pow10(self, exp: u32) -> Result<Self, MoneyError>;
+    fn add_one(self) -> Result<Self, MoneyError>;
+    fn fit(self, neg: bool) -> Result<Self::Out, MoneyError>;
+}
+
+impl Digits for u64 {
+    type Out = i64;
+    const ZERO: Self = 0;
+
+    fn is_zero(self) -> bool {
+        self == 0
+    }
+    fn is_odd(self) -> bool {
+        self & 1 == 1
+    }
+    fn mul10_add(self, digit: u8) -> Result<Self, MoneyError> {
+        self.checked_mul(10)
+            .and_then(|value| value.checked_add(u64::from(digit)))
+            .ok_or(MoneyError::Overflow)
+    }
+    fn mul_pow10(self, exp: u32) -> Result<Self, MoneyError> {
+        if self == 0 || exp == 0 {
+            return Ok(self);
+        }
+        let factor = pow10_u64(exp).ok_or(MoneyError::Overflow)?;
+        self.checked_mul(factor).ok_or(MoneyError::Overflow)
+    }
+    fn add_one(self) -> Result<Self, MoneyError> {
+        self.checked_add(1).ok_or(MoneyError::Overflow)
+    }
+    fn fit(self, neg: bool) -> Result<i64, MoneyError> {
+        fit_i64_u64(neg, self)
+    }
+}
+
+impl Digits for u128 {
+    type Out = i128;
+    const ZERO: Self = 0;
+
+    fn is_zero(self) -> bool {
+        self == 0
+    }
+    fn is_odd(self) -> bool {
+        self & 1 == 1
+    }
+    fn mul10_add(self, digit: u8) -> Result<Self, MoneyError> {
+        self.checked_mul(10)
+            .and_then(|value| value.checked_add(u128::from(digit)))
+            .ok_or(MoneyError::Overflow)
+    }
+    fn mul_pow10(self, exp: u32) -> Result<Self, MoneyError> {
+        if self == 0 || exp == 0 {
+            return Ok(self);
+        }
+        let factor = pow10_u128(exp)?;
+        self.checked_mul(factor).ok_or(MoneyError::Overflow)
+    }
+    fn add_one(self) -> Result<Self, MoneyError> {
+        self.checked_add(1).ok_or(MoneyError::Overflow)
+    }
+    fn fit(self, neg: bool) -> Result<i128, MoneyError> {
+        fit_i128_u128(neg, self)
+    }
+}
+
+fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Out, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
         return Err(MoneyError::Inexact);
@@ -91,7 +173,7 @@ pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, M
     if i >= bytes.len() {
         return Err(MoneyError::Inexact);
     }
-    let mut acc = U256::ZERO;
+    let mut acc = A::ZERO;
     let mut frac_placed = 0u32;
     let mut seen_dot = false;
     let mut saw_digit = false;
@@ -115,11 +197,9 @@ pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, M
             if digit == 0 && acc.is_zero() {
                 continue;
             }
-            acc = acc.mul_u128(10).map_err(|_| MoneyError::Overflow)?;
-            acc = acc.checked_add_u128(u128::from(digit))?;
+            acc = acc.mul10_add(digit)?;
         } else if frac_placed < scale && tail == Tail::Exact {
-            acc = acc.mul_u128(10).map_err(|_| MoneyError::Overflow)?;
-            acc = acc.checked_add_u128(u128::from(digit))?;
+            acc = acc.mul10_add(digit)?;
             frac_placed += 1;
         } else {
             // Extra fractional digits only affect the single rounding decision.
@@ -130,28 +210,26 @@ pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, M
         return Err(MoneyError::Inexact);
     }
     if frac_placed < scale {
-        let pad = scale - frac_placed;
-        if !acc.is_zero() {
-            if pad > 38 {
-                // `10^39` already exceeds `i128::MAX`, so any nonzero value does.
-                return Err(MoneyError::Overflow);
-            }
-            let factor = pow10(pad)?;
-            acc = acc.mul_u128(factor.lo)?;
-        }
+        acc = acc.mul_pow10(scale - frac_placed)?;
     }
     if acc.is_zero() {
         neg = false;
     }
-    if bump_tail(&acc, neg, tail, round)? {
-        acc = acc.checked_add_u128(1)?;
+    if bump_tail(acc.is_odd(), neg, tail, round)? {
+        acc = acc.add_one()?;
     }
-    fit_i128(neg, acc)
+    acc.fit(neg)
 }
 
-/// Fractional length must equal `scale`. No rounding.
-#[cfg_attr(not(feature = "serde"), allow(dead_code))]
-pub(crate) fn parse_strict_i128(text: &str, scale: u32) -> Result<i128, MoneyError> {
+pub(crate) fn parse_i64(text: &str, scale: u32, round: Round) -> Result<i64, MoneyError> {
+    parse_digits::<u64>(text, scale, round)
+}
+
+pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, MoneyError> {
+    parse_digits::<u128>(text, scale, round)
+}
+
+fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
         return Err(MoneyError::Inexact);
@@ -190,15 +268,26 @@ pub(crate) fn parse_strict_i128(text: &str, scale: u32) -> Result<i128, MoneyErr
     if !frac_part.bytes().all(|b| b.is_ascii_digit()) {
         return Err(MoneyError::Inexact);
     }
-    let mut digits = U256::ZERO;
+    let mut digits = A::ZERO;
     for b in int_part.bytes().chain(frac_part.bytes()) {
-        digits = digits.mul_u128(10)?;
-        digits = digits.checked_add_u128(u128::from(b - b'0'))?;
+        digits = digits.mul10_add(b - b'0')?;
     }
     if digits.is_zero() {
         neg = false;
     }
-    fit_i128(neg, digits)
+    digits.fit(neg)
+}
+
+/// Fractional length must equal `scale`. No rounding.
+#[cfg_attr(not(feature = "serde"), allow(dead_code))]
+pub(crate) fn parse_strict_i64(text: &str, scale: u32) -> Result<i64, MoneyError> {
+    parse_strict_digits::<u64>(text, scale)
+}
+
+/// Fractional length must equal `scale`. No rounding.
+#[cfg_attr(not(feature = "serde"), allow(dead_code))]
+pub(crate) fn parse_strict_i128(text: &str, scale: u32) -> Result<i128, MoneyError> {
+    parse_strict_digits::<u128>(text, scale)
 }
 
 pub(crate) fn write_scaled(minor: i128, scale: u32, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -342,6 +431,14 @@ mod tests {
         );
         assert_eq!(parse_i128("1.990", 2, Round::Unnecessary).unwrap(), 199);
         assert_eq!(parse_i128("+19.99", 2, Round::Unnecessary).unwrap(), 1999);
+    }
+
+    #[test]
+    fn zero_then_nonzero_is_below_half() {
+        assert_eq!(parse_i64("0.24505", 3, Round::HalfEven).unwrap(), 245);
+        assert_eq!(parse_i128("1.25050", 2, Round::HalfUp).unwrap(), 125);
+        assert_eq!(parse_i64("1.25500", 2, Round::HalfUp).unwrap(), 126);
+        assert_eq!(parse_i64("1.25000", 2, Round::Unnecessary).unwrap(), 125);
     }
 
     #[test]

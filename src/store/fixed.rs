@@ -55,7 +55,7 @@ impl<const SCALE: u8> StoreOps for Fixed<i64, SCALE> {
         write_scaled(i128::from(raw), u32::from(SCALE), f)
     }
     fn eq_value_ratio(raw: Self::Raw, _currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        scaled_ratio(i128::from(raw), u32::from(SCALE))
+        scaled_ratio(raw < 0, u128::from(raw.unsigned_abs()), u32::from(SCALE))
     }
     fn is_zero(raw: Self::Raw) -> bool {
         raw == 0
@@ -95,7 +95,7 @@ impl<const SCALE: u8> StoreOps for Fixed<i128, SCALE> {
         write_scaled(raw, u32::from(SCALE), f)
     }
     fn eq_value_ratio(raw: Self::Raw, _currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        scaled_ratio(raw, u32::from(SCALE))
+        scaled_ratio(raw < 0, raw.unsigned_abs(), u32::from(SCALE))
     }
     fn is_zero(raw: Self::Raw) -> bool {
         raw == 0

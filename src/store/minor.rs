@@ -87,7 +87,34 @@ pub(crate) fn rem_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
     Ok(a % b)
 }
 
-fn ratio_ints(a: i128, b: i128) -> Result<Fraction, MoneyError> {
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let r = a % b;
+        a = b;
+        b = r;
+    }
+    a
+}
+
+fn ratio_i64(a: i64, b: i64) -> Result<Fraction, MoneyError> {
+    if b == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    let neg = (a < 0) ^ (b < 0);
+    let mut num = a.unsigned_abs();
+    let mut den = b.unsigned_abs();
+    let g = gcd_u64(num, den);
+    num /= g;
+    den /= g;
+    let numer = if neg {
+        -i128::from(num)
+    } else {
+        i128::from(num)
+    };
+    Ok(Fraction::from_reduced(numer, u128::from(den)))
+}
+
+fn ratio_i128(a: i128, b: i128) -> Result<Fraction, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
@@ -128,13 +155,17 @@ impl StoreOps for Minor<i64> {
         rem_i64(a, b)
     }
     fn ratio(a: Self::Raw, b: Self::Raw) -> Result<Fraction, MoneyError> {
-        ratio_ints(i128::from(a), i128::from(b))
+        ratio_i64(a, b)
     }
     fn write_amount(raw: Self::Raw, currency_scale: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_scaled(i128::from(raw), u32::from(currency_scale), f)
     }
     fn eq_value_ratio(raw: Self::Raw, currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        scaled_ratio(i128::from(raw), u32::from(currency_scale))
+        scaled_ratio(
+            raw < 0,
+            u128::from(raw.unsigned_abs()),
+            u32::from(currency_scale),
+        )
     }
     fn is_zero(raw: Self::Raw) -> bool {
         raw == 0
@@ -164,13 +195,13 @@ impl StoreOps for Minor<i128> {
         rem_i128(a, b)
     }
     fn ratio(a: Self::Raw, b: Self::Raw) -> Result<Fraction, MoneyError> {
-        ratio_ints(a, b)
+        ratio_i128(a, b)
     }
     fn write_amount(raw: Self::Raw, currency_scale: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_scaled(raw, u32::from(currency_scale), f)
     }
     fn eq_value_ratio(raw: Self::Raw, currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        scaled_ratio(raw, u32::from(currency_scale))
+        scaled_ratio(raw < 0, raw.unsigned_abs(), u32::from(currency_scale))
     }
     fn is_zero(raw: Self::Raw) -> bool {
         raw == 0
@@ -183,13 +214,14 @@ impl StoreOps for Minor<i128> {
     }
 }
 
-pub(crate) fn scaled_ratio(raw: i128, scale: u32) -> Result<(i128, u128), MoneyError> {
-    if raw == 0 {
+pub(crate) fn scaled_ratio(
+    neg: bool,
+    mut mag: u128,
+    mut scale: u32,
+) -> Result<(i128, u128), MoneyError> {
+    if mag == 0 {
         return Ok((0, 1));
     }
-    let neg = raw < 0;
-    let mut mag = raw.unsigned_abs();
-    let mut scale = scale;
     // Cancel factors of ten, then leftover factors of two and five, so
     // `100 / 10^40` becomes `1 / 10^38` instead of overflowing the power.
     let tens = trailing_tens(mag).min(scale);
@@ -232,5 +264,5 @@ fn pow10_small(exp: u32) -> u128 {
 }
 
 fn pow10_u128_checked(exp: u32) -> Result<u128, MoneyError> {
-    crate::wide::pow10_u128(exp).or(Err(MoneyError::Overflow))
+    crate::pow10::pow10_u128(exp)
 }

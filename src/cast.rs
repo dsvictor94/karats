@@ -2,28 +2,34 @@
 //! Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::round::Round;
+use crate::round::{self, Round};
 use crate::store::minor::scaled_ratio;
 use crate::store::ratio::{RatioParts, normalize};
-use crate::store::{Fixed, Minor, Ratio, Store, fit_width, rescale_int};
+use crate::store::{Fixed, Minor, Ratio, Store};
 
 #[doc(hidden)]
 pub trait CastFrom<R: Store>: Store {
     fn cast_from(raw: R::Raw, currency_scale: u8, round: Round) -> Result<Self::Raw, MoneyError>;
 }
 
-fn int_to_int(
-    raw: i128,
-    from: u32,
-    to: u32,
-    round: Round,
-    to_i64: bool,
-) -> Result<i128, MoneyError> {
-    fit_width(rescale_int(raw, from, to, round)?, to_i64)
+fn i64_to_i64(raw: i64, from: u32, to: u32, round: Round) -> Result<i64, MoneyError> {
+    round::rescale_i64(raw, from, to, round)
 }
 
-fn int_to_ratio(raw: i128, scale: u32) -> Result<RatioParts, MoneyError> {
-    let (num, den) = scaled_ratio(raw, scale)?;
+fn i64_to_i128(raw: i64, from: u32, to: u32, round: Round) -> Result<i128, MoneyError> {
+    round::rescale_i64_to_i128(raw, from, to, round)
+}
+
+fn i128_to_i64(raw: i128, from: u32, to: u32, round: Round) -> Result<i64, MoneyError> {
+    i64::try_from(round::rescale_i128(raw, from, to, round)?).map_err(|_| MoneyError::Overflow)
+}
+
+fn i128_to_i128(raw: i128, from: u32, to: u32, round: Round) -> Result<i128, MoneyError> {
+    round::rescale_i128(raw, from, to, round)
+}
+
+fn parts_from_scaled(raw_neg: bool, mag: u128, scale: u32) -> Result<RatioParts, MoneyError> {
+    let (num, den) = scaled_ratio(raw_neg, mag, scale)?;
     Ok(RatioParts::new_reduced(num, den))
 }
 
@@ -82,157 +88,89 @@ impl CastFrom<Minor<i128>> for Minor<i64> {
 
 impl<const SCALE: u8> CastFrom<Minor<i64>> for Fixed<i64, SCALE> {
     fn cast_from(raw: i64, currency_scale: u8, round: Round) -> Result<i64, MoneyError> {
-        i64::try_from(int_to_int(
-            i128::from(raw),
-            u32::from(currency_scale),
-            u32::from(SCALE),
-            round,
-            true,
-        )?)
-        .map_err(|_| MoneyError::Overflow)
+        i64_to_i64(raw, u32::from(currency_scale), u32::from(SCALE), round)
     }
 }
 impl<const SCALE: u8> CastFrom<Minor<i64>> for Fixed<i128, SCALE> {
     fn cast_from(raw: i64, currency_scale: u8, round: Round) -> Result<i128, MoneyError> {
-        int_to_int(
-            i128::from(raw),
-            u32::from(currency_scale),
-            u32::from(SCALE),
-            round,
-            false,
-        )
+        i64_to_i128(raw, u32::from(currency_scale), u32::from(SCALE), round)
     }
 }
 impl<const SCALE: u8> CastFrom<Minor<i128>> for Fixed<i64, SCALE> {
     fn cast_from(raw: i128, currency_scale: u8, round: Round) -> Result<i64, MoneyError> {
-        i64::try_from(int_to_int(
-            raw,
-            u32::from(currency_scale),
-            u32::from(SCALE),
-            round,
-            true,
-        )?)
-        .map_err(|_| MoneyError::Overflow)
+        i128_to_i64(raw, u32::from(currency_scale), u32::from(SCALE), round)
     }
 }
 impl<const SCALE: u8> CastFrom<Minor<i128>> for Fixed<i128, SCALE> {
     fn cast_from(raw: i128, currency_scale: u8, round: Round) -> Result<i128, MoneyError> {
-        int_to_int(
-            raw,
-            u32::from(currency_scale),
-            u32::from(SCALE),
-            round,
-            false,
-        )
+        i128_to_i128(raw, u32::from(currency_scale), u32::from(SCALE), round)
     }
 }
 
 impl<const SCALE: u8> CastFrom<Fixed<i64, SCALE>> for Minor<i64> {
     fn cast_from(raw: i64, currency_scale: u8, round: Round) -> Result<i64, MoneyError> {
-        i64::try_from(int_to_int(
-            i128::from(raw),
-            u32::from(SCALE),
-            u32::from(currency_scale),
-            round,
-            true,
-        )?)
-        .map_err(|_| MoneyError::Overflow)
+        i64_to_i64(raw, u32::from(SCALE), u32::from(currency_scale), round)
     }
 }
 impl<const SCALE: u8> CastFrom<Fixed<i64, SCALE>> for Minor<i128> {
     fn cast_from(raw: i64, currency_scale: u8, round: Round) -> Result<i128, MoneyError> {
-        int_to_int(
-            i128::from(raw),
-            u32::from(SCALE),
-            u32::from(currency_scale),
-            round,
-            false,
-        )
+        i64_to_i128(raw, u32::from(SCALE), u32::from(currency_scale), round)
     }
 }
 impl<const SCALE: u8> CastFrom<Fixed<i128, SCALE>> for Minor<i64> {
     fn cast_from(raw: i128, currency_scale: u8, round: Round) -> Result<i64, MoneyError> {
-        i64::try_from(int_to_int(
-            raw,
-            u32::from(SCALE),
-            u32::from(currency_scale),
-            round,
-            true,
-        )?)
-        .map_err(|_| MoneyError::Overflow)
+        i128_to_i64(raw, u32::from(SCALE), u32::from(currency_scale), round)
     }
 }
 impl<const SCALE: u8> CastFrom<Fixed<i128, SCALE>> for Minor<i128> {
     fn cast_from(raw: i128, currency_scale: u8, round: Round) -> Result<i128, MoneyError> {
-        int_to_int(
-            raw,
-            u32::from(SCALE),
-            u32::from(currency_scale),
-            round,
-            false,
-        )
+        i128_to_i128(raw, u32::from(SCALE), u32::from(currency_scale), round)
     }
 }
 
 impl<const FROM: u8, const TO: u8> CastFrom<Fixed<i64, FROM>> for Fixed<i64, TO> {
     fn cast_from(raw: i64, _: u8, round: Round) -> Result<i64, MoneyError> {
-        i64::try_from(int_to_int(
-            i128::from(raw),
-            u32::from(FROM),
-            u32::from(TO),
-            round,
-            true,
-        )?)
-        .map_err(|_| MoneyError::Overflow)
+        i64_to_i64(raw, u32::from(FROM), u32::from(TO), round)
     }
 }
 impl<const FROM: u8, const TO: u8> CastFrom<Fixed<i64, FROM>> for Fixed<i128, TO> {
     fn cast_from(raw: i64, _: u8, round: Round) -> Result<i128, MoneyError> {
-        int_to_int(
-            i128::from(raw),
-            u32::from(FROM),
-            u32::from(TO),
-            round,
-            false,
-        )
+        i64_to_i128(raw, u32::from(FROM), u32::from(TO), round)
     }
 }
 impl<const FROM: u8, const TO: u8> CastFrom<Fixed<i128, FROM>> for Fixed<i64, TO> {
     fn cast_from(raw: i128, _: u8, round: Round) -> Result<i64, MoneyError> {
-        i64::try_from(int_to_int(
-            raw,
-            u32::from(FROM),
-            u32::from(TO),
-            round,
-            true,
-        )?)
-        .map_err(|_| MoneyError::Overflow)
+        i128_to_i64(raw, u32::from(FROM), u32::from(TO), round)
     }
 }
 impl<const FROM: u8, const TO: u8> CastFrom<Fixed<i128, FROM>> for Fixed<i128, TO> {
     fn cast_from(raw: i128, _: u8, round: Round) -> Result<i128, MoneyError> {
-        int_to_int(raw, u32::from(FROM), u32::from(TO), round, false)
+        i128_to_i128(raw, u32::from(FROM), u32::from(TO), round)
     }
 }
 
 impl CastFrom<Minor<i64>> for Ratio<i128> {
     fn cast_from(raw: i64, currency_scale: u8, _: Round) -> Result<RatioParts, MoneyError> {
-        int_to_ratio(i128::from(raw), u32::from(currency_scale))
+        parts_from_scaled(
+            raw < 0,
+            u128::from(raw.unsigned_abs()),
+            u32::from(currency_scale),
+        )
     }
 }
 impl CastFrom<Minor<i128>> for Ratio<i128> {
     fn cast_from(raw: i128, currency_scale: u8, _: Round) -> Result<RatioParts, MoneyError> {
-        int_to_ratio(raw, u32::from(currency_scale))
+        parts_from_scaled(raw < 0, raw.unsigned_abs(), u32::from(currency_scale))
     }
 }
 impl<const SCALE: u8> CastFrom<Fixed<i64, SCALE>> for Ratio<i128> {
     fn cast_from(raw: i64, _: u8, _: Round) -> Result<RatioParts, MoneyError> {
-        int_to_ratio(i128::from(raw), u32::from(SCALE))
+        parts_from_scaled(raw < 0, u128::from(raw.unsigned_abs()), u32::from(SCALE))
     }
 }
 impl<const SCALE: u8> CastFrom<Fixed<i128, SCALE>> for Ratio<i128> {
     fn cast_from(raw: i128, _: u8, _: Round) -> Result<RatioParts, MoneyError> {
-        int_to_ratio(raw, u32::from(SCALE))
+        parts_from_scaled(raw < 0, raw.unsigned_abs(), u32::from(SCALE))
     }
 }
 

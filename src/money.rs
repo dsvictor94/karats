@@ -18,7 +18,7 @@ use crate::split;
 use crate::store::minor::{self, Minor};
 use crate::store::ratio::{Ratio, RatioParts, normalize};
 use crate::store::{Fixed, Store, StoreOps};
-use crate::wide::mul_u128;
+use crate::wide::cross_cmp;
 
 /// An amount in currency `C` stored under `R`.
 ///
@@ -419,13 +419,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i64, TO>>, MoneyError> {
-        let scaled = crate::store::rescale_int(
-            i128::from(self.raw),
-            u32::from(SCALE),
-            u32::from(TO),
-            round,
-        )?;
-        let raw = i64::try_from(scaled).map_err(|_| MoneyError::Overflow)?;
+        let raw = crate::round::rescale_i64(self.raw, u32::from(SCALE), u32::from(TO), round)?;
         Ok(Money::from_raw(raw))
     }
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
@@ -470,7 +464,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i128, TO>>, MoneyError> {
-        let raw = crate::store::rescale_int(self.raw, u32::from(SCALE), u32::from(TO), round)?;
+        let raw = crate::round::rescale_i128(self.raw, u32::from(SCALE), u32::from(TO), round)?;
         Ok(Money::from_raw(raw))
     }
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
@@ -564,7 +558,7 @@ where
         if (n1 < 0) != (n2 < 0) {
             return Ok(false);
         }
-        Ok(mul_u128(n1.unsigned_abs(), d2) == mul_u128(n2.unsigned_abs(), d1))
+        Ok(cross_cmp(n1.unsigned_abs(), d1, n2.unsigned_abs(), d2) == Ordering::Equal)
     }
 }
 
@@ -588,10 +582,7 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let raw = format::parse_i128(text, u32::from(SCALE), Round::Unnecessary)?;
-        i64::try_from(raw)
-            .map(Self::from_fixed)
-            .map_err(|_| MoneyError::Overflow)
+        format::parse_i64(text, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
     }
 }
 

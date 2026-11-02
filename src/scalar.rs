@@ -6,7 +6,7 @@
 
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
-use crate::round::{Round, mul_div_fit};
+use crate::round::{self, Round};
 use crate::store::ratio::{RatioParts, div_parts_factor, mul_parts_factor};
 use crate::store::{Fixed, Minor, Ratio, Store};
 
@@ -51,13 +51,12 @@ fn term_u128(n: u128) -> Term {
 
 fn apply_i64(raw: i64, term: Term, round: Round, div: bool) -> Result<i64, MoneyError> {
     let (neg, mag, den) = orient(term, div)?;
-    let v = mul_div_fit(i128::from(raw), neg, mag, den, round, true)?;
-    i64::try_from(v).map_err(|_| MoneyError::Overflow)
+    round::mul_div_i64(raw, neg, mag, den, round)
 }
 
 fn apply_i128(raw: i128, term: Term, round: Round, div: bool) -> Result<i128, MoneyError> {
     let (neg, mag, den) = orient(term, div)?;
-    mul_div_fit(raw, neg, mag, den, round, false)
+    round::mul_div_i128(raw, neg, mag, den, round)
 }
 
 fn orient(term: Term, div: bool) -> Result<(bool, u128, u128), MoneyError> {
@@ -263,8 +262,9 @@ mod decimal_scalar {
     use rust_decimal::Decimal;
 
     use super::*;
+    use crate::pow10::pow10_u128;
+    use crate::round;
     use crate::store::Dec;
-    use crate::wide::pow10_u128;
 
     pub(crate) fn apply_to_decimal(
         raw: Decimal,
@@ -273,7 +273,7 @@ mod decimal_scalar {
         div: bool,
     ) -> Result<Decimal, MoneyError> {
         let (neg, mag, den) = orient(term, div)?;
-        let numer = crate::round::mul_div_fit(raw.mantissa(), neg, mag, den, round, false)?;
+        let numer = round::mul_div_i128(raw.mantissa(), neg, mag, den, round)?;
         Decimal::try_from_i128_with_scale(numer, raw.scale()).map_err(|_| MoneyError::Overflow)
     }
 
@@ -321,63 +321,61 @@ mod decimal_scalar {
 
     impl sealed::Sealed for Decimal {}
 
-    fn apply_decimal_i128(
-        raw: i128,
-        dec: Decimal,
-        round: Round,
-        div: bool,
-    ) -> Result<i128, MoneyError> {
+    fn orient_decimal(dec: Decimal, div: bool) -> Result<(bool, u128, u128), MoneyError> {
         let term = decimal_term(dec)?;
-        let (neg, mag, den) = if div {
+        if div {
             if term.mag == 0 {
                 return Err(MoneyError::DivisionByZero);
             }
             // raw / (mag/den) = raw * den / mag, with the decimal's sign.
-            (term.neg, term.den, term.mag)
+            Ok((term.neg, term.den, term.mag))
         } else {
-            (term.neg, term.mag, term.den)
-        };
-        crate::round::mul_div_fit(raw, neg, mag, den, round, false)
+            Ok((term.neg, term.mag, term.den))
+        }
     }
 
     impl ScalarFor<Minor<i64>> for Decimal {}
     impl Apply<Minor<i64>> for Decimal {
         fn mul_raw(self, raw: i64, round: Round) -> Result<i64, MoneyError> {
-            i64::try_from(apply_decimal_i128(i128::from(raw), self, round, false)?)
-                .map_err(|_| MoneyError::Overflow)
+            let (neg, mag, den) = orient_decimal(self, false)?;
+            round::mul_div_i64(raw, neg, mag, den, round)
         }
         fn div_raw(self, raw: i64, round: Round) -> Result<i64, MoneyError> {
-            i64::try_from(apply_decimal_i128(i128::from(raw), self, round, true)?)
-                .map_err(|_| MoneyError::Overflow)
+            let (neg, mag, den) = orient_decimal(self, true)?;
+            round::mul_div_i64(raw, neg, mag, den, round)
         }
     }
     impl ScalarFor<Minor<i128>> for Decimal {}
     impl Apply<Minor<i128>> for Decimal {
         fn mul_raw(self, raw: i128, round: Round) -> Result<i128, MoneyError> {
-            apply_decimal_i128(raw, self, round, false)
+            let (neg, mag, den) = orient_decimal(self, false)?;
+            round::mul_div_i128(raw, neg, mag, den, round)
         }
         fn div_raw(self, raw: i128, round: Round) -> Result<i128, MoneyError> {
-            apply_decimal_i128(raw, self, round, true)
+            let (neg, mag, den) = orient_decimal(self, true)?;
+            round::mul_div_i128(raw, neg, mag, den, round)
         }
     }
     impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Decimal {}
     impl<const SCALE: u8> Apply<Fixed<i64, SCALE>> for Decimal {
         fn mul_raw(self, raw: i64, round: Round) -> Result<i64, MoneyError> {
-            i64::try_from(apply_decimal_i128(i128::from(raw), self, round, false)?)
-                .map_err(|_| MoneyError::Overflow)
+            let (neg, mag, den) = orient_decimal(self, false)?;
+            round::mul_div_i64(raw, neg, mag, den, round)
         }
         fn div_raw(self, raw: i64, round: Round) -> Result<i64, MoneyError> {
-            i64::try_from(apply_decimal_i128(i128::from(raw), self, round, true)?)
-                .map_err(|_| MoneyError::Overflow)
+            let (neg, mag, den) = orient_decimal(self, true)?;
+            round::mul_div_i64(raw, neg, mag, den, round)
         }
     }
     impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Decimal {}
     impl<const SCALE: u8> Apply<Fixed<i128, SCALE>> for Decimal {
         fn mul_raw(self, raw: i128, round: Round) -> Result<i128, MoneyError> {
-            apply_decimal_i128(raw, self, round, false)
+            let (neg, mag, den) = orient_decimal(self, false)?;
+            round::mul_div_i128(raw, neg, mag, den, round)
         }
         fn div_raw(self, raw: i128, round: Round) -> Result<i128, MoneyError> {
-            apply_decimal_i128(raw, self, round, true)
+            let (neg, mag, den) = orient_decimal(self, true)?;
+            round::mul_div_i128(raw, neg, mag, den, round)
         }
     }
     impl ScalarFor<Ratio<i128>> for Decimal {}
