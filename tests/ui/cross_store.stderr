@@ -11,18 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/store/minor.rs
   |
-  |               pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-  |                            ^^^^^^^^^^^
-...
-  | / impl_minor!(
-  | |     i64,
-  | |     add_i64,
-  | |     sub_i64,
-... |
-  | |     write_i64
-  | | );
-  | |_- in this macro invocation
-  = note: this error originates in the macro `impl_minor` (in Nightly builds, run with -Z macro-backtrace for more info)
+  |     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+  |                  ^^^^^^^^^^^
 
 error[E0308]: mismatched types
  --> tests/ui/cross_store.rs:8:21

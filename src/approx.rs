@@ -93,13 +93,9 @@ pub(crate) fn apply_f64_ratio(
     Ok(RatioParts::new_reduced(whole, 1))
 }
 
-macro_rules! approx_for {
-    ($($store:ty),+) => {$(
-        impl ScalarFor<$store> for ApproxF64 {}
-    )+};
-}
-
-approx_for!(Minor<i64>, Minor<i128>, Ratio<i128>);
+impl ScalarFor<Minor<i64>> for ApproxF64 {}
+impl ScalarFor<Minor<i128>> for ApproxF64 {}
+impl ScalarFor<Ratio<i128>> for ApproxF64 {}
 impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for ApproxF64 {}
 impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for ApproxF64 {}
 

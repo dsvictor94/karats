@@ -4,9 +4,11 @@ use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use super::sealed::Sealed;
-use super::{Store, SumRaw, WriteAmount, impl_money_ops, impl_store_cast};
+use super::{Fixed, Minor, Store, SumRaw, WriteAmount};
+use crate::cast::CastFrom;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
@@ -532,8 +534,287 @@ impl fmt::Display for AnyMoney<'_, Ratio<i128>> {
     }
 }
 
-impl_money_ops!({C: CurrencyKind} Money<C, Ratio<i128>>);
-impl_store_cast!([] Ratio<i128>);
+impl<C: CurrencyKind> Add for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        self.checked_add(rhs).expect("money addition overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Sub for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        self.checked_sub(rhs).expect("money subtraction overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Neg for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn neg(self) -> Self {
+        self.checked_neg().expect("money negation overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Div for Money<C, Ratio<i128>> {
+    type Output = Fraction;
+    fn div(self, rhs: Self) -> Fraction {
+        self.checked_ratio(rhs).expect("money division failed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i8> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i8) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i8 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i16> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i16) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i16 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i32> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i32) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i32 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i64> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i64) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i64 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i128> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i128) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i128 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<isize> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: isize) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for isize {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u8> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u8) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u8 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u16> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u16) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u16 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u32> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u32) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u32 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u64> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u64) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u64 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u128> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u128) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u128 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<usize> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: usize) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for usize {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: StaticCurrency> Money<C, Ratio<i128>> {
+    pub fn cast<R2>(self, round: Round) -> Result<Money<C, R2>, MoneyError>
+    where
+        R2: Store + CastFrom<Ratio<i128>>,
+    {
+        R2::cast_from(self.minor_units(), C::INFO.scale(), round).map(Money::from_raw)
+    }
+
+    pub fn to_minor<I>(self, round: Round) -> Result<Money<C, Minor<I>>, MoneyError>
+    where
+        Minor<I>: Store + CastFrom<Ratio<i128>>,
+    {
+        self.cast(round)
+    }
+
+    pub fn to_fixed<I, const SCALE: u8>(
+        self,
+        round: Round,
+    ) -> Result<Money<C, Fixed<I, SCALE>>, MoneyError>
+    where
+        Fixed<I, SCALE>: Store + CastFrom<Ratio<i128>>,
+    {
+        self.cast(round)
+    }
+
+    pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError>
+    where
+        Ratio<i128>: CastFrom<Ratio<i128>>,
+    {
+        self.cast(Round::Unnecessary)
+    }
+
+    pub fn checked_eq_value<R2>(self, other: Money<C, R2>) -> Result<bool, MoneyError>
+    where
+        R2: Store,
+        Ratio<i128>: CastFrom<Ratio<i128>> + CastFrom<R2>,
+    {
+        let scale = C::INFO.scale();
+        let left = <Ratio<i128> as CastFrom<Ratio<i128>>>::cast_from(
+            self.minor_units(),
+            scale,
+            Round::Unnecessary,
+        )?;
+        let right = <Ratio<i128> as CastFrom<R2>>::cast_from(
+            other.minor_units(),
+            scale,
+            Round::Unnecessary,
+        )?;
+        Ok(same_value(left, right))
+    }
+}
+
+impl<'a> AnyMoney<'a, Ratio<i128>> {
+    pub fn cast<R2>(&self, round: Round) -> Result<AnyMoney<'a, R2>, MoneyError>
+    where
+        R2: Store + CastFrom<Ratio<i128>>,
+    {
+        R2::cast_from(*self.container(), self.currency().scale(), round)
+            .map(|raw| AnyMoney::new(self.currency(), raw))
+    }
+}
 
 #[cfg(test)]
 mod tests {

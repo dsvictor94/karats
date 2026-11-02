@@ -72,56 +72,161 @@ pub(crate) fn orient(
     }
 }
 
-macro_rules! impl_scalar_for {
-    ($ty:ty) => {
-        impl ScalarFor<Minor<i64>> for $ty {}
-        impl ScalarFor<Minor<i128>> for $ty {}
-        impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for $ty {}
-        impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for $ty {}
-        impl ScalarFor<Ratio<i128>> for $ty {}
-        #[cfg(feature = "decimal")]
-        impl ScalarFor<crate::store::Dec> for $ty {}
-    };
+impl sealed::Sealed for i8 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_i128(i128::from(self)))
+    }
 }
+impl ScalarFor<Minor<i64>> for i8 {}
+impl ScalarFor<Minor<i128>> for i8 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i8 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i8 {}
+impl ScalarFor<Ratio<i128>> for i8 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for i8 {}
 
-macro_rules! impl_signed {
-    ($($ty:ty),+) => {$(
-        impl sealed::Sealed for $ty {
-            fn factor(self) -> Result<Factor, MoneyError> {
-                Ok(factor_i128(i128::from(self)))
-            }
-        }
-        impl_scalar_for!($ty);
-    )+};
+impl sealed::Sealed for i16 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_i128(i128::from(self)))
+    }
 }
+impl ScalarFor<Minor<i64>> for i16 {}
+impl ScalarFor<Minor<i128>> for i16 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i16 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i16 {}
+impl ScalarFor<Ratio<i128>> for i16 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for i16 {}
 
-macro_rules! impl_unsigned {
-    ($($ty:ty),+) => {$(
-        impl sealed::Sealed for $ty {
-            fn factor(self) -> Result<Factor, MoneyError> {
-                Ok(factor_u128(u128::from(self)))
-            }
-        }
-        impl_scalar_for!($ty);
-    )+};
+impl sealed::Sealed for i32 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_i128(i128::from(self)))
+    }
 }
+impl ScalarFor<Minor<i64>> for i32 {}
+impl ScalarFor<Minor<i128>> for i32 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i32 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i32 {}
+impl ScalarFor<Ratio<i128>> for i32 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for i32 {}
 
-impl_signed!(i8, i16, i32, i64, i128);
-impl_unsigned!(u8, u16, u32, u64, u128);
+impl sealed::Sealed for i64 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_i128(i128::from(self)))
+    }
+}
+impl ScalarFor<Minor<i64>> for i64 {}
+impl ScalarFor<Minor<i128>> for i64 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i64 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i64 {}
+impl ScalarFor<Ratio<i128>> for i64 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for i64 {}
+
+impl sealed::Sealed for i128 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_i128(self))
+    }
+}
+impl ScalarFor<Minor<i64>> for i128 {}
+impl ScalarFor<Minor<i128>> for i128 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i128 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i128 {}
+impl ScalarFor<Ratio<i128>> for i128 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for i128 {}
+
+impl sealed::Sealed for u8 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_u128(u128::from(self)))
+    }
+}
+impl ScalarFor<Minor<i64>> for u8 {}
+impl ScalarFor<Minor<i128>> for u8 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for u8 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for u8 {}
+impl ScalarFor<Ratio<i128>> for u8 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for u8 {}
+
+impl sealed::Sealed for u16 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_u128(u128::from(self)))
+    }
+}
+impl ScalarFor<Minor<i64>> for u16 {}
+impl ScalarFor<Minor<i128>> for u16 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for u16 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for u16 {}
+impl ScalarFor<Ratio<i128>> for u16 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for u16 {}
+
+impl sealed::Sealed for u32 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_u128(u128::from(self)))
+    }
+}
+impl ScalarFor<Minor<i64>> for u32 {}
+impl ScalarFor<Minor<i128>> for u32 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for u32 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for u32 {}
+impl ScalarFor<Ratio<i128>> for u32 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for u32 {}
+
+impl sealed::Sealed for u64 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_u128(u128::from(self)))
+    }
+}
+impl ScalarFor<Minor<i64>> for u64 {}
+impl ScalarFor<Minor<i128>> for u64 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for u64 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for u64 {}
+impl ScalarFor<Ratio<i128>> for u64 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for u64 {}
+
+impl sealed::Sealed for u128 {
+    fn factor(self) -> Result<Factor, MoneyError> {
+        Ok(factor_u128(self))
+    }
+}
+impl ScalarFor<Minor<i64>> for u128 {}
+impl ScalarFor<Minor<i128>> for u128 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for u128 {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for u128 {}
+impl ScalarFor<Ratio<i128>> for u128 {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for u128 {}
 
 impl sealed::Sealed for isize {
     fn factor(self) -> Result<Factor, MoneyError> {
         Ok(factor_i128(self as i128))
     }
 }
-impl_scalar_for!(isize);
+impl ScalarFor<Minor<i64>> for isize {}
+impl ScalarFor<Minor<i128>> for isize {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for isize {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for isize {}
+impl ScalarFor<Ratio<i128>> for isize {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for isize {}
 
 impl sealed::Sealed for usize {
     fn factor(self) -> Result<Factor, MoneyError> {
         Ok(factor_u128(self as u128))
     }
 }
-impl_scalar_for!(usize);
+impl ScalarFor<Minor<i64>> for usize {}
+impl ScalarFor<Minor<i128>> for usize {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for usize {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for usize {}
+impl ScalarFor<Ratio<i128>> for usize {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for usize {}
 
 impl sealed::Sealed for Fraction {
     fn factor(self) -> Result<Factor, MoneyError> {
@@ -132,7 +237,13 @@ impl sealed::Sealed for Fraction {
         })
     }
 }
-impl_scalar_for!(Fraction);
+impl ScalarFor<Minor<i64>> for Fraction {}
+impl ScalarFor<Minor<i128>> for Fraction {}
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Fraction {}
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Fraction {}
+impl ScalarFor<Ratio<i128>> for Fraction {}
+#[cfg(feature = "decimal")]
+impl ScalarFor<crate::store::Dec> for Fraction {}
 
 #[cfg(feature = "decimal")]
 mod decimal_scalar {
@@ -157,7 +268,12 @@ mod decimal_scalar {
             })
         }
     }
-    impl_scalar_for!(Decimal);
+    impl ScalarFor<Minor<i64>> for Decimal {}
+    impl ScalarFor<Minor<i128>> for Decimal {}
+    impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Decimal {}
+    impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Decimal {}
+    impl ScalarFor<Ratio<i128>> for Decimal {}
+    impl ScalarFor<crate::store::Dec> for Decimal {}
 }
 
 #[cfg(test)]
