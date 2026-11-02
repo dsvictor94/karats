@@ -5,7 +5,9 @@
 
 use std::str::FromStr;
 
-use karats::{Fixed, Fraction, Minor, Money, MoneyError, Ratio, Round, StaticCurrency, Usd};
+use karats::{
+    Currency, Fixed, Fraction, Minor, Money, MoneyError, Ratio, Round, StaticCurrency, Usd,
+};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_rational::BigRational;
@@ -156,6 +158,69 @@ proptest! {
     }
 
     #[test]
+    fn minor_i128_fraction_mul_does_not_false_overflow(
+        raw in prop_oneof![Just(i128::MIN), Just(i128::MAX), any::<i64>().prop_map(i128::from)],
+        num in -24i32..24,
+        den in 1u32..48,
+        round in mode_index(),
+    ) {
+        let money = Money::<Usd, Minor<i128>>::from_minor(raw);
+        let got = money
+            .checked_mul(Fraction::new(i128::from(num), u128::from(den)).unwrap(), round)
+            .map(|value| value.minor());
+        let expect = narrow(
+            round_rational(
+                BigInt::from(raw) * BigInt::from(num),
+                BigInt::from(den),
+                round,
+            ),
+            true,
+        );
+        assert_same(got, expect);
+    }
+
+    #[test]
+    fn fixed_i64_rescale_matches_one_rounding(
+        value in any::<i64>(),
+        pair in prop::sample::select(vec![(0u8, 2u8), (2, 0), (0, 18), (18, 0), (19, 0), (40, 0), (2, 18), (18, 2)]),
+        round in mode_index(),
+    ) {
+        let (from, to) = pair;
+        let got = dispatch_rescale_i64(from, to, value, round);
+        let pow_from = BigInt::from(10).pow(u32::from(from));
+        let pow_to = BigInt::from(10).pow(u32::from(to));
+        let expect = narrow(
+            round_rational(BigInt::from(value) * &pow_to, pow_from, round),
+            false,
+        );
+        assert_same(got, expect);
+    }
+
+    #[test]
+    fn parse_matches_one_rounding(
+        neg in any::<bool>(),
+        whole in 0i32..20_000,
+        frac in 0u32..100_000,
+        scale in 0u8..8,
+        round in mode_index(),
+    ) {
+        let frac_digits = if frac == 0 { 0 } else { 5u32 };
+        let text = if frac_digits == 0 {
+            format!("{}{whole}", if neg { "-" } else { "" })
+        } else {
+            format!("{}{whole}.{frac:05}", if neg { "-" } else { "" })
+        };
+        let currency = Currency::new("ZZZ", scale).unwrap();
+        let got = currency.parse(&text, round);
+        let unscaled = BigInt::from(whole) * BigInt::from(10).pow(frac_digits) + BigInt::from(frac);
+        let unscaled = if neg { -unscaled } else { unscaled };
+        let expect = narrow(
+            round_rational(unscaled * BigInt::from(10).pow(u32::from(scale)), BigInt::from(10).pow(frac_digits), round),
+            false,
+        );
+        assert_same(got.map(i128::from), expect);
+    }
+
     fn ratio_addition_matches_reduced_rational(
         n1 in any::<i64>(),
         d1 in 1u64..1_000_000,
@@ -183,6 +248,30 @@ proptest! {
             Err(err) => panic!("unexpected {err:?}"),
         }
     }
+}
+
+fn dispatch_rescale_i64(from: u8, to: u8, value: i64, round: Round) -> Result<i128, MoneyError> {
+    macro_rules! arm {
+        ($from:literal, $to:literal) => {
+            if from == $from && to == $to {
+                let money = Money::<Usd, Fixed<i64, $from>>::from_fixed(value);
+                return money
+                    .rescale::<$to>(round)
+                    .map(|out| i128::from(out.fixed()));
+            }
+        };
+    }
+    arm!(0, 0);
+    arm!(0, 2);
+    arm!(0, 18);
+    arm!(2, 0);
+    arm!(2, 18);
+    arm!(18, 0);
+    arm!(18, 2);
+    arm!(19, 0);
+    arm!(40, 0);
+    let _ = (from, to, value, round);
+    Ok(i128::from(value))
 }
 
 fn dispatch_rescale(from: u8, to: u8, value: i128, round: Round) -> Result<i128, MoneyError> {

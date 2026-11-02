@@ -11,10 +11,10 @@ use crate::cast::CastFrom;
 use crate::error::MoneyError;
 use crate::format::write_scaled;
 use crate::fraction::Fraction;
-use crate::round::{Round, round_div_i128};
+use crate::pow10::pow10_u128;
+use crate::round::{self, Round};
 use crate::store::ratio::{RatioParts, normalize};
-use crate::store::{Fixed, Minor, Ratio, rescale_int};
-use crate::wide::pow10_u128;
+use crate::store::{Fixed, Minor, Ratio};
 use rust_decimal::Decimal;
 
 /// Optional decimal store. Sixteen bytes. Enable the `decimal` feature.
@@ -32,7 +32,8 @@ fn checked(value: Option<Decimal>) -> Result<Decimal, MoneyError> {
 }
 
 fn dec_ratio(raw: Decimal) -> Result<Fraction, MoneyError> {
-    let (num, den) = scaled_ratio(raw.mantissa(), raw.scale())?;
+    let mantissa = raw.mantissa();
+    let (num, den) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), raw.scale())?;
     Fraction::new(num, den)
 }
 
@@ -82,7 +83,11 @@ impl StoreOps for Dec {
         write_scaled(raw.mantissa(), raw.scale(), f)
     }
     fn eq_value_ratio(raw: Self::Raw, _currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        scaled_ratio(raw.mantissa(), raw.scale())
+        scaled_ratio(
+            raw.mantissa() < 0,
+            raw.mantissa().unsigned_abs(),
+            raw.scale(),
+        )
     }
     fn is_zero(raw: Self::Raw) -> bool {
         raw.is_zero()
@@ -104,7 +109,7 @@ impl StoreOps for Dec {
 #[allow(dead_code)]
 pub(crate) fn round_decimal(raw: Decimal, round: Round) -> Result<i128, MoneyError> {
     let den = pow10_u128(raw.scale())?;
-    round_div_i128(raw.mantissa(), den, round)
+    round::round_div_i128(raw.mantissa(), den, round)
 }
 
 fn from_scaled(raw: i128, scale: u32) -> Result<Decimal, MoneyError> {
@@ -134,21 +139,14 @@ impl<const SCALE: u8> CastFrom<Fixed<i128, SCALE>> for Dec {
 impl CastFrom<Ratio<i128>> for Dec {
     fn cast_from(raw: RatioParts, currency_scale: u8, round: Round) -> Result<Decimal, MoneyError> {
         let factor = pow10_u128(u32::from(currency_scale))?;
-        let scaled = crate::round::mul_div_fit(
-            raw.numerator(),
-            false,
-            factor,
-            raw.denominator(),
-            round,
-            false,
-        )?;
+        let scaled = round::mul_div_i128(raw.numerator(), false, factor, raw.denominator(), round)?;
         from_scaled(scaled, u32::from(currency_scale))
     }
 }
 
 impl CastFrom<Dec> for Minor<i64> {
     fn cast_from(raw: Decimal, currency_scale: u8, round: Round) -> Result<i64, MoneyError> {
-        let wide = rescale_int(
+        let wide = round::rescale_i128(
             raw.mantissa(),
             raw.scale(),
             u32::from(currency_scale),
@@ -159,7 +157,7 @@ impl CastFrom<Dec> for Minor<i64> {
 }
 impl CastFrom<Dec> for Minor<i128> {
     fn cast_from(raw: Decimal, currency_scale: u8, round: Round) -> Result<i128, MoneyError> {
-        rescale_int(
+        round::rescale_i128(
             raw.mantissa(),
             raw.scale(),
             u32::from(currency_scale),
@@ -169,18 +167,19 @@ impl CastFrom<Dec> for Minor<i128> {
 }
 impl<const SCALE: u8> CastFrom<Dec> for Fixed<i64, SCALE> {
     fn cast_from(raw: Decimal, _: u8, round: Round) -> Result<i64, MoneyError> {
-        let wide = rescale_int(raw.mantissa(), raw.scale(), u32::from(SCALE), round)?;
+        let wide = round::rescale_i128(raw.mantissa(), raw.scale(), u32::from(SCALE), round)?;
         i64::try_from(wide).map_err(|_| MoneyError::Overflow)
     }
 }
 impl<const SCALE: u8> CastFrom<Dec> for Fixed<i128, SCALE> {
     fn cast_from(raw: Decimal, _: u8, round: Round) -> Result<i128, MoneyError> {
-        rescale_int(raw.mantissa(), raw.scale(), u32::from(SCALE), round)
+        round::rescale_i128(raw.mantissa(), raw.scale(), u32::from(SCALE), round)
     }
 }
 impl CastFrom<Dec> for Ratio<i128> {
     fn cast_from(raw: Decimal, _: u8, _: Round) -> Result<RatioParts, MoneyError> {
-        let (num, den) = scaled_ratio(raw.mantissa(), raw.scale())?;
+        let mantissa = raw.mantissa();
+        let (num, den) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), raw.scale())?;
         normalize(num, den)
     }
 }
