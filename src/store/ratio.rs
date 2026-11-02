@@ -6,9 +6,13 @@ use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 
 use super::sealed::Sealed;
-use super::{Store, StoreOps};
+use super::{Store, SumRaw, WriteAmount, impl_money_ops, impl_store_cast};
+use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
+use crate::money::{AnyMoney, Money};
+use crate::round::Round;
+use crate::scalar::{Factor, ScalarFor};
 use crate::wide::{U256, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store. `I` is `i128` in v1.
@@ -293,56 +297,243 @@ pub(crate) fn rem_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, Mone
     sub_parts(a, product)
 }
 
-impl StoreOps for Ratio<i128> {
-    fn zero() -> Self::Raw {
-        RatioParts { num: 0, den: 1 }
+fn ratio_of(a: RatioParts, b: RatioParts) -> Result<Fraction, MoneyError> {
+    if b.num == 0 {
+        return Err(MoneyError::DivisionByZero);
     }
-    fn add(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, MoneyError> {
+    // (a/b) = (a.num * b.den) / (a.den * b.num)
+    let num_mag = mul_u128(a.num.unsigned_abs(), b.den);
+    let den_mag = mul_u128(a.den, b.num.unsigned_abs());
+    let neg = (a.num < 0) ^ (b.num < 0);
+    let reduced = reduce(Signed { neg, mag: num_mag }, den_mag)?;
+    Ok(Fraction::from_reduced(reduced.num, reduced.den))
+}
+
+pub(crate) fn apply_factor(
+    raw: RatioParts,
+    factor: Factor,
+    round: Round,
+    div: bool,
+) -> Result<RatioParts, MoneyError> {
+    match factor {
+        Factor::Ratio { neg, mag, den } => {
+            // Exact on the reduced fraction. `round` applies when casting onto a
+            // lattice; an unrepresentable product is `Overflow` for every mode.
+            let _ = round;
+            if div {
+                div_parts_factor(raw, neg, mag, den)
+            } else {
+                mul_parts_factor(raw, neg, mag, den)
+            }
+        }
+        #[cfg(feature = "approx")]
+        Factor::Approx(value) => crate::approx::apply_f64_ratio(raw, value, round, div),
+    }
+}
+
+pub(crate) fn same_value(a: RatioParts, b: RatioParts) -> bool {
+    let (n1, d1) = (a.num, a.den);
+    let (n2, d2) = (b.num, b.den);
+    if n1 == 0 && n2 == 0 {
+        return true;
+    }
+    if (n1 < 0) != (n2 < 0) {
+        return false;
+    }
+    mul_u128(n1.unsigned_abs(), d2) == mul_u128(n2.unsigned_abs(), d1)
+}
+
+fn zero_parts() -> RatioParts {
+    RatioParts { num: 0, den: 1 }
+}
+
+fn write_parts(raw: RatioParts, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    write!(f, "{}/{}", raw.num, raw.den)
+}
+
+impl SumRaw for Ratio<i128> {
+    fn zero_raw() -> RatioParts {
+        zero_parts()
+    }
+    fn add_raw(a: RatioParts, b: RatioParts) -> Result<RatioParts, MoneyError> {
         add_parts(a, b)
     }
-    fn sub(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        sub_parts(a, b)
-    }
-    fn neg(a: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        neg_parts(a)
-    }
-    fn rem(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        rem_parts(a, b)
-    }
-    fn ratio(a: Self::Raw, b: Self::Raw) -> Result<Fraction, MoneyError> {
-        if b.num == 0 {
-            return Err(MoneyError::DivisionByZero);
-        }
-        // (a/b) = (a.num * b.den) / (a.den * b.num)
-        let num_mag = mul_u128(a.num.unsigned_abs(), b.den);
-        let den_mag = mul_u128(a.den, b.num.unsigned_abs());
-        let neg = (a.num < 0) ^ (b.num < 0);
-        let reduced = reduce(Signed { neg, mag: num_mag }, den_mag)?;
-        Ok(Fraction::from_reduced(reduced.num, reduced.den))
-    }
+}
+
+impl WriteAmount for Ratio<i128> {
     fn write_amount(
-        raw: Self::Raw,
+        raw: RatioParts,
         _currency_scale: u8,
         f: &mut fmt::Formatter<'_>,
     ) -> fmt::Result {
-        write!(f, "{}/{}", raw.num, raw.den)
+        write_parts(raw, f)
     }
-    fn eq_value_ratio(raw: Self::Raw, _currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        Ok((raw.num, raw.den))
+}
+
+impl<C: CurrencyKind> Money<C, Ratio<i128>> {
+    pub fn from_ratio(num: i128, den: u128) -> Result<Self, MoneyError> {
+        normalize(num, den).map(Self::from_raw)
     }
-    fn is_zero(raw: Self::Raw) -> bool {
-        raw.num == 0
+    pub const fn parts(self) -> RatioParts {
+        self.raw
     }
-    fn signum(raw: Self::Raw) -> i8 {
-        raw.num.signum() as i8
+    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+        add_parts(self.raw, rhs.raw).map(Self::from_raw)
     }
-    fn abs(raw: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        Ok(RatioParts {
-            num: raw.num.checked_abs().ok_or(MoneyError::Overflow)?,
-            den: raw.den,
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
+        sub_parts(self.raw, rhs.raw).map(Self::from_raw)
+    }
+    pub fn checked_neg(self) -> Result<Self, MoneyError> {
+        neg_parts(self.raw).map(Self::from_raw)
+    }
+    pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
+        rem_parts(self.raw, rhs.raw).map(Self::from_raw)
+    }
+    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError> {
+        ratio_of(self.raw, rhs.raw)
+    }
+    /// Empty input is zero in `C`.
+    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+        let mut acc = Self::from_raw(zero_parts());
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
+    pub fn is_zero(self) -> bool {
+        self.raw.num == 0
+    }
+    pub fn is_positive(self) -> bool {
+        self.raw.num > 0
+    }
+    pub fn is_negative(self) -> bool {
+        self.raw.num < 0
+    }
+    pub fn signum(self) -> i8 {
+        self.raw.num.signum() as i8
+    }
+    pub fn abs(self) -> Result<Self, MoneyError> {
+        Ok(Self::from_raw(RatioParts {
+            num: self.raw.num.checked_abs().ok_or(MoneyError::Overflow)?,
+            den: self.raw.den,
+        }))
+    }
+    pub fn min(self, other: Self) -> Self {
+        if self.raw <= other.raw { self } else { other }
+    }
+    pub fn max(self, other: Self) -> Self {
+        if self.raw >= other.raw { self } else { other }
+    }
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        assert!(min.raw <= max.raw, "clamp min greater than max");
+        self.max(min).min(max)
+    }
+    pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
+    where
+        S: ScalarFor<Ratio<i128>>,
+    {
+        apply_factor(self.raw, scalar.factor()?, round, false).map(Self::from_raw)
+    }
+    pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
+    where
+        S: ScalarFor<Ratio<i128>>,
+    {
+        apply_factor(self.raw, scalar.factor()?, round, true).map(Self::from_raw)
+    }
+    /// [`Self::checked_mul`] with [`Round::Unnecessary`].
+    pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
+    where
+        S: ScalarFor<Ratio<i128>>,
+    {
+        self.checked_mul(scalar, Round::Unnecessary)
+    }
+}
+
+impl<C: StaticCurrency> fmt::Display for Money<C, Ratio<i128>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(C::INFO.code())?;
+        f.write_str(" ")?;
+        write_parts(self.raw, f)
+    }
+}
+
+impl<'a> AnyMoney<'a, Ratio<i128>> {
+    fn same(&self, other: &AnyMoney<'_, Ratio<i128>>) -> Result<(), MoneyError> {
+        if self.currency == other.currency {
+            Ok(())
+        } else {
+            Err(MoneyError::CurrencyMismatch)
+        }
+    }
+    pub fn checked_neg(&self) -> Result<Self, MoneyError> {
+        neg_parts(self.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_add(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Self, MoneyError> {
+        self.same(rhs)?;
+        add_parts(self.raw, rhs.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_sub(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Self, MoneyError> {
+        self.same(rhs)?;
+        sub_parts(self.raw, rhs.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_mul<S: ScalarFor<Ratio<i128>>>(
+        &self,
+        scalar: S,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        apply_factor(self.raw, scalar.factor()?, round, false).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_div<S: ScalarFor<Ratio<i128>>>(
+        &self,
+        scalar: S,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        apply_factor(self.raw, scalar.factor()?, round, true).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_mul_exact<S: ScalarFor<Ratio<i128>>>(
+        &self,
+        scalar: S,
+    ) -> Result<Self, MoneyError> {
+        self.checked_mul(scalar, Round::Unnecessary)
+    }
+    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Fraction, MoneyError> {
+        self.same(rhs)?;
+        ratio_of(self.raw, rhs.raw)
+    }
+    pub fn checked_rem(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Self, MoneyError> {
+        self.same(rhs)?;
+        rem_parts(self.raw, rhs.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
         })
     }
 }
+
+impl fmt::Display for AnyMoney<'_, Ratio<i128>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.currency.code())?;
+        f.write_str(" ")?;
+        write_parts(self.raw, f)
+    }
+}
+
+impl_money_ops!({C: CurrencyKind} Money<C, Ratio<i128>>);
+impl_store_cast!([] Ratio<i128>);
 
 #[cfg(test)]
 mod tests {

@@ -9,10 +9,20 @@ error[E0599]: the associated function or constant `from_minor` exists for struct
   | pub struct BrandedCurrency<'id> {
   | ------------------------------- doesn't satisfy `BrandedCurrency<'static>: StaticCurrency`
   |
-note: if you're trying to build a new `Money<BrandedCurrency<'static>>`, consider using `Money::<C, R>::try_sum` which returns `Result<Money<_, _>, MoneyError>`
- --> src/money.rs
+note: if you're trying to build a new `Money<BrandedCurrency<'static>>`, consider using `karats::store::minor::<impl Money<C>>::try_sum` which returns `Result<Money<_>, MoneyError>`
+ --> src/store/minor.rs
   |
-  |     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |               pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+  |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+  | / impl_minor!(
+  | |     i64,
+  | |     add_i64,
+  | |     sub_i64,
+... |
+  | |     write_i64
+  | | );
+  | |_- in this macro invocation
   = note: the following trait bounds were not satisfied:
           `BrandedCurrency<'static>: StaticCurrency`
+  = note: this error originates in the macro `impl_minor` (in Nightly builds, run with -Z macro-backtrace for more info)

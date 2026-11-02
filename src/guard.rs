@@ -13,7 +13,7 @@ use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
-use crate::store::{Minor, Store, StoreOps};
+use crate::store::{Minor, Store, WriteAmount};
 
 /// Zero-sized marker. Invariant in `'id` because it holds [`Id<'id>`].
 ///
@@ -92,7 +92,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(feature = "alloc")]
-    pub fn format_minor<R: StoreOps>(
+    pub fn format_minor<R: WriteAmount>(
         &self,
         money: &Money<BrandedCurrency<'id>, R>,
     ) -> alloc::string::String {
@@ -164,12 +164,12 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 }
 
-struct AmountFmt<'m, 'id, R: StoreOps> {
+struct AmountFmt<'m, 'id, R: WriteAmount> {
     money: &'m Money<BrandedCurrency<'id>, R>,
     scale: u8,
 }
 
-impl<R: StoreOps> fmt::Display for AmountFmt<'_, '_, R> {
+impl<R: WriteAmount> fmt::Display for AmountFmt<'_, '_, R> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         R::write_amount(self.money.minor_units(), self.scale, f)
     }
