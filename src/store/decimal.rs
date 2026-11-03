@@ -5,10 +5,9 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use num_traits::{CheckedAdd, CheckedRem, CheckedSub};
 
+use super::Store;
 use super::minor::scaled_ratio;
 use super::sealed::Sealed;
-use super::{Store, SumRaw, WriteAmount};
-use crate::cast::CastFrom;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::write_scaled;
@@ -115,21 +114,6 @@ fn sign_dec(raw: Decimal) -> i8 {
         -1
     } else {
         1
-    }
-}
-
-impl SumRaw for Dec {
-    fn zero_raw() -> Decimal {
-        Decimal::ZERO
-    }
-    fn add_raw(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
-        add_dec(a, b)
-    }
-}
-
-impl WriteAmount for Dec {
-    fn write_amount(raw: Decimal, _currency_scale: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write_dec(raw, f)
     }
 }
 
@@ -278,6 +262,21 @@ impl<'a> AnyMoney<'a, Dec> {
             currency: self.currency,
             raw,
         })
+    }
+
+    /// Every item must match `currency`. An empty iterator is zero in that currency.
+    pub fn checked_sum<'b>(
+        currency: crate::currency::Currency<'a>,
+        iter: impl IntoIterator<Item = AnyMoney<'b, Dec>>,
+    ) -> Result<Self, MoneyError> {
+        let mut acc = Decimal::ZERO;
+        for item in iter {
+            if item.currency != currency {
+                return Err(MoneyError::CurrencyMismatch);
+            }
+            acc = add_dec(acc, item.raw)?;
+        }
+        Ok(Self { currency, raw: acc })
     }
 }
 
@@ -510,64 +509,79 @@ impl<C: CurrencyKind> Mul<Money<C, Dec>> for usize {
 }
 
 impl<C: StaticCurrency> Money<C, Dec> {
-    pub fn cast<R2>(self, round: Round) -> Result<Money<C, R2>, MoneyError>
-    where
-        R2: Store + CastFrom<Dec>,
-    {
-        R2::cast_from(self.minor_units(), C::INFO.scale(), round).map(Money::from_raw)
+    pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
+        let wide = decimal_to_int(self.raw, C::INFO.scale(), round, true)?;
+        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
     }
 
-    pub fn to_minor<I>(self, round: Round) -> Result<Money<C, Minor<I>>, MoneyError>
-    where
-        Minor<I>: Store + CastFrom<Dec>,
-    {
-        self.cast(round)
+    pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
+        let raw = decimal_to_int(self.raw, C::INFO.scale(), round, false)?;
+        Ok(Money::from_raw(raw))
     }
 
-    pub fn to_fixed<I, const SCALE: u8>(
+    pub fn to_fixed_i64<const SCALE: u8>(
         self,
         round: Round,
-    ) -> Result<Money<C, Fixed<I, SCALE>>, MoneyError>
-    where
-        Fixed<I, SCALE>: Store + CastFrom<Dec>,
-    {
-        self.cast(round)
+    ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = decimal_to_int(self.raw, SCALE, round, true)?;
+        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
     }
 
-    pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError>
-    where
-        Ratio<i128>: CastFrom<Dec>,
-    {
-        self.cast(Round::Unnecessary)
+    pub fn to_fixed_i128<const SCALE: u8>(
+        self,
+        round: Round,
+    ) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = decimal_to_int(self.raw, SCALE, round, false)?;
+        Ok(Money::from_raw(raw))
     }
 
-    pub fn checked_eq_value<R2>(self, other: Money<C, R2>) -> Result<bool, MoneyError>
-    where
-        R2: Store,
-        Ratio<i128>: CastFrom<Dec> + CastFrom<R2>,
-    {
-        let scale = C::INFO.scale();
-        let left = <Ratio<i128> as CastFrom<Dec>>::cast_from(
-            self.minor_units(),
-            scale,
-            Round::Unnecessary,
-        )?;
-        let right = <Ratio<i128> as CastFrom<R2>>::cast_from(
-            other.minor_units(),
-            scale,
-            Round::Unnecessary,
-        )?;
-        Ok(ratio::same_value(left, right))
+    pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
+        Ok(Money::from_raw(decimal_to_ratio(self.raw)?))
+    }
+
+    pub fn to_dec(self, _round: Round) -> Result<Money<C, Dec>, MoneyError> {
+        Ok(self)
+    }
+
+    pub fn checked_eq_value(self, other: Money<C, Ratio<i128>>) -> Result<bool, MoneyError> {
+        let left = self.to_ratio()?;
+        Ok(ratio::same_value(left.parts(), other.parts()))
     }
 }
 
 impl<'a> AnyMoney<'a, Dec> {
-    pub fn cast<R2>(&self, round: Round) -> Result<AnyMoney<'a, R2>, MoneyError>
-    where
-        R2: Store + CastFrom<Dec>,
-    {
-        R2::cast_from(*self.container(), self.currency().scale(), round)
-            .map(|raw| AnyMoney::new(self.currency(), raw))
+    pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
+        let wide = decimal_to_int(self.raw, self.currency.scale(), round, true)?;
+        Ok(AnyMoney::new(self.currency, crate::cast::fit_i64(wide)?))
+    }
+
+    pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
+        let raw = decimal_to_int(self.raw, self.currency.scale(), round, false)?;
+        Ok(AnyMoney::new(self.currency, raw))
+    }
+
+    pub fn to_fixed_i64<const SCALE: u8>(
+        &self,
+        round: Round,
+    ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = decimal_to_int(self.raw, SCALE, round, true)?;
+        Ok(AnyMoney::new(self.currency, crate::cast::fit_i64(wide)?))
+    }
+
+    pub fn to_fixed_i128<const SCALE: u8>(
+        &self,
+        round: Round,
+    ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = decimal_to_int(self.raw, SCALE, round, false)?;
+        Ok(AnyMoney::new(self.currency, raw))
+    }
+
+    pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
+        Ok(AnyMoney::new(self.currency, decimal_to_ratio(self.raw)?))
+    }
+
+    pub fn to_dec(&self, _round: Round) -> Result<AnyMoney<'a, Dec>, MoneyError> {
+        Ok(*self)
     }
 }
 
@@ -577,85 +591,44 @@ pub(crate) fn round_decimal(raw: Decimal, round: Round) -> Result<i128, MoneyErr
     round_div_i128(raw.mantissa(), den, round)
 }
 
-fn from_scaled(raw: i128, scale: u32) -> Result<Decimal, MoneyError> {
-    Decimal::try_from_i128_with_scale(raw, scale).map_err(|_| MoneyError::Overflow)
+pub(crate) fn decimal_from_int(raw: i128, scale: u8) -> Result<Decimal, MoneyError> {
+    Decimal::try_from_i128_with_scale(raw, u32::from(scale)).map_err(|_| MoneyError::Overflow)
 }
 
-impl CastFrom<Minor<i64>> for Dec {
-    fn cast_from(raw: i64, currency_scale: u8, _: Round) -> Result<Decimal, MoneyError> {
-        from_scaled(i128::from(raw), u32::from(currency_scale))
-    }
+pub(crate) fn decimal_from_ratio(
+    parts: RatioParts,
+    scale: u8,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    let factor = pow10_u128(u32::from(scale))?;
+    let scaled = crate::round::mul_div_fit(
+        parts.numerator(),
+        false,
+        factor,
+        parts.denominator(),
+        round,
+        false,
+    )?;
+    decimal_from_int(scaled, scale)
 }
-impl CastFrom<Minor<i128>> for Dec {
-    fn cast_from(raw: i128, currency_scale: u8, _: Round) -> Result<Decimal, MoneyError> {
-        from_scaled(raw, u32::from(currency_scale))
-    }
-}
-impl<const SCALE: u8> CastFrom<Fixed<i64, SCALE>> for Dec {
-    fn cast_from(raw: i64, _: u8, _: Round) -> Result<Decimal, MoneyError> {
-        from_scaled(i128::from(raw), u32::from(SCALE))
-    }
-}
-impl<const SCALE: u8> CastFrom<Fixed<i128, SCALE>> for Dec {
-    fn cast_from(raw: i128, _: u8, _: Round) -> Result<Decimal, MoneyError> {
-        from_scaled(raw, u32::from(SCALE))
-    }
-}
-impl CastFrom<Ratio<i128>> for Dec {
-    fn cast_from(raw: RatioParts, currency_scale: u8, round: Round) -> Result<Decimal, MoneyError> {
-        let factor = pow10_u128(u32::from(currency_scale))?;
-        let scaled = crate::round::mul_div_fit(
-            raw.numerator(),
-            false,
-            factor,
-            raw.denominator(),
-            round,
-            false,
-        )?;
-        from_scaled(scaled, u32::from(currency_scale))
+
+pub(crate) fn decimal_to_int(
+    raw: Decimal,
+    to_scale: u8,
+    round: Round,
+    to_i64: bool,
+) -> Result<i128, MoneyError> {
+    let wide = rescale_int(raw.mantissa(), raw.scale(), u32::from(to_scale), round)?;
+    if to_i64 {
+        i64::try_from(wide)
+            .map(i128::from)
+            .map_err(|_| MoneyError::Overflow)
+    } else {
+        Ok(wide)
     }
 }
 
-impl CastFrom<Dec> for Minor<i64> {
-    fn cast_from(raw: Decimal, currency_scale: u8, round: Round) -> Result<i64, MoneyError> {
-        let wide = rescale_int(
-            raw.mantissa(),
-            raw.scale(),
-            u32::from(currency_scale),
-            round,
-        )?;
-        i64::try_from(wide).map_err(|_| MoneyError::Overflow)
-    }
-}
-impl CastFrom<Dec> for Minor<i128> {
-    fn cast_from(raw: Decimal, currency_scale: u8, round: Round) -> Result<i128, MoneyError> {
-        rescale_int(
-            raw.mantissa(),
-            raw.scale(),
-            u32::from(currency_scale),
-            round,
-        )
-    }
-}
-impl<const SCALE: u8> CastFrom<Dec> for Fixed<i64, SCALE> {
-    fn cast_from(raw: Decimal, _: u8, round: Round) -> Result<i64, MoneyError> {
-        let wide = rescale_int(raw.mantissa(), raw.scale(), u32::from(SCALE), round)?;
-        i64::try_from(wide).map_err(|_| MoneyError::Overflow)
-    }
-}
-impl<const SCALE: u8> CastFrom<Dec> for Fixed<i128, SCALE> {
-    fn cast_from(raw: Decimal, _: u8, round: Round) -> Result<i128, MoneyError> {
-        rescale_int(raw.mantissa(), raw.scale(), u32::from(SCALE), round)
-    }
-}
-impl CastFrom<Dec> for Ratio<i128> {
-    fn cast_from(raw: Decimal, _: u8, _: Round) -> Result<RatioParts, MoneyError> {
-        let (num, den) = scaled_ratio(raw.mantissa(), raw.scale())?;
-        normalize(num, den)
-    }
-}
-impl CastFrom<Dec> for Dec {
-    fn cast_from(raw: Decimal, _: u8, _: Round) -> Result<Decimal, MoneyError> {
-        Ok(raw)
-    }
+pub(crate) fn decimal_to_ratio(raw: Decimal) -> Result<RatioParts, MoneyError> {
+    let (num, den) = scaled_ratio(raw.mantissa(), raw.scale())?;
+    normalize(num, den)
 }

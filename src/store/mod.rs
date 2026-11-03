@@ -1,7 +1,5 @@
 //! Storage formats. Users do not implement [`Store`].
 
-use core::fmt;
-
 use crate::error::MoneyError;
 use crate::round::Round;
 
@@ -10,7 +8,7 @@ pub(crate) mod minor;
 pub(crate) mod ratio;
 
 #[cfg(feature = "decimal")]
-mod decimal;
+pub(crate) mod decimal;
 
 pub use fixed::Fixed;
 pub use minor::Minor;
@@ -26,23 +24,6 @@ mod sealed {
 /// How an amount is stored. The raw value is the only word inside [`crate::Money`].
 pub trait Store: Copy + sealed::Sealed {
     type Raw: Copy;
-}
-
-/// Zero and addition for [`crate::AnyMoney::checked_sum`]. One generic function
-/// keeps `AnyMoney::checked_sum(currency, iter)` inferring the store from the
-/// iterator. The arithmetic itself stays in each store module.
-#[doc(hidden)]
-pub trait SumRaw: Store {
-    fn zero_raw() -> Self::Raw;
-    fn add_raw(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, crate::error::MoneyError>;
-}
-
-/// Formatting hook for [`crate::CurrencyGuard::format_minor`], which is generic
-/// over the store. Each store writes its own digits; this is not an arithmetic
-/// layer.
-#[doc(hidden)]
-pub trait WriteAmount: Store {
-    fn write_amount(raw: Self::Raw, currency_scale: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result;
 }
 
 pub(crate) fn rescale_int(

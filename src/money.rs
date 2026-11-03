@@ -9,7 +9,7 @@ use core::marker::PhantomData;
 
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
-use crate::store::{Minor, Store, SumRaw};
+use crate::store::{Minor, Store};
 
 /// An amount in currency `C` stored under `R`.
 ///
@@ -164,23 +164,6 @@ impl<'a, R: Store> AnyMoney<'a, R> {
             return Err(MoneyError::CurrencyMismatch);
         }
         Ok(Money::from_raw(self.raw))
-    }
-}
-
-impl<'a, R: SumRaw> AnyMoney<'a, R> {
-    /// Every item must match `currency`. An empty iterator is zero in that currency.
-    pub fn checked_sum<'b>(
-        currency: Currency<'a>,
-        iter: impl IntoIterator<Item = AnyMoney<'b, R>>,
-    ) -> Result<Self, MoneyError> {
-        let mut acc = R::zero_raw();
-        for item in iter {
-            if item.currency != currency {
-                return Err(MoneyError::CurrencyMismatch);
-            }
-            acc = R::add_raw(acc, item.raw)?;
-        }
-        Ok(Self { currency, raw: acc })
     }
 }
 
