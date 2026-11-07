@@ -8,12 +8,11 @@ use core::marker::PhantomData;
 
 use generativity::Id;
 
-use crate::cast::CastFrom;
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
-use crate::store::{Minor, Store, StoreOps};
+use crate::store::{Fixed, Minor, Ratio, Store};
 
 /// Zero-sized marker. Invariant in `'id` because it holds [`Id<'id>`].
 ///
@@ -92,17 +91,60 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(feature = "alloc")]
-    pub fn format_minor<R: StoreOps>(
+    pub fn format_minor(
         &self,
-        money: &Money<BrandedCurrency<'id>, R>,
+        money: &Money<BrandedCurrency<'id>, Minor<i64>>,
     ) -> alloc::string::String {
-        alloc::format!(
-            "{}",
-            AmountFmt {
-                money,
-                scale: self.currency.scale()
-            }
+        crate::format::format_scaled(
+            i128::from(money.minor_units()),
+            u32::from(self.currency.scale()),
         )
+    }
+
+    #[cfg(feature = "alloc")]
+    pub fn format_minor_i128(
+        &self,
+        money: &Money<BrandedCurrency<'id>, Minor<i128>>,
+    ) -> alloc::string::String {
+        crate::format::format_scaled(money.minor_units(), u32::from(self.currency.scale()))
+    }
+
+    #[cfg(feature = "alloc")]
+    pub fn format_fixed_i64<const SCALE: u8>(
+        &self,
+        money: &Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
+    ) -> alloc::string::String {
+        let _ = self;
+        crate::format::format_scaled(i128::from(money.minor_units()), u32::from(SCALE))
+    }
+
+    #[cfg(feature = "alloc")]
+    pub fn format_fixed_i128<const SCALE: u8>(
+        &self,
+        money: &Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
+    ) -> alloc::string::String {
+        let _ = self;
+        crate::format::format_scaled(money.minor_units(), u32::from(SCALE))
+    }
+
+    #[cfg(feature = "alloc")]
+    pub fn format_ratio(
+        &self,
+        money: &Money<BrandedCurrency<'id>, Ratio<i128>>,
+    ) -> alloc::string::String {
+        let _ = self;
+        let parts = money.parts();
+        alloc::format!("{}/{}", parts.numerator(), parts.denominator())
+    }
+
+    #[cfg(all(feature = "alloc", feature = "decimal"))]
+    pub fn format_dec(
+        &self,
+        money: &Money<BrandedCurrency<'id>, crate::store::Dec>,
+    ) -> alloc::string::String {
+        let _ = self;
+        let dec = money.decimal();
+        crate::format::format_scaled(dec.mantissa(), dec.scale())
     }
 
     pub fn try_from_static<C: StaticCurrency, R: Store>(
@@ -142,17 +184,68 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         AnyMoney::new(self.currency, money.minor_units())
     }
 
-    /// Cast that needs this guard's scale, for example into or out of [`Minor`].
-    pub fn cast<R, R2>(
+    pub fn cast_minor_i64_to_minor_i128(
         &self,
-        money: Money<BrandedCurrency<'id>, R>,
+        money: Money<BrandedCurrency<'id>, Minor<i64>>,
+        _round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let _ = self;
+        Ok(Money::from_raw(i128::from(money.minor_units())))
+    }
+
+    pub fn cast_minor_i64_to_fixed_i64<const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i64>>,
         round: Round,
-    ) -> Result<Money<BrandedCurrency<'id>, R2>, MoneyError>
-    where
-        R: Store,
-        R2: Store + CastFrom<R>,
-    {
-        R2::cast_from(money.minor_units(), self.currency.scale(), round).map(Money::from_raw)
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = crate::cast::cast_i64_to_i64(
+            money.minor_units(),
+            u32::from(self.currency.scale()),
+            u32::from(SCALE),
+            round,
+        )?;
+        Ok(Money::from_raw(wide))
+    }
+
+    pub fn cast_minor_i128_to_minor_i64(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i128>>,
+        _round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
+        let _ = self;
+        Ok(Money::from_raw(
+            i64::try_from(money.minor_units()).map_err(|_| MoneyError::Overflow)?,
+        ))
+    }
+
+    pub fn cast_fixed_i64_to_minor_i64<const SRC: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
+        let wide = crate::cast::cast_i64_to_i64(
+            money.minor_units(),
+            u32::from(SRC),
+            u32::from(self.currency.scale()),
+            round,
+        )?;
+        Ok(Money::from_raw(wide))
+    }
+
+    pub fn cast_ratio_to_minor_i64(
+        &self,
+        money: Money<BrandedCurrency<'id>, Ratio<i128>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
+        let wide = crate::cast::ratio_to_int(
+            money.minor_units(),
+            u32::from(self.currency.scale()),
+            round,
+            true,
+        )?;
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     fn matches(&self, other: Currency<'_>) -> Result<(), MoneyError> {
@@ -161,16 +254,5 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         } else {
             Err(MoneyError::CurrencyMismatch)
         }
-    }
-}
-
-struct AmountFmt<'m, 'id, R: StoreOps> {
-    money: &'m Money<BrandedCurrency<'id>, R>,
-    scale: u8,
-}
-
-impl<R: StoreOps> fmt::Display for AmountFmt<'_, '_, R> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        R::write_amount(self.money.minor_units(), self.scale, f)
     }
 }

@@ -19,7 +19,7 @@ impl<'a> Currency<'a> {
     /// Rejects an empty code, a code longer than 16 bytes, a non-ASCII code,
     /// and a scale above 38.
     pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError> {
-        if code.is_empty() || code.len() > 16 || scale > 38 || !is_ascii(code) {
+        if code.is_empty() || code.len() > 16 || scale > 38 || !code.is_ascii() {
             return Err(MoneyError::InvalidCurrency);
         }
         Ok(Self { code, scale })
@@ -115,18 +115,6 @@ impl Currency<'static> {
         }
         found.ok_or(MoneyError::InvalidCurrency)
     }
-}
-
-const fn is_ascii(code: &str) -> bool {
-    let bytes = code.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] > 127 {
-            return false;
-        }
-        i += 1;
-    }
-    true
 }
 
 /// Type-level currency. Static markers and [`crate::BrandedCurrency`] both implement this.

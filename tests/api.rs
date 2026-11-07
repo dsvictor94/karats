@@ -93,18 +93,18 @@ fn checked_ops_overflow_and_operators_panic() {
 #[test]
 fn casts_widen_exactly_and_narrow_with_round() {
     let fine = Money::<Usd, Fixed<i64, 4>>::from_fixed(19_9900);
-    let minor: Money<Usd> = fine.cast(Round::Unnecessary).unwrap();
+    let minor = fine.to_minor_i64(Round::Unnecessary).unwrap();
     assert_eq!(minor.minor(), 1_999);
-    let back: Money<Usd, Fixed<i64, 4>> = minor.cast(Round::Unnecessary).unwrap();
+    let back = minor.to_fixed_i64::<4>(Round::Unnecessary).unwrap();
     assert_eq!(back.fixed(), 19_9900);
     let ratio = minor.to_ratio().unwrap();
     assert_eq!(ratio.parts().numerator(), 1_999);
     assert_eq!(ratio.parts().denominator(), 100);
     assert!(minor.checked_eq_value(ratio).unwrap());
     let half = Money::<Usd, Fixed<i64, 3>>::from_fixed(1_005);
-    let cents: Money<Usd> = half.cast(Round::HalfEven).unwrap();
+    let cents = half.to_minor_i64(Round::HalfEven).unwrap();
     assert_eq!(cents.minor(), 100);
-    let up: Money<Usd> = half.cast(Round::HalfUp).unwrap();
+    let up = half.to_minor_i64(Round::HalfUp).unwrap();
     assert_eq!(up.minor(), 101);
 }
 
@@ -171,7 +171,7 @@ fn anymoney_checked_arithmetic_checks_currency() {
     assert_eq!(row.checked_mul_exact(2i64).unwrap().container(), &3_998);
     let eur = Money::<Eur>::from_minor(1).as_any();
     assert_eq!(row.checked_add(&eur), Err(MoneyError::CurrencyMismatch));
-    let sum = AnyMoney::checked_sum(*Usd::INFO, [row, usd(1).as_any()]).unwrap();
+    let sum = AnyMoney::<Minor<i64>>::checked_sum(*Usd::INFO, [row, usd(1).as_any()]).unwrap();
     assert_eq!(sum.container(), &2_000);
     let zero = AnyMoney::<Minor<i64>>::checked_sum(*Usd::INFO, []).unwrap();
     assert_eq!(zero.container(), &0);

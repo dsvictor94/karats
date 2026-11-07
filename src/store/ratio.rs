@@ -4,12 +4,16 @@ use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
+use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use super::sealed::Sealed;
-use super::{Store, StoreOps};
+use super::{Fixed, Minor, Store};
+use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
-use crate::round::fit_i128_u128;
+use crate::money::{AnyMoney, Money};
+use crate::round::{Round, fit_i128_u128};
+use crate::scalar::{Factor, ScalarFor};
 use crate::wide::{U256, cross_cmp, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store. `I` is `i128` in v1.
@@ -213,6 +217,20 @@ fn try_narrow_sum(
     Some(normalize(num, den))
 }
 
+fn normalize_mag(neg: bool, num: u128, den: u128) -> Result<RatioParts, MoneyError> {
+    if den == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if num == 0 {
+        return Ok(RatioParts { num: 0, den: 1 });
+    }
+    let g = gcd_u128(num, den);
+    Ok(RatioParts {
+        num: fit_i128_u128(neg, num / g)?,
+        den: den / g,
+    })
+}
+
 pub(crate) fn add_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, MoneyError> {
     if let Some(narrow) = try_narrow_sum(a, b, false) {
         return narrow;
@@ -308,33 +326,6 @@ pub(crate) fn mul_parts_factor(
     )
 }
 
-fn normalize_mag(neg: bool, num: u128, den: u128) -> Result<RatioParts, MoneyError> {
-    if den == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    if num == 0 {
-        return Ok(RatioParts { num: 0, den: 1 });
-    }
-    let g = gcd_u128(num, den);
-    Ok(RatioParts {
-        num: fit_i128_u128(neg, num / g)?,
-        den: den / g,
-    })
-}
-
-pub(crate) fn div_parts_factor(
-    parts: RatioParts,
-    num_neg: bool,
-    num_mag: u128,
-    den: u128,
-) -> Result<RatioParts, MoneyError> {
-    if num_mag == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    // (n/d) / (fn/fd) = (n*fd) / (d*fn)
-    mul_parts_factor(parts, num_neg, den, num_mag)
-}
-
 fn trunc_quot(a: RatioParts, b: RatioParts) -> Result<i128, MoneyError> {
     if b.num == 0 {
         return Err(MoneyError::DivisionByZero);
@@ -363,33 +354,16 @@ pub(crate) fn rem_parts(a: RatioParts, b: RatioParts) -> Result<RatioParts, Mone
     sub_parts(a, product)
 }
 
-impl StoreOps for Ratio<i128> {
-    fn zero() -> Self::Raw {
-        RatioParts { num: 0, den: 1 }
+fn ratio_of(a: RatioParts, b: RatioParts) -> Result<Fraction, MoneyError> {
+    if b.num == 0 {
+        return Err(MoneyError::DivisionByZero);
     }
-    fn add(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        add_parts(a, b)
-    }
-    fn sub(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        sub_parts(a, b)
-    }
-    fn neg(a: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        neg_parts(a)
-    }
-    fn rem(a: Self::Raw, b: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        rem_parts(a, b)
-    }
-    fn ratio(a: Self::Raw, b: Self::Raw) -> Result<Fraction, MoneyError> {
-        if b.num == 0 {
-            return Err(MoneyError::DivisionByZero);
-        }
-        // (a/b) = (a.num * b.den) / (a.den * b.num)
-        let neg = (a.num < 0) ^ (b.num < 0);
-        let num_abs = a.num.unsigned_abs();
-        let den_abs = b.num.unsigned_abs();
-        let reduced = if let (Some(num), Some(den)) =
-            (num_abs.checked_mul(b.den), a.den.checked_mul(den_abs))
-        {
+    // (a/b) = (a.num * b.den) / (a.den * b.num)
+    let neg = (a.num < 0) ^ (b.num < 0);
+    let num_abs = a.num.unsigned_abs();
+    let den_abs = b.num.unsigned_abs();
+    let reduced =
+        if let (Some(num), Some(den)) = (num_abs.checked_mul(b.den), a.den.checked_mul(den_abs)) {
             normalize_mag(neg, num, den)?
         } else {
             reduce(
@@ -400,26 +374,538 @@ impl StoreOps for Ratio<i128> {
                 mul_u128(a.den, den_abs),
             )?
         };
-        Ok(Fraction::from_reduced(reduced.num, reduced.den))
+    Ok(Fraction::from_reduced(reduced.num, reduced.den))
+}
+
+pub(crate) fn apply_factor(
+    raw: RatioParts,
+    factor: Factor,
+    round: Round,
+    div: bool,
+) -> Result<RatioParts, MoneyError> {
+    match factor {
+        Factor::Ratio { neg, mag, den } => {
+            // Exact on the reduced fraction. `round` applies when casting onto a
+            // lattice; an unrepresentable product is `Overflow` for every mode.
+            let _ = round;
+            if div {
+                if mag == 0 {
+                    return Err(MoneyError::DivisionByZero);
+                }
+                // (n/d) / (mag/den) = (n*den) / (d*mag)
+                mul_parts_factor(raw, neg, den, mag)
+            } else {
+                mul_parts_factor(raw, neg, mag, den)
+            }
+        }
+        #[cfg(feature = "approx")]
+        Factor::Approx(value) => crate::approx::apply_f64_ratio(raw, value, round, div),
     }
-    fn write_amount(
-        raw: Self::Raw,
-        _currency_scale: u8,
-        f: &mut fmt::Formatter<'_>,
-    ) -> fmt::Result {
-        write!(f, "{}/{}", raw.num, raw.den)
+}
+
+pub(crate) fn same_value(a: RatioParts, b: RatioParts) -> bool {
+    let (n1, d1) = (a.num, a.den);
+    let (n2, d2) = (b.num, b.den);
+    if n1 == 0 && n2 == 0 {
+        return true;
     }
-    fn eq_value_ratio(raw: Self::Raw, _currency_scale: u8) -> Result<(i128, u128), MoneyError> {
-        Ok((raw.num, raw.den))
+    if (n1 < 0) != (n2 < 0) {
+        return false;
     }
-    fn is_zero(raw: Self::Raw) -> bool {
-        raw.num == 0
+    cross_cmp(n1.unsigned_abs(), d1, n2.unsigned_abs(), d2) == Ordering::Equal
+}
+
+impl<C: CurrencyKind> Money<C, Ratio<i128>> {
+    pub fn from_ratio(num: i128, den: u128) -> Result<Self, MoneyError> {
+        normalize(num, den).map(Self::from_raw)
     }
-    fn signum(raw: Self::Raw) -> i8 {
-        raw.num.signum() as i8
+    pub const fn parts(self) -> RatioParts {
+        self.raw
     }
-    fn abs(raw: Self::Raw) -> Result<Self::Raw, MoneyError> {
-        if raw.num < 0 { neg_parts(raw) } else { Ok(raw) }
+    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+        add_parts(self.raw, rhs.raw).map(Self::from_raw)
+    }
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
+        sub_parts(self.raw, rhs.raw).map(Self::from_raw)
+    }
+    pub fn checked_neg(self) -> Result<Self, MoneyError> {
+        neg_parts(self.raw).map(Self::from_raw)
+    }
+    pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
+        rem_parts(self.raw, rhs.raw).map(Self::from_raw)
+    }
+    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError> {
+        ratio_of(self.raw, rhs.raw)
+    }
+    /// Empty input is zero in `C`.
+    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+        let mut acc = Self::from_raw(RatioParts { num: 0, den: 1 });
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
+    pub fn is_zero(self) -> bool {
+        self.raw.num == 0
+    }
+    pub fn is_positive(self) -> bool {
+        self.raw.num > 0
+    }
+    pub fn is_negative(self) -> bool {
+        self.raw.num < 0
+    }
+    pub fn signum(self) -> i8 {
+        self.raw.num.signum() as i8
+    }
+    pub fn abs(self) -> Result<Self, MoneyError> {
+        if self.raw.num < 0 {
+            neg_parts(self.raw).map(Self::from_raw)
+        } else {
+            Ok(self)
+        }
+    }
+    pub fn min(self, other: Self) -> Self {
+        if self.raw <= other.raw { self } else { other }
+    }
+    pub fn max(self, other: Self) -> Self {
+        if self.raw >= other.raw { self } else { other }
+    }
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        assert!(min.raw <= max.raw, "clamp min greater than max");
+        self.max(min).min(max)
+    }
+    pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
+    where
+        S: ScalarFor<Ratio<i128>>,
+    {
+        apply_factor(self.raw, scalar.factor()?, round, false).map(Self::from_raw)
+    }
+    pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
+    where
+        S: ScalarFor<Ratio<i128>>,
+    {
+        apply_factor(self.raw, scalar.factor()?, round, true).map(Self::from_raw)
+    }
+    /// [`Self::checked_mul`] with [`Round::Unnecessary`].
+    pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
+    where
+        S: ScalarFor<Ratio<i128>>,
+    {
+        self.checked_mul(scalar, Round::Unnecessary)
+    }
+}
+
+impl<C: StaticCurrency> fmt::Display for Money<C, Ratio<i128>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(C::INFO.code())?;
+        f.write_str(" ")?;
+        write!(f, "{}/{}", self.raw.num, self.raw.den)
+    }
+}
+
+impl<'a> AnyMoney<'a, Ratio<i128>> {
+    fn same(&self, other: &AnyMoney<'_, Ratio<i128>>) -> Result<(), MoneyError> {
+        if self.currency == other.currency {
+            Ok(())
+        } else {
+            Err(MoneyError::CurrencyMismatch)
+        }
+    }
+    pub fn checked_neg(&self) -> Result<Self, MoneyError> {
+        neg_parts(self.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_add(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Self, MoneyError> {
+        self.same(rhs)?;
+        add_parts(self.raw, rhs.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_sub(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Self, MoneyError> {
+        self.same(rhs)?;
+        sub_parts(self.raw, rhs.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_mul<S: ScalarFor<Ratio<i128>>>(
+        &self,
+        scalar: S,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        apply_factor(self.raw, scalar.factor()?, round, false).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_div<S: ScalarFor<Ratio<i128>>>(
+        &self,
+        scalar: S,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        apply_factor(self.raw, scalar.factor()?, round, true).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+    pub fn checked_mul_exact<S: ScalarFor<Ratio<i128>>>(
+        &self,
+        scalar: S,
+    ) -> Result<Self, MoneyError> {
+        self.checked_mul(scalar, Round::Unnecessary)
+    }
+    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Fraction, MoneyError> {
+        self.same(rhs)?;
+        ratio_of(self.raw, rhs.raw)
+    }
+    pub fn checked_rem(&self, rhs: &AnyMoney<'_, Ratio<i128>>) -> Result<Self, MoneyError> {
+        self.same(rhs)?;
+        rem_parts(self.raw, rhs.raw).map(|raw| Self {
+            currency: self.currency,
+            raw,
+        })
+    }
+
+    /// Every item must match `currency`. An empty iterator is zero in that currency.
+    pub fn checked_sum<'b>(
+        currency: crate::currency::Currency<'a>,
+        iter: impl IntoIterator<Item = AnyMoney<'b, Ratio<i128>>>,
+    ) -> Result<Self, MoneyError> {
+        let mut acc = RatioParts { num: 0, den: 1 };
+        for item in iter {
+            if item.currency != currency {
+                return Err(MoneyError::CurrencyMismatch);
+            }
+            acc = add_parts(acc, item.raw)?;
+        }
+        Ok(Self { currency, raw: acc })
+    }
+}
+
+impl fmt::Display for AnyMoney<'_, Ratio<i128>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.currency.code())?;
+        f.write_str(" ")?;
+        write!(f, "{}/{}", self.raw.num, self.raw.den)
+    }
+}
+
+impl<C: CurrencyKind> Add for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        self.checked_add(rhs).expect("money addition overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Sub for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        self.checked_sub(rhs).expect("money subtraction overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Neg for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn neg(self) -> Self {
+        self.checked_neg().expect("money negation overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Div for Money<C, Ratio<i128>> {
+    type Output = Fraction;
+    fn div(self, rhs: Self) -> Fraction {
+        self.checked_ratio(rhs).expect("money division failed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i8> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i8) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i8 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i16> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i16) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i16 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i32> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i32) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i32 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i64> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i64) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i64 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<i128> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: i128) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for i128 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<isize> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: isize) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for isize {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u8> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u8) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u8 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u16> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u16) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u16 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u32> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u32) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u32 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u64> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u64) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u64 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<u128> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: u128) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for u128 {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<usize> for Money<C, Ratio<i128>> {
+    type Output = Self;
+    fn mul(self, rhs: usize) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for usize {
+    type Output = Money<C, Ratio<i128>>;
+    fn mul(self, rhs: Money<C, Ratio<i128>>) -> Money<C, Ratio<i128>> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: StaticCurrency> Money<C, Ratio<i128>> {
+    pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round, true)?;
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
+    }
+
+    pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round, false)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    pub fn to_fixed_i64<const SCALE: u8>(
+        self,
+        round: Round,
+    ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, true)?;
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
+    }
+
+    pub fn to_fixed_i128<const SCALE: u8>(
+        self,
+        round: Round,
+    ) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, false)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
+        let parts = normalize(self.raw.num, self.raw.den)?;
+        Ok(Money::from_raw(parts))
+    }
+
+    #[cfg(feature = "decimal")]
+    pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
+        let raw = crate::store::decimal::decimal_from_ratio(self.raw, C::INFO.scale(), round)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    pub fn checked_eq_value(self, other: Money<C, Ratio<i128>>) -> Result<bool, MoneyError> {
+        let left = self.to_ratio()?;
+        Ok(same_value(left.parts(), other.parts()))
+    }
+}
+
+impl<'a> AnyMoney<'a, Ratio<i128>> {
+    pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
+        let wide =
+            crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round, true)?;
+        Ok(AnyMoney::new(
+            self.currency,
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
+    }
+
+    pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
+        let raw =
+            crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round, false)?;
+        Ok(AnyMoney::new(self.currency, raw))
+    }
+
+    pub fn to_fixed_i64<const SCALE: u8>(
+        &self,
+        round: Round,
+    ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, true)?;
+        Ok(AnyMoney::new(
+            self.currency,
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
+    }
+
+    pub fn to_fixed_i128<const SCALE: u8>(
+        &self,
+        round: Round,
+    ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, false)?;
+        Ok(AnyMoney::new(self.currency, raw))
+    }
+
+    pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
+        let parts = normalize(self.raw.num, self.raw.den)?;
+        Ok(AnyMoney::new(self.currency, parts))
+    }
+
+    #[cfg(feature = "decimal")]
+    pub fn to_dec(&self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+        let raw =
+            crate::store::decimal::decimal_from_ratio(self.raw, self.currency.scale(), round)?;
+        Ok(AnyMoney::new(self.currency, raw))
     }
 }
 
