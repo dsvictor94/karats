@@ -198,16 +198,13 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::int_to_int(
-            i128::from(money.minor_units()),
+        let wide = crate::cast::cast_i64_to_i64(
+            money.minor_units(),
             u32::from(self.currency.scale()),
             u32::from(SCALE),
             round,
-            true,
         )?;
-        Ok(Money::from_raw(
-            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
-        ))
+        Ok(Money::from_raw(wide))
     }
 
     pub fn cast_minor_i128_to_minor_i64(
@@ -226,16 +223,13 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::int_to_int(
-            i128::from(money.minor_units()),
+        let wide = crate::cast::cast_i64_to_i64(
+            money.minor_units(),
             u32::from(SRC),
             u32::from(self.currency.scale()),
             round,
-            true,
         )?;
-        Ok(Money::from_raw(
-            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
-        ))
+        Ok(Money::from_raw(wide))
     }
 
     pub fn cast_ratio_to_minor_i64(

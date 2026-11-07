@@ -13,11 +13,11 @@ use crate::error::MoneyError;
 use crate::format::write_scaled;
 use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money};
-use crate::round::{Round, mul_div_fit};
+use crate::pow10::pow10_u128;
+use crate::round::{self, Round};
 use crate::scalar::{Factor, ScalarFor, orient};
 use crate::store::ratio::{self, RatioParts, normalize};
-use crate::store::{Fixed, Minor, Ratio, rescale_int};
-use crate::wide::pow10_u128;
+use crate::store::{Fixed, Minor, Ratio};
 use rust_decimal::Decimal;
 
 /// Optional decimal store. Sixteen bytes. Enable the `decimal` feature.
@@ -41,9 +41,11 @@ fn ratio_dec(a: Decimal, b: Decimal) -> Result<Fraction, MoneyError> {
     if b.is_zero() {
         return Err(MoneyError::DivisionByZero);
     }
-    let (n1, d1) = scaled_ratio(a.mantissa(), a.scale())?;
+    let mantissa = a.mantissa();
+    let (n1, d1) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), a.scale())?;
     let left = Fraction::new(n1, d1)?;
-    let (n2, d2) = scaled_ratio(b.mantissa(), b.scale())?;
+    let mantissa = b.mantissa();
+    let (n2, d2) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), b.scale())?;
     let right = Fraction::new(n2, d2)?;
     // (n1/d1) / (n2/d2) = (n1*d2) / (d1*|n2|), reduced before fitting.
     let neg = (left.numerator() < 0) ^ (right.numerator() < 0);
@@ -63,7 +65,7 @@ fn apply_dec(raw: Decimal, factor: Factor, round: Round, div: bool) -> Result<De
     match factor {
         Factor::Ratio { neg, mag, den } => {
             let (neg, mag, den) = orient(neg, mag, den, div)?;
-            let numer = mul_div_fit(raw.mantissa(), neg, mag, den, round, false)?;
+            let numer = round::mul_div_i128(raw.mantissa(), neg, mag, den, round)?;
             Decimal::try_from_i128_with_scale(numer, raw.scale()).map_err(|_| MoneyError::Overflow)
         }
         #[cfg(feature = "approx")]
@@ -519,7 +521,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
 
     pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
         {
-            let (num, den) = scaled_ratio(self.raw.mantissa(), self.raw.scale())?;
+            let mantissa = self.raw.mantissa();
+            let (num, den) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), self.raw.scale())?;
             Ok(Money::from_raw(normalize(num, den)?))
         }
     }
@@ -569,7 +572,8 @@ impl<'a> AnyMoney<'a, Dec> {
 
     pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
         {
-            let (num, den) = scaled_ratio(self.raw.mantissa(), self.raw.scale())?;
+            let mantissa = self.raw.mantissa();
+            let (num, den) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), self.raw.scale())?;
             Ok(AnyMoney::new(self.currency, normalize(num, den)?))
         }
     }
@@ -585,14 +589,7 @@ pub(crate) fn decimal_from_ratio(
     round: Round,
 ) -> Result<Decimal, MoneyError> {
     let factor = pow10_u128(u32::from(scale))?;
-    let scaled = crate::round::mul_div_fit(
-        parts.numerator(),
-        false,
-        factor,
-        parts.denominator(),
-        round,
-        false,
-    )?;
+    let scaled = round::mul_div_i128(parts.numerator(), false, factor, parts.denominator(), round)?;
     Decimal::try_from_i128_with_scale(scaled, u32::from(scale)).map_err(|_| MoneyError::Overflow)
 }
 
@@ -602,7 +599,7 @@ pub(crate) fn decimal_to_int(
     round: Round,
     to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    let wide = rescale_int(raw.mantissa(), raw.scale(), u32::from(to_scale), round)?;
+    let wide = round::rescale_i128(raw.mantissa(), raw.scale(), u32::from(to_scale), round)?;
     if to_i64 {
         i64::try_from(wide)
             .map(i128::from)

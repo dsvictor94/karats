@@ -5,12 +5,11 @@
 //! float product is split into a truncated magnitude and a fraction.
 
 use crate::error::MoneyError;
-use crate::round::{Round, round_div_u256};
+use crate::round::{Round, round_div_u128};
 use crate::scalar::sealed::Sealed;
 use crate::scalar::{Factor, ScalarFor};
 use crate::store::ratio::RatioParts;
 use crate::store::{Fixed, Minor, Ratio};
-use crate::wide::U256;
 
 /// A finite `f64` rate. NaN and infinity are [`MoneyError::NonFinite`].
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -58,7 +57,7 @@ pub(crate) fn round_f64(value: f64, round: Round) -> Result<i128, MoneyError> {
     } else {
         (q.saturating_mul(10).saturating_add(6), 10)
     };
-    round_div_u256(U256::from_u128(numer), U256::from_u128(den), neg, round)
+    round_div_u128(neg, numer, den, round)
 }
 
 pub(crate) fn apply_f64(

@@ -297,7 +297,7 @@ mod decimal_scalar {
     use rust_decimal::Decimal;
 
     use super::*;
-    use crate::wide::pow10_u128;
+    use crate::pow10::pow10_u128;
 
     impl sealed::Sealed for Decimal {
         fn factor(self) -> Result<Factor, MoneyError> {

@@ -174,12 +174,13 @@ pub(crate) fn pow10(exp: u32) -> Result<U256, MoneyError> {
     Ok(acc)
 }
 
-pub(crate) fn pow10_u128(exp: u32) -> Result<u128, MoneyError> {
-    let p = pow10(exp)?;
-    if p.hi != 0 {
-        Err(MoneyError::Overflow)
-    } else {
-        Ok(p.lo)
+/// Compare `n1/d1` with `n2/d2` for nonnegative magnitudes.
+///
+/// Uses `u128` when both cross products fit, and [`U256`] when they do not.
+pub(crate) fn cross_cmp(n1: u128, d1: u128, n2: u128, d2: u128) -> core::cmp::Ordering {
+    match (n1.checked_mul(d2), n2.checked_mul(d1)) {
+        (Some(left), Some(right)) => left.cmp(&right),
+        _ => mul_u128(n1, d2).cmp(&mul_u128(n2, d1)),
     }
 }
 
@@ -199,26 +200,6 @@ pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> Result<U256, MoneyError> {
         b = r;
     }
     Ok(a)
-}
-
-pub(crate) fn fit_i64(neg: bool, mag: U256) -> Result<i64, MoneyError> {
-    if mag.hi != 0 {
-        return Err(MoneyError::Overflow);
-    }
-    if neg {
-        let min_abs = i64::MIN.unsigned_abs() as u128;
-        if mag.lo > min_abs {
-            Err(MoneyError::Overflow)
-        } else if mag.lo == min_abs {
-            Ok(i64::MIN)
-        } else {
-            Ok(-(mag.lo as i64))
-        }
-    } else if mag.lo > i64::MAX as u128 {
-        Err(MoneyError::Overflow)
-    } else {
-        Ok(mag.lo as i64)
-    }
 }
 
 pub(crate) fn fit_i128(neg: bool, mag: U256) -> Result<i128, MoneyError> {
@@ -308,10 +289,11 @@ mod tests {
 
     #[test]
     fn pow10_known() {
-        assert_eq!(pow10_u128(0).unwrap(), 1);
-        assert_eq!(pow10_u128(18).unwrap(), 1_000_000_000_000_000_000);
-        assert!(pow10_u128(38).is_ok());
-        assert!(pow10_u128(39).is_err());
+        assert_eq!(pow10(0).unwrap(), U256::from_u128(1));
+        assert_eq!(
+            pow10(18).unwrap(),
+            U256::from_u128(1_000_000_000_000_000_000)
+        );
         assert!(pow10(39).is_ok());
         assert!(pow10(78).is_err());
     }

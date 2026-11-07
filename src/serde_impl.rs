@@ -14,8 +14,9 @@ use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::{self, format_scaled};
 use crate::money::{AnyMoney, Money};
+#[cfg(feature = "decimal")]
+use crate::round::fit_i128_u128;
 use crate::store::{Fixed, Minor};
-use crate::wide::{U256, fit_i128};
 
 #[cfg(feature = "decimal")]
 use crate::store::Dec;
@@ -47,7 +48,11 @@ fn require_static<C: StaticCurrency, E: de::Error>(found: &Currency<'static>) ->
     }
 }
 
-fn strict_at<E: de::Error>(text: &str, scale: u32) -> Result<i128, E> {
+fn strict_i64<E: de::Error>(text: &str, scale: u32) -> Result<i64, E> {
+    format::parse_strict_i64(text, scale).map_err(money_error)
+}
+
+fn strict_i128<E: de::Error>(text: &str, scale: u32) -> Result<i128, E> {
     format::parse_strict_i128(text, scale).map_err(money_error)
 }
 
@@ -62,8 +67,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i64>> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(found.scale()))?;
-        let raw = i64::try_from(raw).map_err(|_| money_error(MoneyError::Overflow))?;
+        let raw = strict_i64::<D::Error>(&wire.amount, u32::from(found.scale()))?;
         Ok(Money::<C, Minor<i64>>::from_minor(raw))
     }
 }
@@ -79,7 +83,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i128>> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(found.scale()))?;
+        let raw = strict_i128::<D::Error>(&wire.amount, u32::from(found.scale()))?;
         Ok(Money::<C, Minor<i128>>::from_minor(raw))
     }
 }
@@ -95,8 +99,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(SCALE))?;
-        let raw = i64::try_from(raw).map_err(|_| money_error(MoneyError::Overflow))?;
+        let raw = strict_i64::<D::Error>(&wire.amount, u32::from(SCALE))?;
         Ok(Money::<C, Fixed<i64, SCALE>>::from_fixed(raw))
     }
 }
@@ -112,7 +115,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(SCALE))?;
+        let raw = strict_i128::<D::Error>(&wire.amount, u32::from(SCALE))?;
         Ok(Money::<C, Fixed<i128, SCALE>>::from_fixed(raw))
     }
 }
@@ -130,8 +133,7 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i64>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(found.scale()))?;
-        let raw = i64::try_from(raw).map_err(|_| money_error(MoneyError::Overflow))?;
+        let raw = strict_i64::<D::Error>(&wire.amount, u32::from(found.scale()))?;
         Ok(AnyMoney::new(*found, raw))
     }
 }
@@ -145,7 +147,7 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i128>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(found.scale()))?;
+        let raw = strict_i128::<D::Error>(&wire.amount, u32::from(found.scale()))?;
         Ok(AnyMoney::new(*found, raw))
     }
 }
@@ -160,8 +162,7 @@ impl<'de, const SCALE: u8> Deserialize<'de> for AnyMoney<'de, Fixed<i64, SCALE>>
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(SCALE))?;
-        let raw = i64::try_from(raw).map_err(|_| money_error(MoneyError::Overflow))?;
+        let raw = strict_i64::<D::Error>(&wire.amount, u32::from(SCALE))?;
         Ok(AnyMoney::new(*found, raw))
     }
 }
@@ -175,7 +176,7 @@ impl<'de, const SCALE: u8> Deserialize<'de> for AnyMoney<'de, Fixed<i128, SCALE>
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
-        let raw = strict_at::<D::Error>(&wire.amount, u32::from(SCALE))?;
+        let raw = strict_i128::<D::Error>(&wire.amount, u32::from(SCALE))?;
         Ok(AnyMoney::new(*found, raw))
     }
 }
@@ -244,15 +245,17 @@ fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
     {
         return Err(MoneyError::Inexact);
     }
-    let mut digits = U256::ZERO;
+    let mut digits: u128 = 0;
     for b in int_part.bytes().chain(frac_part.bytes()) {
-        digits = digits.mul_u128(10)?;
-        digits = digits.checked_add_u128(u128::from(b - b'0'))?;
+        digits = digits
+            .checked_mul(10)
+            .and_then(|value| value.checked_add(u128::from(b - b'0')))
+            .ok_or(MoneyError::Overflow)?;
     }
-    if digits.is_zero() {
+    if digits == 0 {
         neg = false;
     }
-    let mantissa = fit_i128(neg, digits)?;
+    let mantissa = fit_i128_u128(neg, digits)?;
     Decimal::try_from_i128_with_scale(mantissa, frac_part.len() as u32)
         .map_err(|_| MoneyError::Overflow)
 }

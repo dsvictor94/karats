@@ -2,30 +2,48 @@
 //! Widening is exact or [`MoneyError::Overflow`]. Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::round::Round;
+use crate::round::{self, Round};
 use crate::store::minor::scaled_ratio;
 use crate::store::ratio::RatioParts;
-use crate::store::rescale_int;
 
-pub(crate) fn int_to_int(
+pub(crate) fn cast_i64_to_i64(
+    raw: i64,
+    from: u32,
+    to: u32,
+    round: Round,
+) -> Result<i64, MoneyError> {
+    round::rescale_i64(raw, from, to, round)
+}
+
+pub(crate) fn cast_i64_to_i128(
+    raw: i64,
+    from: u32,
+    to: u32,
+    round: Round,
+) -> Result<i128, MoneyError> {
+    round::rescale_i64_to_i128(raw, from, to, round)
+}
+
+pub(crate) fn cast_i128_to_i64(
     raw: i128,
     from: u32,
     to: u32,
     round: Round,
-    to_i64: bool,
+) -> Result<i64, MoneyError> {
+    i64::try_from(round::rescale_i128(raw, from, to, round)?).map_err(|_| MoneyError::Overflow)
+}
+
+pub(crate) fn cast_i128_to_i128(
+    raw: i128,
+    from: u32,
+    to: u32,
+    round: Round,
 ) -> Result<i128, MoneyError> {
-    let wide = rescale_int(raw, from, to, round)?;
-    if to_i64 {
-        i64::try_from(wide)
-            .map(i128::from)
-            .map_err(|_| MoneyError::Overflow)
-    } else {
-        Ok(wide)
-    }
+    round::rescale_i128(raw, from, to, round)
 }
 
 pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<RatioParts, MoneyError> {
-    let (num, den) = scaled_ratio(raw, scale)?;
+    let (num, den) = scaled_ratio(raw < 0, raw.unsigned_abs(), scale)?;
     Ok(RatioParts::new_reduced(num, den))
 }
 
@@ -51,7 +69,7 @@ pub(crate) fn ratio_to_int(
         den /= 5;
         scale -= 1;
     }
-    let rounded = crate::round::mul_div_pow10(neg, mag, scale, den, round)?;
+    let rounded = round::mul_div_pow10(neg, mag, scale, den, round)?;
     if to_i64 {
         i64::try_from(rounded)
             .map(i128::from)
