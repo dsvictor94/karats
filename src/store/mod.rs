@@ -60,13 +60,3 @@ pub(crate) fn rescale_int(
         round_div_u256(U256::from_u128(mag), factor, neg, round)
     }
 }
-
-pub(crate) fn fit_width(value: i128, into_i64: bool) -> Result<i128, MoneyError> {
-    if into_i64 {
-        i64::try_from(value)
-            .map(i128::from)
-            .map_err(|_| MoneyError::Overflow)
-    } else {
-        Ok(value)
-    }
-}

@@ -123,8 +123,8 @@ pub(crate) fn round_div_u256(
     fit_i128(neg, quot)
 }
 
-#[cfg_attr(not(feature = "decimal"), allow(dead_code))]
-pub(crate) fn round_div_i128(numer: i128, den: u128, round: Round) -> Result<i128, MoneyError> {
+#[cfg(test)]
+fn round_div_i128(numer: i128, den: u128, round: Round) -> Result<i128, MoneyError> {
     if den == 0 {
         return Err(MoneyError::DivisionByZero);
     }

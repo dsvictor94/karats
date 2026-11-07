@@ -205,7 +205,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
             round,
             true,
         )?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn cast_minor_i128_to_minor_i64(
@@ -214,7 +216,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let _ = self;
-        Ok(Money::from_raw(crate::cast::fit_i64(money.minor_units())?))
+        Ok(Money::from_raw(
+            i64::try_from(money.minor_units()).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn cast_fixed_i64_to_minor_i64<const SRC: u8>(
@@ -229,7 +233,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
             round,
             true,
         )?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn cast_ratio_to_minor_i64(
@@ -243,7 +249,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
             round,
             true,
         )?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     fn matches(&self, other: Currency<'_>) -> Result<(), MoneyError> {

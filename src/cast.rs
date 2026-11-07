@@ -5,7 +5,7 @@ use crate::error::MoneyError;
 use crate::round::Round;
 use crate::store::minor::scaled_ratio;
 use crate::store::ratio::RatioParts;
-use crate::store::{fit_width, rescale_int};
+use crate::store::rescale_int;
 
 pub(crate) fn int_to_int(
     raw: i128,
@@ -14,7 +14,14 @@ pub(crate) fn int_to_int(
     round: Round,
     to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    fit_width(rescale_int(raw, from, to, round)?, to_i64)
+    let wide = rescale_int(raw, from, to, round)?;
+    if to_i64 {
+        i64::try_from(wide)
+            .map(i128::from)
+            .map_err(|_| MoneyError::Overflow)
+    } else {
+        Ok(wide)
+    }
 }
 
 pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<RatioParts, MoneyError> {
@@ -52,8 +59,4 @@ pub(crate) fn ratio_to_int(
     } else {
         Ok(rounded)
     }
-}
-
-pub(crate) fn fit_i64(wide: i128) -> Result<i64, MoneyError> {
-    i64::try_from(wide).map_err(|_| MoneyError::Overflow)
 }

@@ -38,22 +38,6 @@ pub enum Factor {
     Approx(f64),
 }
 
-pub(crate) fn factor_i128(n: i128) -> Factor {
-    Factor::Ratio {
-        neg: n < 0,
-        mag: n.unsigned_abs(),
-        den: 1,
-    }
-}
-
-pub(crate) fn factor_u128(n: u128) -> Factor {
-    Factor::Ratio {
-        neg: false,
-        mag: n,
-        den: 1,
-    }
-}
-
 /// Swap numerator and denominator when dividing by the scalar.
 pub(crate) fn orient(
     neg: bool,
@@ -74,7 +58,14 @@ pub(crate) fn orient(
 
 impl sealed::Sealed for i8 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_i128(i128::from(self)))
+        {
+            let n = i128::from(self);
+            Ok(Factor::Ratio {
+                neg: n < 0,
+                mag: n.unsigned_abs(),
+                den: 1,
+            })
+        }
     }
 }
 impl ScalarFor<Minor<i64>> for i8 {}
@@ -87,7 +78,14 @@ impl ScalarFor<crate::store::Dec> for i8 {}
 
 impl sealed::Sealed for i16 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_i128(i128::from(self)))
+        {
+            let n = i128::from(self);
+            Ok(Factor::Ratio {
+                neg: n < 0,
+                mag: n.unsigned_abs(),
+                den: 1,
+            })
+        }
     }
 }
 impl ScalarFor<Minor<i64>> for i16 {}
@@ -100,7 +98,14 @@ impl ScalarFor<crate::store::Dec> for i16 {}
 
 impl sealed::Sealed for i32 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_i128(i128::from(self)))
+        {
+            let n = i128::from(self);
+            Ok(Factor::Ratio {
+                neg: n < 0,
+                mag: n.unsigned_abs(),
+                den: 1,
+            })
+        }
     }
 }
 impl ScalarFor<Minor<i64>> for i32 {}
@@ -113,7 +118,14 @@ impl ScalarFor<crate::store::Dec> for i32 {}
 
 impl sealed::Sealed for i64 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_i128(i128::from(self)))
+        {
+            let n = i128::from(self);
+            Ok(Factor::Ratio {
+                neg: n < 0,
+                mag: n.unsigned_abs(),
+                den: 1,
+            })
+        }
     }
 }
 impl ScalarFor<Minor<i64>> for i64 {}
@@ -126,7 +138,11 @@ impl ScalarFor<crate::store::Dec> for i64 {}
 
 impl sealed::Sealed for i128 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_i128(self))
+        Ok(Factor::Ratio {
+            neg: self < 0,
+            mag: self.unsigned_abs(),
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for i128 {}
@@ -139,7 +155,11 @@ impl ScalarFor<crate::store::Dec> for i128 {}
 
 impl sealed::Sealed for u8 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_u128(u128::from(self)))
+        Ok(Factor::Ratio {
+            neg: false,
+            mag: u128::from(self),
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for u8 {}
@@ -152,7 +172,11 @@ impl ScalarFor<crate::store::Dec> for u8 {}
 
 impl sealed::Sealed for u16 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_u128(u128::from(self)))
+        Ok(Factor::Ratio {
+            neg: false,
+            mag: u128::from(self),
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for u16 {}
@@ -165,7 +189,11 @@ impl ScalarFor<crate::store::Dec> for u16 {}
 
 impl sealed::Sealed for u32 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_u128(u128::from(self)))
+        Ok(Factor::Ratio {
+            neg: false,
+            mag: u128::from(self),
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for u32 {}
@@ -178,7 +206,11 @@ impl ScalarFor<crate::store::Dec> for u32 {}
 
 impl sealed::Sealed for u64 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_u128(u128::from(self)))
+        Ok(Factor::Ratio {
+            neg: false,
+            mag: u128::from(self),
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for u64 {}
@@ -191,7 +223,11 @@ impl ScalarFor<crate::store::Dec> for u64 {}
 
 impl sealed::Sealed for u128 {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_u128(self))
+        Ok(Factor::Ratio {
+            neg: false,
+            mag: self,
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for u128 {}
@@ -204,7 +240,14 @@ impl ScalarFor<crate::store::Dec> for u128 {}
 
 impl sealed::Sealed for isize {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_i128(self as i128))
+        {
+            let n = self as i128;
+            Ok(Factor::Ratio {
+                neg: n < 0,
+                mag: n.unsigned_abs(),
+                den: 1,
+            })
+        }
     }
 }
 impl ScalarFor<Minor<i64>> for isize {}
@@ -217,7 +260,11 @@ impl ScalarFor<crate::store::Dec> for isize {}
 
 impl sealed::Sealed for usize {
     fn factor(self) -> Result<Factor, MoneyError> {
-        Ok(factor_u128(self as u128))
+        Ok(Factor::Ratio {
+            neg: false,
+            mag: self as u128,
+            den: 1,
+        })
     }
 }
 impl ScalarFor<Minor<i64>> for usize {}

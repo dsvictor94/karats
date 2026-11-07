@@ -32,48 +32,6 @@ impl Store for Minor<i128> {
     type Raw = i128;
 }
 
-pub(crate) const fn add_i64(a: i64, b: i64) -> Result<i64, MoneyError> {
-    match a.checked_add(b) {
-        Some(v) => Ok(v),
-        None => Err(MoneyError::Overflow),
-    }
-}
-
-pub(crate) const fn sub_i64(a: i64, b: i64) -> Result<i64, MoneyError> {
-    match a.checked_sub(b) {
-        Some(v) => Ok(v),
-        None => Err(MoneyError::Overflow),
-    }
-}
-
-pub(crate) const fn neg_i64(a: i64) -> Result<i64, MoneyError> {
-    match a.checked_neg() {
-        Some(v) => Ok(v),
-        None => Err(MoneyError::Overflow),
-    }
-}
-
-pub(crate) const fn add_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
-    match a.checked_add(b) {
-        Some(v) => Ok(v),
-        None => Err(MoneyError::Overflow),
-    }
-}
-
-pub(crate) const fn sub_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
-    match a.checked_sub(b) {
-        Some(v) => Ok(v),
-        None => Err(MoneyError::Overflow),
-    }
-}
-
-pub(crate) const fn neg_i128(a: i128) -> Result<i128, MoneyError> {
-    match a.checked_neg() {
-        Some(v) => Ok(v),
-        None => Err(MoneyError::Overflow),
-    }
-}
-
 pub(crate) fn rem_i64(a: i64, b: i64) -> Result<i64, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
@@ -159,31 +117,23 @@ pub(crate) fn apply_i128(
     }
 }
 
-fn write_i64(raw: i64, currency_scale: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    write_scaled(i128::from(raw), u32::from(currency_scale), f)
-}
-
-fn write_i128(raw: i128, currency_scale: u8, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    write_scaled(raw, u32::from(currency_scale), f)
-}
-
 impl<C: CurrencyKind> Money<C, Minor<i64>> {
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-        match add_i64(self.raw, rhs.raw) {
-            Ok(raw) => Ok(Self::from_raw(raw)),
-            Err(err) => Err(err),
+        match self.raw.checked_add(rhs.raw) {
+            Some(raw) => Ok(Self::from_raw(raw)),
+            None => Err(MoneyError::Overflow),
         }
     }
     pub const fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
-        match sub_i64(self.raw, rhs.raw) {
-            Ok(raw) => Ok(Self::from_raw(raw)),
-            Err(err) => Err(err),
+        match self.raw.checked_sub(rhs.raw) {
+            Some(raw) => Ok(Self::from_raw(raw)),
+            None => Err(MoneyError::Overflow),
         }
     }
     pub const fn checked_neg(self) -> Result<Self, MoneyError> {
-        match neg_i64(self.raw) {
-            Ok(raw) => Ok(Self::from_raw(raw)),
-            Err(err) => Err(err),
+        match self.raw.checked_neg() {
+            Some(raw) => Ok(Self::from_raw(raw)),
+            None => Err(MoneyError::Overflow),
         }
     }
     pub const fn minor(self) -> i64 {
@@ -282,7 +232,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(C::INFO.code())?;
         f.write_str(" ")?;
-        write_i64(self.raw, C::INFO.scale(), f)
+        write_scaled(i128::from(self.raw), u32::from(C::INFO.scale()), f)
     }
 }
 
@@ -296,24 +246,33 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
 
     pub fn checked_neg(&self) -> Result<Self, MoneyError> {
-        neg_i64(self.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        self.raw
+            .checked_neg()
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_add(&self, rhs: &AnyMoney<'_, Minor<i64>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
-        add_i64(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        self.raw
+            .checked_add(rhs.raw)
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_sub(&self, rhs: &AnyMoney<'_, Minor<i64>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
-        sub_i64(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        self.raw
+            .checked_sub(rhs.raw)
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_mul<S: ScalarFor<Minor<i64>>>(
         &self,
@@ -388,7 +347,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             if item.currency != currency {
                 return Err(MoneyError::CurrencyMismatch);
             }
-            acc = add_i64(acc, item.raw)?;
+            acc = acc.checked_add(item.raw).ok_or(MoneyError::Overflow)?;
         }
         Ok(Self { currency, raw: acc })
     }
@@ -398,7 +357,7 @@ impl fmt::Display for AnyMoney<'_, Minor<i64>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
-        write_i64(self.raw, self.currency.scale(), f)
+        write_scaled(i128::from(self.raw), u32::from(self.currency.scale()), f)
     }
 }
 
@@ -642,7 +601,9 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
             round,
             true,
         )?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_fixed_i128<const SCALE: u8>(
@@ -666,7 +627,11 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 
     #[cfg(feature = "decimal")]
     pub fn to_dec(self, _round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::decimal::decimal_from_int(i128::from(self.raw), C::INFO.scale())?;
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(
+            i128::from(self.raw),
+            u32::from(C::INFO.scale()),
+        )
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(Money::from_raw(raw))
     }
 
@@ -696,7 +661,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             round,
             true,
         )?;
-        Ok(AnyMoney::new(self.currency, crate::cast::fit_i64(wide)?))
+        Ok(AnyMoney::new(
+            self.currency,
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_fixed_i128<const SCALE: u8>(
@@ -721,29 +689,32 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 
     #[cfg(feature = "decimal")]
     pub fn to_dec(&self, _round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw =
-            crate::store::decimal::decimal_from_int(i128::from(self.raw), self.currency.scale())?;
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(
+            i128::from(self.raw),
+            u32::from(self.currency.scale()),
+        )
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 }
 
 impl<C: CurrencyKind> Money<C, Minor<i128>> {
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-        match add_i128(self.raw, rhs.raw) {
-            Ok(raw) => Ok(Self::from_raw(raw)),
-            Err(err) => Err(err),
+        match self.raw.checked_add(rhs.raw) {
+            Some(raw) => Ok(Self::from_raw(raw)),
+            None => Err(MoneyError::Overflow),
         }
     }
     pub const fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
-        match sub_i128(self.raw, rhs.raw) {
-            Ok(raw) => Ok(Self::from_raw(raw)),
-            Err(err) => Err(err),
+        match self.raw.checked_sub(rhs.raw) {
+            Some(raw) => Ok(Self::from_raw(raw)),
+            None => Err(MoneyError::Overflow),
         }
     }
     pub const fn checked_neg(self) -> Result<Self, MoneyError> {
-        match neg_i128(self.raw) {
-            Ok(raw) => Ok(Self::from_raw(raw)),
-            Err(err) => Err(err),
+        match self.raw.checked_neg() {
+            Some(raw) => Ok(Self::from_raw(raw)),
+            None => Err(MoneyError::Overflow),
         }
     }
     pub const fn minor(self) -> i128 {
@@ -842,7 +813,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(C::INFO.code())?;
         f.write_str(" ")?;
-        write_i128(self.raw, C::INFO.scale(), f)
+        write_scaled(self.raw, u32::from(C::INFO.scale()), f)
     }
 }
 
@@ -856,24 +827,33 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     pub fn checked_neg(&self) -> Result<Self, MoneyError> {
-        neg_i128(self.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        self.raw
+            .checked_neg()
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_add(&self, rhs: &AnyMoney<'_, Minor<i128>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
-        add_i128(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        self.raw
+            .checked_add(rhs.raw)
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_sub(&self, rhs: &AnyMoney<'_, Minor<i128>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
-        sub_i128(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        self.raw
+            .checked_sub(rhs.raw)
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_mul<S: ScalarFor<Minor<i128>>>(
         &self,
@@ -948,7 +928,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             if item.currency != currency {
                 return Err(MoneyError::CurrencyMismatch);
             }
-            acc = add_i128(acc, item.raw)?;
+            acc = acc.checked_add(item.raw).ok_or(MoneyError::Overflow)?;
         }
         Ok(Self { currency, raw: acc })
     }
@@ -958,7 +938,7 @@ impl fmt::Display for AnyMoney<'_, Minor<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
-        write_i128(self.raw, self.currency.scale(), f)
+        write_scaled(self.raw, u32::from(self.currency.scale()), f)
     }
 }
 
@@ -1184,7 +1164,9 @@ impl<C: CurrencyKind> Mul<Money<C, Minor<i128>>> for usize {
 
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
     pub fn to_minor_i64(self, _round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
-        Ok(Money::from_raw(crate::cast::fit_i64(self.raw)?))
+        Ok(Money::from_raw(
+            i64::try_from(self.raw).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_minor_i128(self, _round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
@@ -1202,7 +1184,9 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
             round,
             true,
         )?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_fixed_i128<const SCALE: u8>(
@@ -1226,7 +1210,9 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
 
     #[cfg(feature = "decimal")]
     pub fn to_dec(self, _round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::decimal::decimal_from_int(self.raw, C::INFO.scale())?;
+        let raw =
+            rust_decimal::Decimal::try_from_i128_with_scale(self.raw, u32::from(C::INFO.scale()))
+                .map_err(|_| MoneyError::Overflow)?;
         Ok(Money::from_raw(raw))
     }
 
@@ -1240,7 +1226,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     pub fn to_minor_i64(&self, _round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
         Ok(AnyMoney::new(
             self.currency,
-            crate::cast::fit_i64(self.raw)?,
+            i64::try_from(self.raw).map_err(|_| MoneyError::Overflow)?,
         ))
     }
 
@@ -1259,7 +1245,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             round,
             true,
         )?;
-        Ok(AnyMoney::new(self.currency, crate::cast::fit_i64(wide)?))
+        Ok(AnyMoney::new(
+            self.currency,
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_fixed_i128<const SCALE: u8>(
@@ -1283,7 +1272,11 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
 
     #[cfg(feature = "decimal")]
     pub fn to_dec(&self, _round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::decimal::decimal_from_int(self.raw, self.currency.scale())?;
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(
+            self.raw,
+            u32::from(self.currency.scale()),
+        )
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 }
@@ -1395,7 +1388,7 @@ pub(crate) fn scaled_ratio(raw: i128, scale: u32) -> Result<(i128, u128), MoneyE
         mag /= 5;
         scale -= 1;
     }
-    let den = pow10_u128_checked(scale)?;
+    let den = crate::wide::pow10_u128(scale)?;
     let numer = if neg {
         if mag > i128::MAX as u128 {
             return Err(MoneyError::Overflow);
@@ -1422,8 +1415,4 @@ fn pow10_small(exp: u32) -> u128 {
         acc *= 10;
     }
     acc
-}
-
-fn pow10_u128_checked(exp: u32) -> Result<u128, MoneyError> {
-    crate::wide::pow10_u128(exp).or(Err(MoneyError::Overflow))
 }

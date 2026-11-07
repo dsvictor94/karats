@@ -265,19 +265,6 @@ pub(crate) fn mul_parts_factor(
     )
 }
 
-pub(crate) fn div_parts_factor(
-    parts: RatioParts,
-    num_neg: bool,
-    num_mag: u128,
-    den: u128,
-) -> Result<RatioParts, MoneyError> {
-    if num_mag == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    // (n/d) / (fn/fd) = (n*fd) / (d*fn)
-    mul_parts_factor(parts, num_neg, den, num_mag)
-}
-
 fn trunc_quot(a: RatioParts, b: RatioParts) -> Result<i128, MoneyError> {
     if b.num == 0 {
         return Err(MoneyError::DivisionByZero);
@@ -322,7 +309,11 @@ pub(crate) fn apply_factor(
             // lattice; an unrepresentable product is `Overflow` for every mode.
             let _ = round;
             if div {
-                div_parts_factor(raw, neg, mag, den)
+                if mag == 0 {
+                    return Err(MoneyError::DivisionByZero);
+                }
+                // (n/d) / (mag/den) = (n*den) / (d*mag)
+                mul_parts_factor(raw, neg, den, mag)
             } else {
                 mul_parts_factor(raw, neg, mag, den)
             }
@@ -342,14 +333,6 @@ pub(crate) fn same_value(a: RatioParts, b: RatioParts) -> bool {
         return false;
     }
     mul_u128(n1.unsigned_abs(), d2) == mul_u128(n2.unsigned_abs(), d1)
-}
-
-fn zero_parts() -> RatioParts {
-    RatioParts { num: 0, den: 1 }
-}
-
-fn write_parts(raw: RatioParts, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    write!(f, "{}/{}", raw.num, raw.den)
 }
 
 impl<C: CurrencyKind> Money<C, Ratio<i128>> {
@@ -376,7 +359,7 @@ impl<C: CurrencyKind> Money<C, Ratio<i128>> {
     }
     /// Empty input is zero in `C`.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
-        let mut acc = Self::from_raw(zero_parts());
+        let mut acc = Self::from_raw(RatioParts { num: 0, den: 1 });
         for item in iter {
             acc = acc.checked_add(item)?;
         }
@@ -435,7 +418,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Ratio<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(C::INFO.code())?;
         f.write_str(" ")?;
-        write_parts(self.raw, f)
+        write!(f, "{}/{}", self.raw.num, self.raw.den)
     }
 }
 
@@ -510,7 +493,7 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Ratio<i128>>>,
     ) -> Result<Self, MoneyError> {
-        let mut acc = zero_parts();
+        let mut acc = RatioParts { num: 0, den: 1 };
         for item in iter {
             if item.currency != currency {
                 return Err(MoneyError::CurrencyMismatch);
@@ -525,7 +508,7 @@ impl fmt::Display for AnyMoney<'_, Ratio<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
-        write_parts(self.raw, f)
+        write!(f, "{}/{}", self.raw.num, self.raw.den)
     }
 }
 
@@ -752,7 +735,9 @@ impl<C: CurrencyKind> Mul<Money<C, Ratio<i128>>> for usize {
 impl<C: StaticCurrency> Money<C, Ratio<i128>> {
     pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
         let wide = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round, true)?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
@@ -765,7 +750,9 @@ impl<C: StaticCurrency> Money<C, Ratio<i128>> {
         round: Round,
     ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
         let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, true)?;
-        Ok(Money::from_raw(crate::cast::fit_i64(wide)?))
+        Ok(Money::from_raw(
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_fixed_i128<const SCALE: u8>(
@@ -797,7 +784,10 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
     pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
         let wide =
             crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round, true)?;
-        Ok(AnyMoney::new(self.currency, crate::cast::fit_i64(wide)?))
+        Ok(AnyMoney::new(
+            self.currency,
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
@@ -811,7 +801,10 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
         let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, true)?;
-        Ok(AnyMoney::new(self.currency, crate::cast::fit_i64(wide)?))
+        Ok(AnyMoney::new(
+            self.currency,
+            i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
+        ))
     }
 
     pub fn to_fixed_i128<const SCALE: u8>(
