@@ -807,7 +807,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i64, TO>>, MoneyError> {
-        let raw = crate::round::rescale_i64(self.raw, u32::from(SCALE), u32::from(TO), round)?;
+        let raw = crate::cast::rescale_i64(self.raw, u32::from(SCALE), u32::from(TO), round)?;
         Ok(Money::from_raw(raw))
     }
 }
@@ -817,7 +817,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i128, TO>>, MoneyError> {
-        let raw = crate::round::rescale_i128(self.raw, u32::from(SCALE), u32::from(TO), round)?;
+        let raw = crate::cast::rescale_i128(self.raw, u32::from(SCALE), u32::from(TO), round)?;
         Ok(Money::from_raw(raw))
     }
 }

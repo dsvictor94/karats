@@ -49,8 +49,8 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 ## Where to extend
 
 - `src/store` — one module per representation (`Minor`, `Fixed`, `Ratio`, `Dec`). Arithmetic that depends on the representation lives with the store.
-- `src/round.rs` — the ten rounding modes. Decisions compare an integer remainder with the divisor.
-- `src/scalar.rs` — `ScalarFor` for `i64`, `Fraction`, and (feature `decimal`) `Decimal`, with associated `mul` / `div` per store. `f64` is not a scalar.
+- `src/round.rs` — the ten rounding modes and bump/finish helpers. No scalar arithmetic.
+- `src/scalar.rs` — `ScalarFor` for `i64`, `Fraction`, and (feature `decimal`) `Decimal`, with specialized associated `mul` / `div` per store. `f64` is not a scalar.
 - `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
 - `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.

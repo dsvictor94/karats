@@ -391,7 +391,29 @@ pub(crate) fn decimal_from_ratio(
     round: Round,
 ) -> Result<Decimal, MoneyError> {
     let factor = pow10_u128(u32::from(scale))?;
-    let scaled = round::mul_div_i128(parts.numerator(), false, factor, parts.denominator(), round)?;
+    // num/den * 10^scale → round once onto the decimal mantissa.
+    let num = parts.numerator();
+    let den = parts.denominator();
+    if num == 0 {
+        return Decimal::try_from_i128_with_scale(0, u32::from(scale))
+            .map_err(|_| MoneyError::Overflow);
+    }
+    let neg = num < 0;
+    let mut n = num.unsigned_abs();
+    let mut d = den;
+    let g = crate::wide::gcd_u128(n, d);
+    n /= g;
+    d /= g;
+    let g = crate::wide::gcd_u128(factor, d);
+    let factor = factor / g;
+    d /= g;
+    let scaled = if n <= u128::MAX / factor {
+        let prod = n * factor;
+        round::finish_i128(neg, prod / d, prod % d, d, round)?
+    } else {
+        let (quot, rem) = crate::wide::mul_u128(n, factor).div_rem_u128(d)?;
+        round::finish_u256(neg, quot, rem, d, round)?
+    };
     Decimal::try_from_i128_with_scale(scaled, u32::from(scale)).map_err(|_| MoneyError::Overflow)
 }
 
@@ -401,7 +423,7 @@ pub(crate) fn decimal_to_int(
     round: Round,
     to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    let wide = round::rescale_i128(raw.mantissa(), raw.scale(), u32::from(to_scale), round)?;
+    let wide = crate::cast::rescale_i128(raw.mantissa(), raw.scale(), u32::from(to_scale), round)?;
     if to_i64 {
         i64::try_from(wide)
             .map(i128::from)

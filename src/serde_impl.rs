@@ -14,9 +14,9 @@ use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::{self, format_scaled};
 use crate::money::{AnyMoney, Money};
-#[cfg(feature = "decimal")]
-use crate::round::fit_i128_u128;
 use crate::store::{Fixed, Minor};
+#[cfg(feature = "decimal")]
+use crate::wide::fit_i128_u128;
 
 #[cfg(feature = "decimal")]
 use crate::store::Dec;

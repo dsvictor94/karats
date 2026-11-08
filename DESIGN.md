@@ -447,7 +447,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 
 `Round` on an `i64` multiply is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
-The intermediate for `Minor<i64>` and `Fixed<i64, _>` is `i128`, which holds any `i64 * i64`. `Minor<i128>` uses a small internal `mul_div_round` on a 256-bit product and returns `Overflow` when the rounded result does not fit. No bigint crate in the default build.
+Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Fraction` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`. `Ratio` multiplies parts exactly. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Overflow is reported only when the rounded result does not fit. No bigint crate in the default build.
 
 ## Money with money
 

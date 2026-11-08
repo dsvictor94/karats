@@ -44,3 +44,8 @@ num-traits = "0.2"
 proptest = "1"
 serde_json = "1"
 trybuild = "1"
+
+[[bench]]
+name = "scalar_round"
+harness = false
+required-features = ["decimal"]

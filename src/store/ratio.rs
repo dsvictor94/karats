@@ -12,8 +12,9 @@ use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money};
-use crate::round::{Round, fit_i128_u128};
+use crate::round::Round;
 use crate::scalar::ScalarFor;
+use crate::wide::fit_i128_u128;
 use crate::wide::{U256, cross_cmp, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store. `I` is `i128` in v1.
