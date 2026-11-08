@@ -18,7 +18,7 @@ assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
 assert_eq!(price.to_string(), "USD 19.99");
 ```
 
-`Money` implements `Mul` for every primitive integer, so an unsuffixed literal such as `3` is ambiguous. Suffix it, or call `checked_mul_exact`.
+`Money` implements `Mul` for `i64` on every store, and for `Fraction` / `Decimal` on `Ratio` only. Those products are exact without a rounding mode. An unsuffixed literal such as `3` therefore resolves as `i64`. Lattice stores still take `checked_mul` with an explicit `Round` for `Fraction` and `Decimal`.
 
 ## Runtime currencies
 
@@ -50,7 +50,7 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 
 - `src/store` — one module per representation (`Minor`, `Fixed`, `Ratio`, `Dec`). Arithmetic that depends on the representation lives with the store.
 - `src/round.rs` — the ten rounding modes. Decisions compare an integer remainder with the divisor.
-- `src/scalar.rs` — `ScalarFor` implementations. `f64` is not a scalar; `approx::ApproxF64` is opt-in and is not re-exported at the crate root.
+- `src/scalar.rs` — `ScalarFor` for `i64`, `Fraction`, and (feature `decimal`) `Decimal`. `f64` is not a scalar.
 - `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
 - `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
@@ -67,7 +67,6 @@ Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this cra
 | `iso` | yes | Built-in ISO 4217 markers |
 | `serde` | no | `{ currency, amount }` |
 | `decimal` | no | `Dec` store and `Decimal` scalars |
-| `approx` | no | `karats::approx::ApproxF64` |
 
 ```bash
 cargo test

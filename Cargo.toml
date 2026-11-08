@@ -34,7 +34,6 @@ std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
 decimal = ["dep:rust_decimal", "dep:num-traits", "alloc"]
-approx = []
 serde = ["dep:serde", "alloc"]
 
 [dev-dependencies]
