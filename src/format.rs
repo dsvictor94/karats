@@ -13,7 +13,8 @@ use core::fmt;
 
 use crate::error::MoneyError;
 use crate::pow10::{pow10_u64, pow10_u128};
-use crate::round::{Round, fit_i64_u64, fit_i128_u128};
+use crate::round::Round;
+use crate::wide::{fit_i64_u64, fit_i128_u128};
 
 #[cfg(feature = "alloc")]
 use alloc::string::String;

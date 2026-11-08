@@ -9,8 +9,8 @@
 //! times a weight can exceed `u128`, so that product uses [`crate::wide::U256`].
 
 use crate::error::MoneyError;
-use crate::round::{fit_i64_u64, fit_i128_u128};
 use crate::wide::U256;
+use crate::wide::{fit_i64_u64, fit_i128_u128};
 
 pub(crate) fn split_i64(amount: i64, out: &mut [i64]) -> Result<(), MoneyError> {
     split_i64_each(amount, out.len(), |index, part| {

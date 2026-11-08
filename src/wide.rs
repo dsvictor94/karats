@@ -212,22 +212,110 @@ pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> Result<U256, MoneyError> {
     Ok(a)
 }
 
+pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
+    if mag == 0 {
+        return Ok(0);
+    }
+    if neg {
+        if mag == 1u64 << 63 {
+            Ok(i64::MIN)
+        } else if mag > i64::MAX as u64 {
+            Err(MoneyError::Overflow)
+        } else {
+            Ok(-(mag as i64))
+        }
+    } else if mag > i64::MAX as u64 {
+        Err(MoneyError::Overflow)
+    } else {
+        Ok(mag as i64)
+    }
+}
+
+pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
+    if mag == 0 {
+        return Ok(0);
+    }
+    if neg {
+        if mag == 1u128 << 127 {
+            Ok(i128::MIN)
+        } else if mag > i128::MAX as u128 {
+            Err(MoneyError::Overflow)
+        } else {
+            Ok(-(mag as i128))
+        }
+    } else {
+        i128::try_from(mag).map_err(|_| MoneyError::Overflow)
+    }
+}
+
 pub(crate) fn fit_i128(neg: bool, mag: U256) -> Result<i128, MoneyError> {
     if mag.hi != 0 {
         return Err(MoneyError::Overflow);
     }
-    if neg {
-        let min_abs = 1u128 << 127;
-        match mag.lo.cmp(&min_abs) {
-            core::cmp::Ordering::Greater => Err(MoneyError::Overflow),
-            core::cmp::Ordering::Equal => Ok(i128::MIN),
-            core::cmp::Ordering::Less => Ok(-(mag.lo as i128)),
-        }
-    } else if mag.lo > i128::MAX as u128 {
-        Err(MoneyError::Overflow)
-    } else {
-        Ok(mag.lo as i128)
+    fit_i128_u128(neg, mag.lo)
+}
+
+/// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`. Used when an `i64` magnitude
+/// times a `u128` factor may exceed 128 bits but not 192.
+pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
+    let b_lo = b as u64;
+    let b_hi = (b >> 64) as u64;
+    let a = u128::from(a);
+    let p_lo = a * u128::from(b_lo);
+    let p_hi = a * u128::from(b_hi);
+    let lo = p_lo as u64;
+    let hi = p_hi + (p_lo >> 64);
+    (hi, lo)
+}
+
+/// Divide `hi * 2^64 + lo` by `den`. The dividend is at most 192 bits.
+/// `None` means the quotient does not fit in `u128`.
+pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128) {
+    if hi == 0 {
+        let n = u128::from(lo);
+        return (Some(n / den), n % den);
     }
+    if den <= u128::from(u64::MAX) {
+        let q_hi = hi / den;
+        let r_hi = hi % den;
+        let low = (r_hi << 64) | u128::from(lo);
+        let q_lo = low / den;
+        let rem = low % den;
+        if q_hi > u128::from(u64::MAX) {
+            return (None, rem);
+        }
+        return (Some((q_hi << 64) + q_lo), rem);
+    }
+    let r_hi = hi % den;
+    let (q_lo, rem) = div_mod_u128_lt(r_hi, lo, den);
+    if hi >= den {
+        (None, rem)
+    } else {
+        (Some(u128::from(q_lo)), rem)
+    }
+}
+
+/// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
+fn div_mod_u128_lt(hi: u128, lo: u64, den: u128) -> (u64, u128) {
+    let mut low = 0u64;
+    let mut high = u64::MAX;
+    while low < high {
+        let mid = low + (u128::from(high) - u128::from(low)).div_ceil(2) as u64;
+        let (ph, pl) = mul_u64_u128(mid, den);
+        if ph < hi || (ph == hi && pl <= lo) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    let (ph, pl) = mul_u64_u128(low, den);
+    let (rh, rl) = if lo >= pl {
+        (hi - ph, lo - pl)
+    } else {
+        (hi - ph - 1, lo.wrapping_sub(pl))
+    };
+    let rem = (rh << 64) | u128::from(rl);
+    (low, rem)
 }
 
 #[cfg(test)]

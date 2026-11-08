@@ -1,7 +1,15 @@
 //! Reproducible release timings for scalar mul/div and rounding hot paths.
 //!
-//! Run: `cargo bench --bench scalar_round --features decimal`
-//! Compare before/after on the same machine with the same sample counts.
+//! ```text
+//! cargo bench --bench scalar_round --features decimal
+//! ```
+//!
+//! Three-way comparison on the same machine/inputs (release, rustc 1.85):
+//! 1. base — `main` at #6 (`32de4e7`), universal `mul_div_*` engine
+//! 2. pr7  — first #7 approach (`37cbda5`), shared U256 mul-div engine
+//! 3. now  — specialized per store/scalar pair (this branch)
+//!
+//! Checkout the `src/` tree from each commit, keep this bench harness, rebuild.
 
 use std::hint::black_box;
 use std::time::Instant;
