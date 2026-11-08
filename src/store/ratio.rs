@@ -452,13 +452,13 @@ impl<C: CurrencyKind> Money<C, Ratio<i128>> {
     where
         S: ScalarFor<Ratio<i128>>,
     {
-        scalar.apply(self.raw, round, false).map(Self::from_raw)
+        S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Ratio<i128>>,
     {
-        scalar.apply(self.raw, round, true).map(Self::from_raw)
+        S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
@@ -510,7 +510,7 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        scalar.apply(self.raw, round, false).map(|raw| Self {
+        S::mul(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
@@ -520,7 +520,7 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        scalar.apply(self.raw, round, true).map(|raw| Self {
+        S::div(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })

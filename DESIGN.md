@@ -414,11 +414,12 @@ One sealed trait, implemented for each pair of scalar and store. Callers do not 
 
 ```rust
 pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
-    fn apply(self, raw: R::Raw, round: Round, div: bool) -> Result<R::Raw, MoneyError>;
+    fn mul(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
+    fn div(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
 }
 ```
 
-`ScalarFor` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store. Each approved scalar implements `apply` directly against that store's raw type. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, a `Fraction` reads its numerator and denominator, and a `Decimal` reads its mantissa and scale.
+`ScalarFor` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store. Multiplication and division are separate associated functions (no `self` receiver, no boolean operation switch): `<S as ScalarFor<R>>::mul(raw, scalar, round)` and `::div(...)`. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, a `Fraction` reads its numerator and denominator, and a `Decimal` reads its mantissa and scale.
 
 ```rust
 impl<C: CurrencyKind, R: Store> Money<C, R> {
@@ -641,7 +642,7 @@ src/
     ratio.rs
     decimal.rs      feature = "decimal"
   round.rs
-  scalar.rs         ScalarFor + direct i64/Fraction/Decimal apply impls
+  scalar.rs         ScalarFor + direct i64/Fraction/Decimal mul/div impls
   split.rs
   error.rs
   format.rs
