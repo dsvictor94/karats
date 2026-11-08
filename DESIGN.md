@@ -413,8 +413,13 @@ Integer implementation rule, so the modes do not drift: fold the scalar's sign i
 One sealed trait, implemented for each pair of scalar and store. Callers do not implement it in v1. A `Fraction` covers rational rates without opening the trait.
 
 ```rust
-pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {}
+pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
+    fn mul(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
+    fn div(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
+}
 ```
+
+`ScalarFor` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store. Multiplication and division are separate associated functions (no `self` receiver, no boolean operation switch): `<S as ScalarFor<R>>::mul(raw, scalar, round)` and `::div(...)`. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, a `Fraction` reads its numerator and denominator, and a `Decimal` reads its mantissa and scale.
 
 ```rust
 impl<C: CurrencyKind, R: Store> Money<C, R> {
@@ -637,7 +642,7 @@ src/
     ratio.rs
     decimal.rs      feature = "decimal"
   round.rs
-  scalar.rs         i64, Fraction, Decimal (feature)
+  scalar.rs         ScalarFor + direct i64/Fraction/Decimal mul/div impls
   split.rs
   error.rs
   format.rs

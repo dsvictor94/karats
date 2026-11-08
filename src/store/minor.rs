@@ -12,8 +12,8 @@ use crate::error::MoneyError;
 use crate::format::{self, write_scaled};
 use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money, raw_slice_mut};
-use crate::round::{self, Round};
-use crate::scalar::{Factor, ScalarFor, orient};
+use crate::round::Round;
+use crate::scalar::ScalarFor;
 use crate::split;
 
 /// Minor-unit store. `I` is `i64` or `i128`.
@@ -103,38 +103,6 @@ pub(crate) fn ratio_ints(a: i128, b: i128) -> Result<Fraction, MoneyError> {
     Ok(Fraction::from_reduced(numer, den))
 }
 
-/// `Minor<i64>` and `Fixed<i64, _>` share this multiply. It stays in `i64`
-/// unless the reduced factor needs a wider product.
-pub(crate) fn apply_i64(
-    raw: i64,
-    factor: Factor,
-    round: Round,
-    div: bool,
-) -> Result<i64, MoneyError> {
-    match factor {
-        Factor::Ratio { neg, mag, den } => {
-            let (neg, mag, den) = orient(neg, mag, den, div)?;
-            round::mul_div_i64(raw, neg, mag, den, round)
-        }
-    }
-}
-
-/// `Minor<i128>` and `Fixed<i128, _>`. The rounded result stays in `i128`;
-/// it is not narrowed through `i64`.
-pub(crate) fn apply_i128(
-    raw: i128,
-    factor: Factor,
-    round: Round,
-    div: bool,
-) -> Result<i128, MoneyError> {
-    match factor {
-        Factor::Ratio { neg, mag, den } => {
-            let (neg, mag, den) = orient(neg, mag, den, div)?;
-            round::mul_div_i128(raw, neg, mag, den, round)
-        }
-    }
-}
-
 impl<C: CurrencyKind> Money<C, Minor<i64>> {
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         match self.raw.checked_add(rhs.raw) {
@@ -205,13 +173,13 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
     where
         S: ScalarFor<Minor<i64>>,
     {
-        apply_i64(self.raw, scalar.factor()?, round, false).map(Self::from_raw)
+        S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Minor<i64>>,
     {
-        apply_i64(self.raw, scalar.factor()?, round, true).map(Self::from_raw)
+        S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
@@ -297,7 +265,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_i64(self.raw, scalar.factor()?, round, false).map(|raw| Self {
+        S::mul(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
@@ -307,7 +275,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_i64(self.raw, scalar.factor()?, round, true).map(|raw| Self {
+        S::div(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
@@ -601,13 +569,13 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
     where
         S: ScalarFor<Minor<i128>>,
     {
-        apply_i128(self.raw, scalar.factor()?, round, false).map(Self::from_raw)
+        S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Minor<i128>>,
     {
-        apply_i128(self.raw, scalar.factor()?, round, true).map(Self::from_raw)
+        S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
@@ -693,7 +661,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_i128(self.raw, scalar.factor()?, round, false).map(|raw| Self {
+        S::mul(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
@@ -703,7 +671,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_i128(self.raw, scalar.factor()?, round, true).map(|raw| Self {
+        S::div(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })

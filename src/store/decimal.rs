@@ -15,7 +15,7 @@ use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money};
 use crate::pow10::pow10_u128;
 use crate::round::{self, Round};
-use crate::scalar::{Factor, ScalarFor, orient};
+use crate::scalar::ScalarFor;
 use crate::store::ratio::{self, RatioParts, normalize};
 use crate::store::{Fixed, Minor, Ratio};
 use rust_decimal::Decimal;
@@ -59,16 +59,6 @@ fn ratio_dec(a: Decimal, b: Decimal) -> Result<Fraction, MoneyError> {
         parts.numerator(),
         parts.denominator(),
     ))
-}
-
-fn apply_dec(raw: Decimal, factor: Factor, round: Round, div: bool) -> Result<Decimal, MoneyError> {
-    match factor {
-        Factor::Ratio { neg, mag, den } => {
-            let (neg, mag, den) = orient(neg, mag, den, div)?;
-            let numer = round::mul_div_i128(raw.mantissa(), neg, mag, den, round)?;
-            Decimal::try_from_i128_with_scale(numer, raw.scale()).map_err(|_| MoneyError::Overflow)
-        }
-    }
 }
 
 impl<C: CurrencyKind> Money<C, Dec> {
@@ -140,13 +130,13 @@ impl<C: CurrencyKind> Money<C, Dec> {
     where
         S: ScalarFor<Dec>,
     {
-        apply_dec(self.raw, scalar.factor()?, round, false).map(Self::from_raw)
+        S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
     {
-        apply_dec(self.raw, scalar.factor()?, round, true).map(Self::from_raw)
+        S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
@@ -202,7 +192,7 @@ impl<'a> AnyMoney<'a, Dec> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_dec(self.raw, scalar.factor()?, round, false).map(|raw| Self {
+        S::mul(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
@@ -212,7 +202,7 @@ impl<'a> AnyMoney<'a, Dec> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_dec(self.raw, scalar.factor()?, round, true).map(|raw| Self {
+        S::div(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })

@@ -13,7 +13,7 @@ use crate::error::MoneyError;
 use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money};
 use crate::round::{Round, fit_i128_u128};
-use crate::scalar::{Factor, ScalarFor};
+use crate::scalar::ScalarFor;
 use crate::wide::{U256, cross_cmp, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store. `I` is `i128` in v1.
@@ -377,30 +377,6 @@ fn ratio_of(a: RatioParts, b: RatioParts) -> Result<Fraction, MoneyError> {
     Ok(Fraction::from_reduced(reduced.num, reduced.den))
 }
 
-pub(crate) fn apply_factor(
-    raw: RatioParts,
-    factor: Factor,
-    round: Round,
-    div: bool,
-) -> Result<RatioParts, MoneyError> {
-    match factor {
-        Factor::Ratio { neg, mag, den } => {
-            // Exact on the reduced fraction. `round` applies when casting onto a
-            // lattice; an unrepresentable product is `Overflow` for every mode.
-            let _ = round;
-            if div {
-                if mag == 0 {
-                    return Err(MoneyError::DivisionByZero);
-                }
-                // (n/d) / (mag/den) = (n*den) / (d*mag)
-                mul_parts_factor(raw, neg, den, mag)
-            } else {
-                mul_parts_factor(raw, neg, mag, den)
-            }
-        }
-    }
-}
-
 pub(crate) fn same_value(a: RatioParts, b: RatioParts) -> bool {
     let (n1, d1) = (a.num, a.den);
     let (n2, d2) = (b.num, b.den);
@@ -476,13 +452,13 @@ impl<C: CurrencyKind> Money<C, Ratio<i128>> {
     where
         S: ScalarFor<Ratio<i128>>,
     {
-        apply_factor(self.raw, scalar.factor()?, round, false).map(Self::from_raw)
+        S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Ratio<i128>>,
     {
-        apply_factor(self.raw, scalar.factor()?, round, true).map(Self::from_raw)
+        S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
@@ -534,7 +510,7 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_factor(self.raw, scalar.factor()?, round, false).map(|raw| Self {
+        S::mul(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
@@ -544,7 +520,7 @@ impl<'a> AnyMoney<'a, Ratio<i128>> {
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        apply_factor(self.raw, scalar.factor()?, round, true).map(|raw| Self {
+        S::div(self.raw, scalar, round).map(|raw| Self {
             currency: self.currency,
             raw,
         })
