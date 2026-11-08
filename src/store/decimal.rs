@@ -68,18 +68,6 @@ fn apply_dec(raw: Decimal, factor: Factor, round: Round, div: bool) -> Result<De
             let numer = round::mul_div_i128(raw.mantissa(), neg, mag, den, round)?;
             Decimal::try_from_i128_with_scale(numer, raw.scale()).map_err(|_| MoneyError::Overflow)
         }
-        #[cfg(feature = "approx")]
-        Factor::Approx(value) => {
-            if div && value == 0.0 {
-                return Err(MoneyError::DivisionByZero);
-            }
-            let scale_factor = if div { 1.0 / value } else { value };
-            let product = raw.mantissa() as f64 / 10f64.powi(raw.scale() as i32) * scale_factor;
-            let scale = raw.scale();
-            let scaled = product * 10f64.powi(scale as i32);
-            let mantissa = crate::approx::round_f64(scaled, round)?;
-            Decimal::try_from_i128_with_scale(mantissa, scale).map_err(|_| MoneyError::Overflow)
-        }
     }
 }
 
@@ -296,54 +284,6 @@ impl<C: CurrencyKind> Div for Money<C, Dec> {
     }
 }
 
-impl<C: CurrencyKind> Mul<i8> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: i8) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for i8 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<i16> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: i16) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for i16 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<i32> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: i32) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for i32 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
 impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
     type Output = Self;
     fn mul(self, rhs: i64) -> Self {
@@ -353,134 +293,6 @@ impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
 }
 
 impl<C: CurrencyKind> Mul<Money<C, Dec>> for i64 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<i128> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: i128) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for i128 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<isize> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: isize) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for isize {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<u8> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: u8) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for u8 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<u16> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: u16) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for u16 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<u32> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: u32) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for u32 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<u64> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: u64) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for u64 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<u128> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: u128) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for u128 {
-    type Output = Money<C, Dec>;
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<usize> for Money<C, Dec> {
-    type Output = Self;
-    fn mul(self, rhs: usize) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
-    }
-}
-
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for usize {
     type Output = Money<C, Dec>;
     fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
         rhs.checked_mul_exact(self)

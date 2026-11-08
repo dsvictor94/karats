@@ -52,9 +52,6 @@ mod split;
 mod store;
 mod wide;
 
-#[cfg(feature = "approx")]
-pub mod approx;
-
 #[cfg(feature = "iso")]
 mod iso;
 

@@ -85,7 +85,7 @@ fn checked_ops_overflow_and_operators_panic() {
     assert_eq!(usd(5).checked_rem(usd(2)).unwrap().minor(), 1);
     assert_eq!(usd(-5).checked_rem(usd(2)).unwrap().minor(), -1);
     assert_eq!(
-        usd(1).checked_div(0i32, Round::Down),
+        usd(1).checked_div(0i64, Round::Down),
         Err(MoneyError::DivisionByZero)
     );
 }
@@ -243,18 +243,205 @@ fn decimal_keeps_its_own_scale() {
     }
 }
 
-#[cfg(feature = "approx")]
 #[test]
-fn approx_f64_rejects_non_finite() {
-    use karats::approx::ApproxF64;
-    assert_eq!(ApproxF64::new(f64::NAN), Err(MoneyError::NonFinite));
-    assert_eq!(ApproxF64::new(f64::INFINITY), Err(MoneyError::NonFinite));
-    let factor = ApproxF64::new(2.0).unwrap();
+fn approved_scalars_cover_every_store_on_money_and_anymoney() {
+    let tax = Fraction::new(1, 4).unwrap();
+
+    // Minor<i64>
+    let m64 = usd(200);
+    assert_eq!((m64 * 3).minor(), 600);
+    assert_eq!((3 * m64).minor(), 600);
     assert_eq!(
-        usd(50)
-            .checked_mul(factor, Round::HalfEven)
+        m64.checked_mul(tax, Round::Unnecessary).unwrap().minor(),
+        50
+    );
+    assert_eq!(
+        m64.checked_div(4i64, Round::Unnecessary).unwrap().minor(),
+        50
+    );
+    let any64 = m64.as_any();
+    assert_eq!(*any64.checked_mul_exact(3i64).unwrap().container(), 600);
+    assert_eq!(
+        *any64
+            .checked_mul(tax, Round::Unnecessary)
             .unwrap()
-            .minor(),
+            .container(),
+        50
+    );
+    assert_eq!(
+        *any64
+            .checked_div(4i64, Round::Unnecessary)
+            .unwrap()
+            .container(),
+        50
+    );
+
+    // Minor<i128>
+    let m128 = Money::<Usd, Minor<i128>>::from_minor(200);
+    assert_eq!((m128 * 3).minor(), 600);
+    assert_eq!((3 * m128).minor(), 600);
+    assert_eq!(
+        m128.checked_mul(tax, Round::Unnecessary).unwrap().minor(),
+        50
+    );
+    let any128 = m128.as_any();
+    assert_eq!(*any128.checked_mul_exact(3i64).unwrap().container(), 600);
+    assert_eq!(
+        *any128
+            .checked_mul(tax, Round::Unnecessary)
+            .unwrap()
+            .container(),
+        50
+    );
+
+    // Fixed
+    let fixed = Money::<Usd, Fixed<i64, 4>>::from_fixed(10_000);
+    assert_eq!((fixed * 3).fixed(), 30_000);
+    assert_eq!((3 * fixed).fixed(), 30_000);
+    assert_eq!(
+        fixed.checked_mul(tax, Round::Unnecessary).unwrap().fixed(),
+        2_500
+    );
+    let any_fixed = fixed.as_any();
+    assert_eq!(
+        *any_fixed.checked_mul_exact(3i64).unwrap().container(),
+        30_000
+    );
+    assert_eq!(
+        *any_fixed
+            .checked_mul(tax, Round::Unnecessary)
+            .unwrap()
+            .container(),
+        2_500
+    );
+    let fixed128 = Money::<Usd, Fixed<i128, 4>>::from_fixed(10_000);
+    assert_eq!((fixed128 * 3).fixed(), 30_000);
+    assert_eq!(
+        fixed128
+            .checked_mul(tax, Round::Unnecessary)
+            .unwrap()
+            .fixed(),
+        2_500
+    );
+    assert_eq!(
+        *fixed128
+            .as_any()
+            .checked_mul_exact(3i64)
+            .unwrap()
+            .container(),
+        30_000
+    );
+
+    // Ratio: Fraction Mul is exact; reverse Mul retained.
+    let half = Money::<Usd, Ratio<i128>>::from_ratio(1, 2).unwrap();
+    let doubled = half * 2;
+    assert_eq!(
+        (doubled.parts().numerator(), doubled.parts().denominator()),
+        (1, 1)
+    );
+    let quarter = half * tax;
+    assert_eq!(
+        (quarter.parts().numerator(), quarter.parts().denominator()),
+        (1, 8)
+    );
+    let from_left = tax * half;
+    assert_eq!(from_left, quarter);
+    let any_ratio = half.as_any();
+    assert_eq!(
+        any_ratio
+            .checked_mul(tax, Round::Unnecessary)
+            .unwrap()
+            .container()
+            .numerator(),
+        1
+    );
+    assert_eq!(
+        any_ratio
+            .checked_mul(tax, Round::Unnecessary)
+            .unwrap()
+            .container()
+            .denominator(),
+        8
+    );
+}
+
+#[test]
+fn unsuffixed_money_times_three_infers_i64() {
+    let price = usd(1_999);
+    let line = price * 3;
+    assert_eq!(line.minor(), 5_997);
+    let from_left = 3 * price;
+    assert_eq!(from_left.minor(), 5_997);
+}
+
+#[cfg(feature = "decimal")]
+#[test]
+fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
+    use karats::Dec;
+    use rust_decimal::Decimal;
+
+    let two = Decimal::new(2, 0);
+    let half = Decimal::new(5, 1); // 0.5
+
+    let minor = usd(200);
+    assert_eq!(
+        minor.checked_mul(two, Round::Unnecessary).unwrap().minor(),
+        400
+    );
+    assert_eq!(
+        minor.checked_mul(half, Round::Unnecessary).unwrap().minor(),
         100
     );
+    assert_eq!(
+        *minor
+            .as_any()
+            .checked_mul(half, Round::Unnecessary)
+            .unwrap()
+            .container(),
+        100
+    );
+
+    let fixed = Money::<Usd, Fixed<i64, 4>>::from_fixed(10_000);
+    assert_eq!(
+        fixed.checked_mul(half, Round::Unnecessary).unwrap().fixed(),
+        5_000
+    );
+
+    let ratio = Money::<Usd, Ratio<i128>>::from_ratio(1, 2).unwrap();
+    let product = ratio * half;
+    assert_eq!(
+        (product.parts().numerator(), product.parts().denominator()),
+        (1, 4)
+    );
+    assert_eq!(half * ratio, product);
+    assert_eq!(
+        ratio
+            .as_any()
+            .checked_mul(half, Round::Unnecessary)
+            .unwrap()
+            .container()
+            .numerator(),
+        1
+    );
+
+    let dec = Money::<Usd, Dec>::from_decimal(Decimal::new(200, 0));
+    assert_eq!(
+        dec.checked_mul(two, Round::Unnecessary)
+            .unwrap()
+            .decimal()
+            .mantissa(),
+        400
+    );
+    // Finite decimal product at a fixed store scale still needs Round.
+    assert_eq!(
+        dec.checked_mul(half, Round::Unnecessary)
+            .unwrap()
+            .decimal()
+            .mantissa(),
+        100
+    );
+    assert_eq!((dec * 3i64).decimal().mantissa(), 600);
+    assert_eq!((3i64 * dec).decimal().mantissa(), 600);
+    let any_dec = dec.as_any().checked_mul(two, Round::Unnecessary).unwrap();
+    assert_eq!(any_dec.container().mantissa(), 400);
 }

@@ -208,12 +208,10 @@ pub(crate) fn fit_i128(neg: bool, mag: U256) -> Result<i128, MoneyError> {
     }
     if neg {
         let min_abs = 1u128 << 127;
-        if mag.lo > min_abs {
-            Err(MoneyError::Overflow)
-        } else if mag.lo == min_abs {
-            Ok(i128::MIN)
-        } else {
-            Ok(-(mag.lo as i128))
+        match mag.lo.cmp(&min_abs) {
+            core::cmp::Ordering::Greater => Err(MoneyError::Overflow),
+            core::cmp::Ordering::Equal => Ok(i128::MIN),
+            core::cmp::Ordering::Less => Ok(-(mag.lo as i128)),
         }
     } else if mag.lo > i128::MAX as u128 {
         Err(MoneyError::Overflow)

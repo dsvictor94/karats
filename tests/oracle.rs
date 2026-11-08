@@ -126,7 +126,7 @@ proptest! {
     #[test]
     fn minor_i128_near_limits_divides_without_false_overflow(
         raw in prop_oneof![Just(i128::MIN), Just(i128::MAX), any::<i128>()],
-        divisor in prop_oneof![Just(-2i32), Just(2), Just(-3), Just(3), Just(i32::MIN), any::<i32>().prop_filter("nonzero", |v| *v != 0)],
+        divisor in prop_oneof![Just(-2i64), Just(2), Just(-3), Just(3), Just(i64::MIN), any::<i64>().prop_filter("nonzero", |v| *v != 0)],
         round in mode_index(),
     ) {
         let money = Money::<Usd, Minor<i128>>::from_minor(raw);

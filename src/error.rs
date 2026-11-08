@@ -29,8 +29,6 @@ pub enum MoneyError {
     InvalidCurrency,
     /// The same alphabetic code is registered at two different scales.
     ConflictingCurrency,
-    /// An approximate scalar was NaN or infinite.
-    NonFinite,
     /// Two runtime amounts differ in code or scale.
     CurrencyMismatch,
 }
@@ -47,7 +45,6 @@ impl fmt::Display for MoneyError {
             Self::InvalidFraction => "fraction denominator is zero",
             Self::InvalidCurrency => "invalid or unknown currency",
             Self::ConflictingCurrency => "currency code is registered at two scales",
-            Self::NonFinite => "scalar is not finite",
             Self::CurrencyMismatch => "currency code or scale does not match",
         })
     }

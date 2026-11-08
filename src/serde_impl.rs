@@ -120,7 +120,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
     }
 }
 
-impl<'a> Serialize for AnyMoney<'a, Minor<i64>> {
+impl Serialize for AnyMoney<'_, Minor<i64>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = format_scaled(
             i128::from(*self.container()),
@@ -137,7 +137,7 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i64>> {
         Ok(AnyMoney::new(*found, raw))
     }
 }
-impl<'a> Serialize for AnyMoney<'a, Minor<i128>> {
+impl Serialize for AnyMoney<'_, Minor<i128>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = format_scaled(*self.container(), u32::from(self.currency().scale()));
         emit(serializer, self.currency().code(), &amount)
@@ -152,7 +152,7 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i128>> {
     }
 }
 
-impl<'a, const SCALE: u8> Serialize for AnyMoney<'a, Fixed<i64, SCALE>> {
+impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i64, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = format_scaled(i128::from(*self.container()), u32::from(SCALE));
         emit(serializer, self.currency().code(), &amount)
@@ -166,7 +166,7 @@ impl<'de, const SCALE: u8> Deserialize<'de> for AnyMoney<'de, Fixed<i64, SCALE>>
         Ok(AnyMoney::new(*found, raw))
     }
 }
-impl<'a, const SCALE: u8> Serialize for AnyMoney<'a, Fixed<i128, SCALE>> {
+impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i128, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = format_scaled(*self.container(), u32::from(SCALE));
         emit(serializer, self.currency().code(), &amount)
@@ -200,7 +200,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
     }
 }
 #[cfg(feature = "decimal")]
-impl<'a> Serialize for AnyMoney<'a, Dec> {
+impl Serialize for AnyMoney<'_, Dec> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let dec = *self.container();
         let amount = format_scaled(dec.mantissa(), dec.scale());
