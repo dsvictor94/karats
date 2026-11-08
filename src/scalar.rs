@@ -99,15 +99,14 @@ fn div_i128_by_fraction(a: i128, b: Fraction, round: Round) -> Result<i128, Mone
     round::mul_div_i128(a, neg, den, mag, round)
 }
 
-fn mul_ratio_by_i64(a: RatioParts, b: i64, round: Round) -> Result<RatioParts, MoneyError> {
-    let _ = round;
+fn mul_ratio_by_i64(a: RatioParts, b: i64, _round: Round) -> Result<RatioParts, MoneyError> {
+    // Ratio keeps the exact product; rounding is unused.
     let neg = b < 0;
     let mag = i128::from(b).unsigned_abs();
     ratio::mul_parts_factor(a, neg, mag, 1)
 }
 
-fn div_ratio_by_i64(a: RatioParts, b: i64, round: Round) -> Result<RatioParts, MoneyError> {
-    let _ = round;
+fn div_ratio_by_i64(a: RatioParts, b: i64, _round: Round) -> Result<RatioParts, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
@@ -119,9 +118,8 @@ fn div_ratio_by_i64(a: RatioParts, b: i64, round: Round) -> Result<RatioParts, M
 fn mul_ratio_by_fraction(
     a: RatioParts,
     b: Fraction,
-    round: Round,
+    _round: Round,
 ) -> Result<RatioParts, MoneyError> {
-    let _ = round;
     let neg = b.numerator() < 0;
     let mag = b.numerator().unsigned_abs();
     let den = b.denominator();
@@ -131,9 +129,8 @@ fn mul_ratio_by_fraction(
 fn div_ratio_by_fraction(
     a: RatioParts,
     b: Fraction,
-    round: Round,
+    _round: Round,
 ) -> Result<RatioParts, MoneyError> {
-    let _ = round;
     let neg = b.numerator() < 0;
     let mag = b.numerator().unsigned_abs();
     let den = b.denominator();
@@ -276,9 +273,8 @@ mod decimal_scalar {
     fn mul_ratio_by_decimal(
         a: RatioParts,
         b: Decimal,
-        round: Round,
+        _round: Round,
     ) -> Result<RatioParts, MoneyError> {
-        let _ = round;
         if b.is_zero() {
             return Ok(RatioParts::new_reduced(0, 1));
         }
@@ -291,9 +287,8 @@ mod decimal_scalar {
     fn div_ratio_by_decimal(
         a: RatioParts,
         b: Decimal,
-        round: Round,
+        _round: Round,
     ) -> Result<RatioParts, MoneyError> {
-        let _ = round;
         if b.is_zero() {
             return Err(MoneyError::DivisionByZero);
         }
@@ -455,6 +450,17 @@ mod tests {
             minor(i64::MAX).checked_mul(2i64, Round::Down),
             Err(MoneyError::Overflow)
         );
+        assert_eq!(
+            minor(1)
+                .checked_mul(i64::MIN, Round::Unnecessary)
+                .unwrap()
+                .minor(),
+            i64::MIN
+        );
+        assert_eq!(
+            minor(-1).checked_mul(i64::MIN, Round::Down),
+            Err(MoneyError::Overflow)
+        );
     }
 
     #[test]
@@ -468,6 +474,22 @@ mod tests {
         assert_eq!(
             minor(1999).checked_mul(tax, Round::Down).unwrap().minor(),
             174
+        );
+        // Signs and a signed tie: -5/2 with HalfCeiling → -2, HalfFloor → -3.
+        let half = Fraction::new(-5, 2).unwrap();
+        assert_eq!(
+            minor(1)
+                .checked_mul(half, Round::HalfCeiling)
+                .unwrap()
+                .minor(),
+            -2
+        );
+        assert_eq!(
+            minor(1)
+                .checked_mul(half, Round::HalfFloor)
+                .unwrap()
+                .minor(),
+            -3
         );
     }
 }

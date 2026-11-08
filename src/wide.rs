@@ -90,10 +90,15 @@ impl U256 {
         if d == 0 {
             return Err(MoneyError::DivisionByZero);
         }
-        // Remainder stays `< d`. The candidate `2*r + bit` is at most `2d - 1`.
+        if self.hi == 0 {
+            return Ok((Self::from_u128(self.lo / d), self.lo % d));
+        }
+        // Only walk bits that can be set. Remainder stays `< d`; the candidate
+        // `2*r + bit` is at most `2d - 1`.
+        let msb = 255u32.saturating_sub(self.hi.leading_zeros());
         let mut q = Self::ZERO;
         let mut r: u128 = 0;
-        for i in (0..256).rev() {
+        for i in (0..=msb).rev() {
             let bit = u128::from(self.bit(i));
             let (shifted, ov1) = r.overflowing_mul(2);
             let (shifted, ov2) = shifted.overflowing_add(bit);
@@ -118,10 +123,15 @@ impl U256 {
         }
         // Binary long division. The remainder needs two bits above the 256-bit
         // limb: a divisor greater than 2^255 makes `2*r` reach bit 257.
+        let msb = if self.hi == 0 {
+            127u32.saturating_sub(self.lo.leading_zeros())
+        } else {
+            255u32.saturating_sub(self.hi.leading_zeros())
+        };
         let mut q = Self::ZERO;
         let mut extra: u32 = 0;
         let mut r = Self::ZERO;
-        for i in (0..256).rev() {
+        for i in (0..=msb).rev() {
             let shift_out = u32::from(r.hi >> 127 == 1);
             extra = (extra << 1) | shift_out;
             r = r.shl1();

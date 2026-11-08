@@ -5,10 +5,11 @@
 //! remainder against `divisor / 2`, so the comparison itself does not overflow.
 //! It does not use `f64`.
 //!
-//! `i64` division stays on `u64` magnitudes. A product of an `i64` magnitude and
-//! a `u64` factor is divided with `u128`. Only an `i64 * u128` product that
-//! does not fit in `u128` uses a 192-bit limb pair. `i128 * u128` products that
-//! do not fit in `u128` use [`crate::wide::U256`].
+//! Exactness: compute the exact rational `|value| * num_mag / den` (after
+//! cancelling `gcd(num_mag, den)`), apply one [`Round`] decision to that
+//! quotient, then fit the signed result. Products stay in `u128` when they
+//! fit; only a product that does not fit uses [`crate::wide::U256`]. There is
+//! no false overflow when the final rounded value fits the destination width.
 
 use crate::error::MoneyError;
 use crate::pow10::{pow10_i64, pow10_i128, pow10_u64, pow10_u128};
@@ -145,19 +146,11 @@ pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
 
 fn finish_i64(
     neg: bool,
-    quot: Option<u128>,
+    quot: u128,
     rem: u128,
     den: u128,
     round: Round,
 ) -> Result<i64, MoneyError> {
-    let Some(quot) = quot else {
-        // Magnitude is at least `2^64`. An inexact `Unnecessary` division
-        // reports that before overflow.
-        if rem != 0 {
-            should_bump(false, neg, round, half_u128(rem, den))?;
-        }
-        return Err(MoneyError::Overflow);
-    };
     if rem != 0 {
         let bump = should_bump((quot & 1) == 1, neg, round, half_u128(rem, den))?;
         let mag = if bump {
@@ -175,6 +168,10 @@ fn fit_i64_from_u128(neg: bool, mag: u128) -> Result<i64, MoneyError> {
         return Err(MoneyError::Overflow);
     }
     fit_i64_u64(neg, mag as u64)
+}
+
+fn narrow_i64(value: i128) -> Result<i64, MoneyError> {
+    i64::try_from(value).map_err(|_| MoneyError::Overflow)
 }
 
 fn finish_i128(
@@ -204,7 +201,7 @@ pub(crate) fn round_div_i64(numer: i64, den: i64, round: Round) -> Result<i64, M
     let neg = (numer < 0) ^ (den < 0);
     let numer = u128::from(numer.unsigned_abs());
     let den = u128::from(den.unsigned_abs());
-    finish_i64(neg, Some(numer / den), numer % den, den, round)
+    finish_i64(neg, numer / den, numer % den, den, round)
 }
 
 /// `round(numer / den)` into an `i128`. `den` may exceed `i128::MAX`.
@@ -228,6 +225,12 @@ pub(crate) fn round_div_u128(
 /// `round(|value| * num_mag / den)` into `i64`.
 ///
 /// A zero magnitude yields zero for every mode, including [`Round::Unnecessary`].
+///
+/// Bounds: after reducing `num_mag/den`, an exact integer factor uses
+/// `i64::checked_mul` (including `i64::MIN`). Otherwise the product is formed
+/// in `u128` when it fits, or in [`U256`] when it does not, then divided once
+/// and rounded. Overflow is reported only when the rounded signed result does
+/// not fit in `i64`.
 pub(crate) fn mul_div_i64(
     value: i64,
     num_neg: bool,
@@ -245,7 +248,20 @@ pub(crate) fn mul_div_i64(
     num_mag /= g;
     den /= g;
     let neg = (value < 0) ^ num_neg;
-    if den == 1 && num_mag <= i64::MAX as u128 {
+    if den == 1 {
+        return mul_i64_exact(value, num_neg, num_mag);
+    }
+    let mag = u128::from(value.unsigned_abs());
+    if num_mag <= u128::MAX / mag {
+        let prod = mag * num_mag;
+        return finish_i64(neg, prod / den, prod % den, den, round);
+    }
+    narrow_i64(round_u256_by_u128(mul_u128(mag, num_mag), den, neg, round)?)
+}
+
+/// Exact `|factor|` multiply into `i64`, including the `i64::MIN` magnitude.
+fn mul_i64_exact(value: i64, num_neg: bool, num_mag: u128) -> Result<i64, MoneyError> {
+    if num_mag <= i64::MAX as u128 {
         let factor = if num_neg {
             -(num_mag as i64)
         } else {
@@ -253,25 +269,20 @@ pub(crate) fn mul_div_i64(
         };
         return value.checked_mul(factor).ok_or(MoneyError::Overflow);
     }
-    if den == 1 {
-        // `|factor| > i64::MAX` and `value != 0`, so the product does not fit.
-        return Err(MoneyError::Overflow);
+    if num_mag == 1u128 << 63 && num_neg {
+        return value.checked_mul(i64::MIN).ok_or(MoneyError::Overflow);
     }
-    if num_mag == 1 && den <= i64::MAX as u128 {
-        let divisor = if num_neg { -(den as i64) } else { den as i64 };
-        return round_div_i64(value, divisor, round);
+    // Positive `2^63` fits only as `value == -1` → `i64::MIN`.
+    if num_mag == 1u128 << 63 && !num_neg && value == -1 {
+        return Ok(i64::MIN);
     }
-    let mag = u128::from(value.unsigned_abs());
-    if num_mag <= u128::MAX / mag {
-        let prod = mag * num_mag;
-        return finish_i64(neg, Some(prod / den), prod % den, den, round);
-    }
-    let (hi, lo) = mul_u64_u128(value.unsigned_abs(), num_mag);
-    let (quot, rem) = div_mod_u192(hi, lo, den);
-    finish_i64(neg, quot, rem, den, round)
+    Err(MoneyError::Overflow)
 }
 
 /// `round(|value| * num_mag / den)` into `i128`.
+///
+/// Same exact-then-round contract as [`mul_div_i64`], with an `i128` result and
+/// `i128::MIN` exact-factor handling.
 pub(crate) fn mul_div_i128(
     value: i128,
     num_neg: bool,
@@ -290,30 +301,34 @@ pub(crate) fn mul_div_i128(
     den /= g;
     let neg = (value < 0) ^ num_neg;
     if den == 1 {
-        if num_mag <= i128::MAX as u128 {
-            let factor = if num_neg {
-                -(num_mag as i128)
-            } else {
-                num_mag as i128
-            };
-            return value.checked_mul(factor).ok_or(MoneyError::Overflow);
-        }
-        if num_mag == 1u128 << 127 && num_neg {
-            return value.checked_mul(i128::MIN).ok_or(MoneyError::Overflow);
-        }
-        // Positive `2^127` fits only as `value == -1`. Any larger magnitude does not.
-        if num_mag == 1u128 << 127 && !num_neg && value == -1 {
-            return Ok(i128::MIN);
-        }
-        return Err(MoneyError::Overflow);
+        return mul_i128_exact(value, num_neg, num_mag);
     }
     let mag = value.unsigned_abs();
-    if num_mag != 0 && mag <= u128::MAX / num_mag {
+    if mag <= u128::MAX / num_mag {
         let prod = mag * num_mag;
         return finish_i128(neg, prod / den, prod % den, den, round);
     }
-    let prod = mul_u128(mag, num_mag);
-    round_u256_by_u128(prod, den, neg, round)
+    round_u256_by_u128(mul_u128(mag, num_mag), den, neg, round)
+}
+
+/// Exact `|factor|` multiply into `i128`, including the `i128::MIN` magnitude.
+fn mul_i128_exact(value: i128, num_neg: bool, num_mag: u128) -> Result<i128, MoneyError> {
+    if num_mag <= i128::MAX as u128 {
+        let factor = if num_neg {
+            -(num_mag as i128)
+        } else {
+            num_mag as i128
+        };
+        return value.checked_mul(factor).ok_or(MoneyError::Overflow);
+    }
+    if num_mag == 1u128 << 127 && num_neg {
+        return value.checked_mul(i128::MIN).ok_or(MoneyError::Overflow);
+    }
+    // Positive `2^127` fits only as `value == -1` → `i128::MIN`.
+    if num_mag == 1u128 << 127 && !num_neg && value == -1 {
+        return Ok(i128::MIN);
+    }
+    Err(MoneyError::Overflow)
 }
 
 /// `round(mag * 10^exp / den)` into an `i128`.
@@ -446,71 +461,6 @@ pub(crate) fn rescale_i64_to_i128(
     Ok(i128::from(rescale_i64(value, from, to, round)?))
 }
 
-/// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`.
-fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
-    let b_lo = b as u64;
-    let b_hi = (b >> 64) as u64;
-    let a = u128::from(a);
-    let p_lo = a * u128::from(b_lo);
-    let p_hi = a * u128::from(b_hi);
-    let lo = p_lo as u64;
-    let hi = p_hi + (p_lo >> 64);
-    (hi, lo)
-}
-
-/// Divide `hi * 2^64 + lo` by `den`.
-///
-/// The dividend is the product of a `u64` and a `u128`, at most 192 bits.
-/// `None` means the quotient does not fit in `u128` (and therefore not in `i64`).
-fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128) {
-    if hi == 0 {
-        let n = u128::from(lo);
-        return (Some(n / den), n % den);
-    }
-    if den <= u128::from(u64::MAX) {
-        let q_hi = hi / den;
-        let r_hi = hi % den;
-        let low = (r_hi << 64) | u128::from(lo);
-        let q_lo = low / den;
-        let rem = low % den;
-        if q_hi > u128::from(u64::MAX) {
-            return (None, rem);
-        }
-        return (Some((q_hi << 64) + q_lo), rem);
-    }
-    // `P % den == ((hi % den) * 2^64 + lo) % den`.
-    let r_hi = hi % den;
-    let (q_lo, rem) = div_mod_u128_lt(r_hi, lo, den);
-    if hi >= den {
-        (None, rem)
-    } else {
-        (Some(u128::from(q_lo)), rem)
-    }
-}
-
-/// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
-fn div_mod_u128_lt(hi: u128, lo: u64, den: u128) -> (u64, u128) {
-    let mut low = 0u64;
-    let mut high = u64::MAX;
-    while low < high {
-        let mid = low + (u128::from(high) - u128::from(low)).div_ceil(2) as u64;
-        let (ph, pl) = mul_u64_u128(mid, den);
-        if ph < hi || (ph == hi && pl <= lo) {
-            low = mid;
-        } else {
-            high = mid - 1;
-        }
-    }
-    let (ph, pl) = mul_u64_u128(low, den);
-    let (rh, rl) = if lo >= pl {
-        (hi - ph, lo - pl)
-    } else {
-        (hi - ph - 1, lo.wrapping_sub(pl))
-    };
-    let rem = (rh << 64) | u128::from(rl);
-    (low, rem)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -613,6 +563,39 @@ mod tests {
         assert_eq!(
             mul_div_i128(i128::MAX, false, 3, 5, Round::Down).unwrap(),
             (i128::MAX / 5) * 3 + ((i128::MAX % 5) * 3) / 5
+        );
+    }
+
+    #[test]
+    fn exact_min_factors_do_not_false_overflow() {
+        assert_eq!(
+            mul_div_i64(1, true, 1u128 << 63, 1, Round::Unnecessary).unwrap(),
+            i64::MIN
+        );
+        assert_eq!(
+            mul_div_i64(-1, false, 1u128 << 63, 1, Round::Unnecessary).unwrap(),
+            i64::MIN
+        );
+        assert_eq!(
+            mul_div_i64(-1, true, 1u128 << 63, 1, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            mul_div_i64(2, true, 1u128 << 63, 1, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            mul_div_i128(1, true, 1u128 << 127, 1, Round::Unnecessary).unwrap(),
+            i128::MIN
+        );
+        assert_eq!(
+            mul_div_i128(-1, false, 1u128 << 127, 1, Round::Unnecessary).unwrap(),
+            i128::MIN
+        );
+        // Product overflows u128; quotient after /5 still fits.
+        assert_eq!(
+            mul_div_i64(i64::MAX, false, 3, 5, Round::Down).unwrap(),
+            (i64::MAX / 5) * 3 + ((i64::MAX % 5) * 3) / 5
         );
     }
 
