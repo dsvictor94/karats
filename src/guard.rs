@@ -135,7 +135,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         money: &Money<BrandedCurrency<'id>, Dense<i128>>,
     ) -> alloc::string::String {
         let _ = self;
-        let parts = money.parts();
+        let parts = money.ratio();
         alloc::format!(
             "{}/{}",
             crate::store::dense::numer(parts),

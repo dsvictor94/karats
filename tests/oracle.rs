@@ -243,15 +243,15 @@ proptest! {
         num in any::<i16>(),
         den in 1u32..10_000,
     ) {
-        let money = Money::<Usd, Dense<i128>>::from_ratio(i128::from(n), u128::from(d)).unwrap();
+        let money = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::from(n), u128::from(d)).unwrap());
         let factor = karats::ratio(i128::from(num), u128::from(den)).unwrap();
         let exact = BigRational::new(BigInt::from(n), BigInt::from(d))
             * BigRational::new(BigInt::from(num), BigInt::from(den));
         match money.checked_mul(factor, Round::Unnecessary) {
             Ok(got) => {
                 let reduced = BigRational::new(
-                    BigInt::from(*got.parts().numer()),
-                    BigInt::from(*got.parts().denom()),
+                    BigInt::from(*got.ratio().numer()),
+                    BigInt::from(*got.ratio().denom()),
                 );
                 prop_assert_eq!(reduced, exact);
             }
@@ -269,8 +269,8 @@ proptest! {
             match money.checked_div(factor, Round::Unnecessary) {
                 Ok(got_div) => {
                     let reduced_div = BigRational::new(
-                        BigInt::from(*got_div.parts().numer()),
-                        BigInt::from(*got_div.parts().denom()),
+                        BigInt::from(*got_div.ratio().numer()),
+                        BigInt::from(*got_div.ratio().denom()),
                     );
                     prop_assert_eq!(reduced_div, exact_div);
                 }
@@ -335,16 +335,16 @@ proptest! {
         n2 in any::<i64>(),
         d2 in 1u64..1_000_000,
     ) {
-        let left = Money::<Usd, Dense<i128>>::from_ratio(i128::from(n1), u128::from(d1)).unwrap();
-        let right = Money::<Usd, Dense<i128>>::from_ratio(i128::from(n2), u128::from(d2)).unwrap();
+        let left = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::from(n1), u128::from(d1)).unwrap());
+        let right = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::from(n2), u128::from(d2)).unwrap());
         let got = left.checked_add(right);
         let exact = BigRational::new(BigInt::from(n1), BigInt::from(d1))
             + BigRational::new(BigInt::from(n2), BigInt::from(d2));
         match got {
             Ok(sum) => {
                 let reduced = BigRational::new(
-                    BigInt::from(*sum.parts().numer()),
-                    BigInt::from(*sum.parts().denom()),
+                    BigInt::from(*sum.ratio().numer()),
+                    BigInt::from(*sum.ratio().denom()),
                 );
                 prop_assert_eq!(reduced, exact);
             }
@@ -430,10 +430,10 @@ fn regressions_for_false_overflow_and_false_ties() {
             (i64::MAX / 5) * 3 + ((i64::MAX % 5) * 3) / 5
         );
 
-        let min_ratio = Money::<Usd, Dense<i128>>::from_ratio(i128::MIN, 2).unwrap();
-        assert_eq!(*(-min_ratio).parts().numer(), 1i128 << 126);
+        let min_ratio = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::MIN, 2).unwrap());
+        assert_eq!(*(-min_ratio).ratio().numer(), 1i128 << 126);
         assert_eq!(
-            *min_ratio.checked_sub(min_ratio).unwrap().parts().numer(),
+            *min_ratio.checked_sub(min_ratio).unwrap().ratio().numer(),
             0
         );
         let ratio = Money::<Usd, Minor<i128>>::from_minor(i128::MIN)
@@ -444,8 +444,8 @@ fn regressions_for_false_overflow_and_false_ties() {
 
         let wide = Money::<Usd, Fixed<i128, 40>>::from_fixed(100);
         let as_ratio = wide.to_dense().unwrap();
-        assert_eq!((*as_ratio.parts().numer()), 1);
-        assert_eq!(*as_ratio.parts().denom() as u128, 10u128.pow(38));
+        assert_eq!((*as_ratio.ratio().numer()), 1);
+        assert_eq!(*as_ratio.ratio().denom() as u128, 10u128.pow(38));
     }
 
     let tiny = Money::<Usd, Fixed<i128, 80>>::from_fixed(1);

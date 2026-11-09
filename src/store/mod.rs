@@ -14,8 +14,6 @@ pub use minor::Minor;
 
 #[cfg(feature = "rational")]
 pub use dense::{Dense, ratio};
-#[cfg(feature = "rational")]
-pub use num_rational::Ratio;
 
 #[cfg(feature = "decimal")]
 pub use decimal::Dec;

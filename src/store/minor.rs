@@ -459,7 +459,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_dense()?;
-        Ok(super::dense::same_value(left.parts(), other.parts()))
+        Ok(super::dense::same_value(left.ratio(), other.ratio()))
     }
 }
 
@@ -864,7 +864,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_dense()?;
-        Ok(super::dense::same_value(left.parts(), other.parts()))
+        Ok(super::dense::same_value(left.ratio(), other.ratio()))
     }
 }
 

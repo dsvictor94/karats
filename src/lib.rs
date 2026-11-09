@@ -20,7 +20,7 @@
 //! ```
 //!
 //! With the `rational` feature, [`num_rational::Ratio`] rates and the [`Dense`]
-//! store are available:
+//! store are available (same shape as `decimal` / [`Dec`](store::Dec)):
 //!
 //! ```
 //! # #[cfg(feature = "rational")]
@@ -34,7 +34,7 @@
 //!     .checked_mul(ratio(875, 10_000).unwrap(), Round::HalfUp)
 //!     .unwrap();
 //! assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
-//! let _dense = Money::<Usd, Dense<i128>>::from_ratio(1, 2).unwrap();
+//! let _dense = Money::<Usd, Dense<i128>>::from_ratio(ratio(1, 2).unwrap());
 //! # }
 //! ```
 //!
@@ -91,7 +91,7 @@ pub use scalar::ScalarFor;
 pub use store::{Fixed, Minor, Store};
 
 #[cfg(feature = "rational")]
-pub use store::{Dense, Ratio, ratio};
+pub use store::{Dense, ratio};
 
 #[cfg(feature = "decimal")]
 pub use store::Dec;

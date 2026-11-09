@@ -1,9 +1,10 @@
 //! Exact rational in major units. Thirty-two bytes, reduced, denominator positive.
 //!
-//! Store marker is [`Dense`]; raw amount is [`num_rational::Ratio<i128>`] (`Ratio`).
-//! Add/sub keep a wide path so a representable reduced sum is not rejected as a
-//! false overflow (`CheckedAdd` on `Ratio<i128>` can fail for e.g. `MAX/2 + MAX/2`).
-//! Mul/div use `CheckedMul` / `CheckedDiv`, which cross-cancel first.
+//! Store marker is [`Dense`]; raw amount is [`num_rational::Ratio<i128>`], same
+//! pattern as [`super::Dec`] / `rust_decimal::Decimal`. Add/sub keep a wide path
+//! so a representable reduced sum is not rejected as a false overflow
+//! (`CheckedAdd` on `Ratio<i128>` can fail for e.g. `MAX/2 + MAX/2`). Mul/div use
+//! `CheckedMul` / `CheckedDiv`, which cross-cancel first.
 
 use core::cmp::Ordering;
 use core::fmt;
@@ -318,10 +319,13 @@ pub(crate) fn same_value(a: Ratio<i128>, b: Ratio<i128>) -> bool {
 }
 
 impl<C: CurrencyKind> Money<C, Dense<i128>> {
-    pub fn from_ratio(num: i128, den: u128) -> Result<Self, MoneyError> {
-        normalize(num, den).map(Self::from_raw)
+    /// Wrap a raw ratio. Prefer [`ratio`] for construction — same shape as
+    /// `Money::from_decimal` for the `Dec` store.
+    pub const fn from_ratio(raw: Ratio<i128>) -> Self {
+        Self::from_raw(raw)
     }
-    pub const fn parts(self) -> Ratio<i128> {
+    /// The raw [`num_rational::Ratio`]. Same shape as `Money::decimal` for `Dec`.
+    pub const fn ratio(self) -> Ratio<i128> {
         self.raw
     }
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
@@ -620,7 +624,7 @@ impl<C: StaticCurrency> Money<C, Dense<i128>> {
 
     pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_dense()?;
-        Ok(same_value(left.parts(), other.parts()))
+        Ok(same_value(left.ratio(), other.ratio()))
     }
 }
 

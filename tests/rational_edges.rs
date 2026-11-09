@@ -20,30 +20,29 @@ fn construction_rejects_zero_and_overlarge_den() {
 #[test]
 fn checked_add_false_overflow_avoided_by_wide_path() {
     // num-rational CheckedAdd returns None for MAX/2 + MAX/2; our store must not.
-    let half = Money::<Usd, Dense<i128>>::from_ratio(i128::MAX, 2).unwrap();
+    let half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::MAX, 2).unwrap());
     let sum = half.checked_add(half).unwrap();
-    assert_eq!((*sum.parts().numer()), i128::MAX);
-    assert_eq!((*sum.parts().denom()), 1);
+    assert_eq!((*sum.ratio().numer()), i128::MAX);
+    assert_eq!((*sum.ratio().denom()), 1);
 }
 
 #[test]
 fn min_sign_normalization_and_negation() {
-    let min_half = Money::<Usd, Dense<i128>>::from_ratio(i128::MIN, 2).unwrap();
-    let flipped = (-min_half).parts();
+    let min_half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::MIN, 2).unwrap());
+    let flipped = (-min_half).ratio();
     assert_eq!((*flipped.numer()), 1i128 << 126);
     assert_eq!((*flipped.denom()), 1);
-    assert_eq!(*min_half.checked_sub(min_half).unwrap().parts().numer(), 0);
+    assert_eq!(*min_half.checked_sub(min_half).unwrap().ratio().numer(), 0);
 }
 
 #[test]
 fn checked_mul_cross_cancels_representable_product() {
     let a = karats::ratio(i128::MAX, 5).unwrap();
     let b = karats::ratio(5, 7).unwrap();
-    let got = Money::<Usd, Dense<i128>>::from_ratio(*a.numer(), *a.denom() as u128)
-        .unwrap()
+    let got = Money::<Usd, Dense<i128>>::from_ratio(a)
         .checked_mul(b, Round::Unnecessary)
         .unwrap()
-        .parts();
+        .ratio();
     assert_eq!((*got.numer()), i128::MAX);
     assert_eq!((*got.denom()), 7);
 }
@@ -60,16 +59,16 @@ proptest! {
     ) {
         let a = karats::ratio(i128::from(n1), u128::from(d1)).unwrap();
         let b = karats::ratio(i128::from(n2), u128::from(d2)).unwrap();
-        let left = Money::<Usd, Dense<i128>>::from_ratio(*a.numer(), *a.denom() as u128).unwrap();
-        let right = Money::<Usd, Dense<i128>>::from_ratio(*b.numer(), *b.denom() as u128).unwrap();
+        let left = Money::<Usd, Dense<i128>>::from_ratio(a);
+        let right = Money::<Usd, Dense<i128>>::from_ratio(b);
         let exact_a = BigRational::new(BigInt::from(n1), BigInt::from(d1));
         let exact_b = BigRational::new(BigInt::from(n2), BigInt::from(d2));
 
         match left.checked_add(right) {
             Ok(sum) => {
                 let got = BigRational::new(
-                    BigInt::from(*sum.parts().numer()),
-                    BigInt::from(*sum.parts().denom()),
+                    BigInt::from(*sum.ratio().numer()),
+                    BigInt::from(*sum.ratio().denom()),
                 );
                 prop_assert_eq!(got, &exact_a + &exact_b);
             }
@@ -87,8 +86,8 @@ proptest! {
         match left.checked_mul(b, Round::Unnecessary) {
             Ok(prod) => {
                 let got = BigRational::new(
-                    BigInt::from(*prod.parts().numer()),
-                    BigInt::from(*prod.parts().denom()),
+                    BigInt::from(*prod.ratio().numer()),
+                    BigInt::from(*prod.ratio().denom()),
                 );
                 prop_assert_eq!(got, &exact_a * &exact_b);
             }
@@ -107,8 +106,8 @@ proptest! {
             match left.checked_div(b, Round::Unnecessary) {
                 Ok(q) => {
                     let got = BigRational::new(
-                        BigInt::from(*q.parts().numer()),
-                        BigInt::from(*q.parts().denom()),
+                        BigInt::from(*q.ratio().numer()),
+                        BigInt::from(*q.ratio().denom()),
                     );
                     prop_assert_eq!(got, &exact_a / &exact_b);
                 }

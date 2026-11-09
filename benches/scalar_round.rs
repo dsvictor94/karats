@@ -14,7 +14,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use karats::{Dense, Money, Ratio, Round, Usd};
+use karats::{Dense, Money, Round, Usd};
 #[cfg(feature = "decimal")]
 use rust_decimal::Decimal;
 
@@ -115,7 +115,7 @@ fn main() {
 
     // Ratio exact mul (round ignored)
     time_ns("ratio_frac_mul exact", || {
-        let m = Money::<Usd, karats::Ratio<i128>>::from_ratio(10, 3).unwrap();
+        let m = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(10, 3).unwrap());
         let f = karats::ratio(2, 7).unwrap();
         for _ in 0..ITERS {
             black_box(m.checked_mul(black_box(f), Round::Unnecessary).unwrap());

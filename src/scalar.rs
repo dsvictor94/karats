@@ -1,11 +1,11 @@
 //! Scalars that can multiply or divide a store.
 //!
-//! Approved scalar types are [`i64`], (behind `rational`) [`crate::Ratio`],
+//! Approved scalar types are [`i64`], (behind `rational`) [`num_rational::Ratio`],
 //! and (behind `decimal`) [`rust_decimal::Decimal`]. [`ScalarFor`] is the public
 //! bound that keeps a single `checked_mul` / `checked_div` name per store while
 //! dispatching statically to the concrete scalar. Each store/scalar pair has
 //! its own arithmetic: native integer ops for `i64`, numerator/denominator
-//! math for [`Ratio`](crate::Ratio) / [`Dense`](crate::Dense), and mantissa/scale
+//! math for [`num_rational::Ratio`] / [`Dense`](crate::Dense), and mantissa/scale
 //! math for `Decimal`. There is no intermediate factor enum and no universal
 //! mul-div engine.
 

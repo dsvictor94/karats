@@ -27,7 +27,7 @@ Layout the tests must lock in:
 | `Money<BHD, Minor<i64>>` | 8 | fils (scale 3) |
 | `Money<Usd, Minor<i128>>` | 16 | cents, wider range |
 | `Money<Usd, Fixed<i64, 4>>` | 8 | ten-thousandths of a dollar |
-| `Money<Usd, Ratio<i128>>` | 32 | exact fraction of one dollar |
+| `Money<Usd, Dense<i128>>` | 32 | exact fraction of one dollar |
 | `Money<Usd, Dec>` | 16 | `rust_decimal::Decimal`, optional feature |
 
 `Money<Usd>` means `Money<Usd, Minor<i64>>` via the default parameter. That default is a convenience for prices, not a recommendation for ledgers. An `i64` of USD cents tops out near ninety-two quadrillion dollars. Ledger sums should use `Minor<i128>`.
@@ -344,7 +344,7 @@ Integer with an explicit scale, in powers of ten of the major unit. `Money<Usd, 
 
 Exact rational in major units behind the `rational` feature. Store marker is [`Dense`]; raw type is [`num_rational::Ratio<i128>`] (sign in the numerator, positive denominator `<= i128::MAX`). Multiplying by a rate stays exact until the caller projects back to `Minor` or `Fixed` with a rounding mode. Thirty-two bytes, still no currency.
 
-The same `Ratio` type is the rational scalar (there is no separate `Fraction` type). Construct with [`ratio`]; arbitrary `num_rational::Ratio::new` / `new_raw` values are not accepted from callers at the crate boundary.
+The same `Ratio` type is the rational scalar (there is no separate `Fraction` type). Construct scalars with [`ratio`]; wrap with `Money::from_ratio` like `Money::from_decimal`. Arbitrary `num_rational::Ratio::new` / `new_raw` values are not the crate boundary.
 
 `Ratio` is the store to use across a chain of divisions that must not round early. It is the wrong store for a cash balance. It has no decimal scale, so it is not a serde type. Cast it to `Minor` or `Fixed` with a `Round` before writing it out.
 

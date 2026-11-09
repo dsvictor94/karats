@@ -108,8 +108,8 @@ fn casts_widen_exactly_and_narrow_with_round() {
     let back = minor.to_fixed_i64::<4>(Round::Unnecessary).unwrap();
     assert_eq!(back.fixed(), 19_9900);
     let ratio = minor.to_dense().unwrap();
-    assert_eq!((*ratio.parts().numer()), 1_999);
-    assert_eq!((*ratio.parts().denom()), 100);
+    assert_eq!((*ratio.ratio().numer()), 1_999);
+    assert_eq!((*ratio.ratio().denom()), 100);
     assert!(minor.checked_eq_value(ratio).unwrap());
     let half = Money::<Usd, Fixed<i64, 3>>::from_fixed(1_005);
     let cents = half.to_minor_i64(Round::HalfEven).unwrap();
@@ -197,11 +197,11 @@ fn anymoney_checked_arithmetic_checks_currency() {
 #[cfg(feature = "rational")]
 #[test]
 fn ratio_addition_is_exact_and_not_the_same_type_as_minor() {
-    let half = Money::<Usd, Dense<i128>>::from_ratio(1, 2).unwrap();
-    let third = Money::<Usd, Dense<i128>>::from_ratio(1, 3).unwrap();
-    let sum = (half + third).parts();
+    let half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 2).unwrap());
+    let third = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 3).unwrap());
+    let sum = (half + third).ratio();
     assert_eq!(((*sum.numer()), (*sum.denom())), (5, 6));
-    assert!(half < Money::<Usd, Dense<i128>>::from_ratio(2, 3).unwrap());
+    assert!(half < Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(2, 3).unwrap()));
 }
 
 #[cfg(feature = "serde")]
@@ -345,15 +345,15 @@ fn approved_scalars_cover_every_store_on_money_and_anymoney() {
     );
 
     // Dense: Ratio Mul is exact; reverse Mul retained.
-    let half = Money::<Usd, Dense<i128>>::from_ratio(1, 2).unwrap();
+    let half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 2).unwrap());
     let doubled = half * 2;
     assert_eq!(
-        ((*doubled.parts().numer()), (*doubled.parts().denom())),
+        ((*doubled.ratio().numer()), (*doubled.ratio().denom())),
         (1, 1)
     );
     let quarter = half * tax;
     assert_eq!(
-        ((*quarter.parts().numer()), (*quarter.parts().denom())),
+        ((*quarter.ratio().numer()), (*quarter.ratio().denom())),
         (1, 8)
     );
     let from_left = tax * half;
@@ -419,10 +419,10 @@ fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
         5_000
     );
 
-    let ratio = Money::<Usd, Dense<i128>>::from_ratio(1, 2).unwrap();
+    let ratio = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 2).unwrap());
     let product = ratio * half;
     assert_eq!(
-        ((*product.parts().numer()), (*product.parts().denom())),
+        ((*product.ratio().numer()), (*product.ratio().denom())),
         (1, 4)
     );
     assert_eq!(half * ratio, product);

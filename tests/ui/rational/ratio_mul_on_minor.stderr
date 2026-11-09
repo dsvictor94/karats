@@ -5,4 +5,4 @@ error[E0308]: mismatched types
   |                     ^^^^ expected `i64`, found `Ratio<i128>`
   |
   = note: expected type `i64`
-           found struct `Ratio<i128>`
+           found struct `num_rational::Ratio<i128>`
