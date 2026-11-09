@@ -59,10 +59,6 @@ pub(crate) fn denom(r: Ratio<i128>) -> u128 {
     *r.denom() as u128
 }
 
-pub(crate) fn checked_add_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    CheckedAdd::checked_add(&a, &b).ok_or(MoneyError::Overflow)
-}
-
 pub(crate) fn checked_sub_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
     CheckedSub::checked_sub(&a, &b).ok_or(MoneyError::Overflow)
 }
@@ -574,7 +570,7 @@ mod tests {
     fn adds_exactly_via_checked_add() {
         let a = normalize(1, 2).unwrap();
         let b = normalize(1, 3).unwrap();
-        let sum = checked_add_ratio(a, b).unwrap();
+        let sum = CheckedAdd::checked_add(&a, &b).unwrap();
         assert_eq!(numer(sum), 5);
         assert_eq!(denom(sum), 6);
     }
@@ -584,7 +580,6 @@ mod tests {
         let half = normalize(i128::MAX, 2).unwrap();
         // Same refusal as `Ratio::checked_add` when intermediates overflow.
         assert!(CheckedAdd::checked_add(&half, &half).is_none());
-        assert_eq!(checked_add_ratio(half, half), Err(MoneyError::Overflow));
         let zero = checked_sub_ratio(half, half).unwrap();
         assert_eq!(numer(zero), 0);
     }

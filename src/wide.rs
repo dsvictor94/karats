@@ -211,16 +211,6 @@ pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
-#[cfg(feature = "rational")]
-pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> Result<U256, MoneyError> {
-    while !b.is_zero() {
-        let (_, r) = a.div_rem(b)?;
-        a = b;
-        b = r;
-    }
-    Ok(a)
-}
-
 pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
     if mag == 0 {
         return Ok(0);
