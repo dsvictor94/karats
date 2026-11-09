@@ -2,15 +2,18 @@
 
 use core::fmt;
 use core::marker::PhantomData;
-use core::ops::{Add, Div, Mul, Neg, Sub};
+#[cfg(feature = "rational")]
+use core::ops::Div;
+use core::ops::{Add, Mul, Neg, Sub};
 use core::str::FromStr;
 
 use super::sealed::Sealed;
-use super::{Fixed, Ratio, Store};
+use super::{Fixed, Store};
+#[cfg(feature = "rational")]
+use super::{Ratio, RatioParts};
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::{self, write_scaled};
-use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -52,6 +55,7 @@ pub(crate) fn rem_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
     Ok(a % b)
 }
 
+#[cfg(feature = "rational")]
 fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
         let r = a % b;
@@ -61,7 +65,8 @@ fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
     a
 }
 
-pub(crate) fn ratio_i64(a: i64, b: i64) -> Result<Fraction, MoneyError> {
+#[cfg(feature = "rational")]
+pub(crate) fn ratio_i64(a: i64, b: i64) -> Result<RatioParts, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
@@ -76,10 +81,11 @@ pub(crate) fn ratio_i64(a: i64, b: i64) -> Result<Fraction, MoneyError> {
     } else {
         i128::from(num)
     };
-    Ok(Fraction::from_reduced(numer, u128::from(den)))
+    Ok(RatioParts::new_reduced(numer, u128::from(den)))
 }
 
-pub(crate) fn ratio_ints(a: i128, b: i128) -> Result<Fraction, MoneyError> {
+#[cfg(feature = "rational")]
+pub(crate) fn ratio_ints(a: i128, b: i128) -> Result<RatioParts, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
@@ -100,7 +106,10 @@ pub(crate) fn ratio_ints(a: i128, b: i128) -> Result<Fraction, MoneyError> {
     } else {
         num as i128
     };
-    Ok(Fraction::from_reduced(numer, den))
+    if den > i128::MAX as u128 {
+        return Err(MoneyError::Overflow);
+    }
+    Ok(RatioParts::new_reduced(numer, den))
 }
 
 impl<C: CurrencyKind> Money<C, Minor<i64>> {
@@ -129,7 +138,8 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         rem_i64(self.raw, rhs.raw).map(Self::from_raw)
     }
-    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError> {
+    #[cfg(feature = "rational")]
+    pub fn checked_ratio(self, rhs: Self) -> Result<RatioParts, MoneyError> {
         ratio_i64(self.raw, rhs.raw)
     }
     /// Empty input is zero in `C`.
@@ -286,7 +296,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     ) -> Result<Self, MoneyError> {
         self.checked_mul(scalar, Round::Unnecessary)
     }
-    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Minor<i64>>) -> Result<Fraction, MoneyError> {
+    #[cfg(feature = "rational")]
+    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Minor<i64>>) -> Result<RatioParts, MoneyError> {
         self.same(rhs)?;
         ratio_i64(self.raw, rhs.raw)
     }
@@ -368,9 +379,10 @@ impl<C: CurrencyKind> Neg for Money<C, Minor<i64>> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl<C: CurrencyKind> Div for Money<C, Minor<i64>> {
-    type Output = Fraction;
-    fn div(self, rhs: Self) -> Fraction {
+    type Output = RatioParts;
+    fn div(self, rhs: Self) -> RatioParts {
         self.checked_ratio(rhs).expect("money division failed")
     }
 }
@@ -426,6 +438,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(i128::from(self.raw), u32::from(C::INFO.scale()))?;
         Ok(Money::from_raw(parts))
@@ -441,6 +454,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Ratio<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_ratio()?;
         Ok(super::ratio::same_value(left.parts(), other.parts()))
@@ -482,6 +496,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
         let parts =
             crate::cast::int_to_ratio(i128::from(self.raw), u32::from(self.currency.scale()))?;
@@ -525,7 +540,8 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         rem_i128(self.raw, rhs.raw).map(Self::from_raw)
     }
-    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError> {
+    #[cfg(feature = "rational")]
+    pub fn checked_ratio(self, rhs: Self) -> Result<RatioParts, MoneyError> {
         ratio_ints(self.raw, rhs.raw)
     }
     /// Empty input is zero in `C`.
@@ -682,7 +698,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     ) -> Result<Self, MoneyError> {
         self.checked_mul(scalar, Round::Unnecessary)
     }
-    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Minor<i128>>) -> Result<Fraction, MoneyError> {
+    #[cfg(feature = "rational")]
+    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Minor<i128>>) -> Result<RatioParts, MoneyError> {
         self.same(rhs)?;
         ratio_ints(self.raw, rhs.raw)
     }
@@ -764,9 +781,10 @@ impl<C: CurrencyKind> Neg for Money<C, Minor<i128>> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl<C: CurrencyKind> Div for Money<C, Minor<i128>> {
-    type Output = Fraction;
-    fn div(self, rhs: Self) -> Fraction {
+    type Output = RatioParts;
+    fn div(self, rhs: Self) -> RatioParts {
         self.checked_ratio(rhs).expect("money division failed")
     }
 }
@@ -824,6 +842,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(self.raw, u32::from(C::INFO.scale()))?;
         Ok(Money::from_raw(parts))
@@ -837,6 +856,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Ratio<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_ratio()?;
         Ok(super::ratio::same_value(left.parts(), other.parts()))
@@ -881,6 +901,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(self.raw, u32::from(self.currency.scale()))?;
         Ok(AnyMoney::new(self.currency, parts))
@@ -985,6 +1006,7 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
     }
 }
 
+#[cfg(feature = "rational")]
 pub(crate) fn scaled_ratio(
     neg: bool,
     mut mag: u128,
@@ -1017,6 +1039,7 @@ pub(crate) fn scaled_ratio(
     Ok((numer, den))
 }
 
+#[cfg(feature = "rational")]
 fn trailing_tens(mut mag: u128) -> u32 {
     let mut n = 0u32;
     while mag % 10 == 0 && mag > 0 {
@@ -1026,6 +1049,7 @@ fn trailing_tens(mut mag: u128) -> u32 {
     n
 }
 
+#[cfg(feature = "rational")]
 fn pow10_small(exp: u32) -> u128 {
     let mut acc = 1u128;
     for _ in 0..exp {

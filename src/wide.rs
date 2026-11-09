@@ -1,4 +1,11 @@
 //! 256-bit helpers for multiply-then-divide. Not part of the public API.
+//!
+//! Several helpers are only reached from the `rational` / `decimal` feature
+//! paths; without those features they are unused on purpose.
+
+// Ratio-store helpers are unused without `rational`; decimal scalar paths still
+// need a subset of this module.
+#![cfg_attr(not(feature = "rational"), allow(dead_code))]
 
 use crate::error::MoneyError;
 
@@ -187,6 +194,7 @@ pub(crate) fn pow10(exp: u32) -> Result<U256, MoneyError> {
 /// Compare `n1/d1` with `n2/d2` for nonnegative magnitudes.
 ///
 /// Uses `u128` when both cross products fit, and [`U256`] when they do not.
+#[cfg(feature = "rational")]
 pub(crate) fn cross_cmp(n1: u128, d1: u128, n2: u128, d2: u128) -> core::cmp::Ordering {
     match (n1.checked_mul(d2), n2.checked_mul(d1)) {
         (Some(left), Some(right)) => left.cmp(&right),
@@ -203,6 +211,7 @@ pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
+#[cfg(feature = "rational")]
 pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> Result<U256, MoneyError> {
     while !b.is_zero() {
         let (_, r) = a.div_rem(b)?;

@@ -1,7 +1,7 @@
-use karats::{Fixed, Fraction, Money, Usd};
+use karats::{Fixed, RatioParts, Money, Usd};
 
 fn main() {
     let price = Money::<Usd, Fixed<i64, 4>>::from_fixed(10_000);
-    let rate = Fraction::new(1, 4).unwrap();
+    let rate = RatioParts::new(1, 4).unwrap();
     let _ = price * rate;
 }

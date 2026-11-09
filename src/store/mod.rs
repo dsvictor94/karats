@@ -2,6 +2,8 @@
 
 pub(crate) mod fixed;
 pub(crate) mod minor;
+
+#[cfg(feature = "rational")]
 pub(crate) mod ratio;
 
 #[cfg(feature = "decimal")]
@@ -9,6 +11,8 @@ pub(crate) mod decimal;
 
 pub use fixed::Fixed;
 pub use minor::Minor;
+
+#[cfg(feature = "rational")]
 pub use ratio::{Ratio, RatioParts};
 
 #[cfg(feature = "decimal")]

@@ -2,23 +2,36 @@
 
 Typed money for Rust. The currency is a compile-time type and the in-memory value is only the amount.
 
-`Money<C, R>` stores `R::Raw` and nothing else. `C` is a zero-sized marker from [`define_currency!`] or a [`BrandedCurrency`] minted by [`CurrencyGuard`]. `R` is the store: minor units, a fixed scale, an exact ratio, or (optionally) a `rust_decimal` value. The spec is [DESIGN.md](DESIGN.md).
+`Money<C, R>` stores `R::Raw` and nothing else. `C` is a zero-sized marker from [`define_currency!`] or a [`BrandedCurrency`] minted by [`CurrencyGuard`]. `R` is the store: minor units, a fixed scale, an exact ratio (feature `rational`), or (optionally) a `rust_decimal` value. The spec is [DESIGN.md](DESIGN.md).
 
 ```rust
-use karats::{define_currency, Fraction, Money, Round};
+use karats::{define_currency, Money};
 
 define_currency!(Usd, "USD", 2);
 
 let price = Money::<Usd>::from_minor(1_999);
 let line = price * 3i64;
-let tax = line
-    .checked_mul(Fraction::new(875, 10_000).unwrap(), Round::HalfUp)
-    .unwrap();
-assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
+assert_eq!(line.minor(), 5_997);
 assert_eq!(price.to_string(), "USD 19.99");
 ```
 
-`Money` implements `Mul` for `i64` on every store, and for `Fraction` / `Decimal` on `Ratio` only. Those products are exact without a rounding mode. An unsuffixed literal such as `3` therefore resolves as `i64`. Lattice stores still take `checked_mul` with an explicit `Round` for `Fraction` and `Decimal`.
+With the `rational` feature, rates use [`RatioParts`] (backed by `num_rational::Ratio<i128>`):
+
+```rust
+# #[cfg(feature = "rational")] {
+use karats::{define_currency, Money, RatioParts, Round};
+
+define_currency!(Usd, "USD", 2);
+
+let line = Money::<Usd>::from_minor(5_997);
+let tax = line
+    .checked_mul(RatioParts::new(875, 10_000).unwrap(), Round::HalfUp)
+    .unwrap();
+assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
+# }
+```
+
+`Money` implements `Mul` for `i64` on every store, and (with `rational`) for `RatioParts` / (with `decimal`) `Decimal` on the `Ratio` store only. Those products are exact without a rounding mode. An unsuffixed literal such as `3` therefore resolves as `i64`. Lattice stores still take `checked_mul` with an explicit `Round` for `RatioParts` and `Decimal`.
 
 ## Runtime currencies
 
@@ -50,7 +63,7 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 
 - `src/store` — one module per representation (`Minor`, `Fixed`, `Ratio`, `Dec`). Arithmetic that depends on the representation lives with the store.
 - `src/round.rs` — the ten rounding modes and bump/finish helpers. No scalar arithmetic.
-- `src/scalar.rs` — `ScalarFor` for `i64`, `Fraction`, and (feature `decimal`) `Decimal`, with specialized associated `mul` / `div` per store. `f64` is not a scalar.
+- `src/scalar.rs` — `ScalarFor` for `i64`, (feature `rational`) `RatioParts`, and (feature `decimal`) `Decimal`, with specialized associated `mul` / `div` per store. `f64` is not a scalar.
 - `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
 - `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
@@ -66,10 +79,14 @@ Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this cra
 | `alloc` | via `std` | `String` formatting, `split_vec`, `allocate` |
 | `iso` | yes | Built-in ISO 4217 markers |
 | `serde` | no | `{ currency, amount }` |
+| `rational` | no | `RatioParts` scalar, `Ratio` store, money÷money; `num-rational` |
 | `decimal` | no | `Dec` store and `Decimal` scalars |
+
+`rational` and `decimal` are independent. Money÷money (`checked_ratio` / `Div`) is gated by `rational` only.
 
 ```bash
 cargo test
+cargo test --features rational
 cargo clippy --all-targets
 cargo fmt --check
 ```

@@ -1,5 +1,0 @@
-error[E0308]: mismatched types
- --> tests/ui/fraction_mul_on_fixed.rs:6:21
-  |
-6 |     let _ = price * rate;
-  |                     ^^^^ expected `i64`, found `Fraction`

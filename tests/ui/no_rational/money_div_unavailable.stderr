@@ -1,0 +1,13 @@
+error[E0369]: cannot divide `Money<Usd>` by `Money<Usd>`
+ --> tests/ui/no_rational/money_div_unavailable.rs:5:15
+  |
+5 |     let _ = a / b;
+  |             - ^ - Money<Usd>
+  |             |
+  |             Money<Usd>
+  |
+note: the foreign item type `Money<Usd>` doesn't implement `Div`
+ --> src/money.rs
+  |
+  | pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not implement `Div`

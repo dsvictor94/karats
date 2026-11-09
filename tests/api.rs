@@ -6,9 +6,11 @@ use std::mem::{align_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use karats::{
-    AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Fraction, Jpy, Minor, Money, MoneyError,
-    Ratio, Round, StaticCurrency, Usd,
+    AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round,
+    StaticCurrency, Usd,
 };
+#[cfg(feature = "rational")]
+use karats::{Ratio, RatioParts};
 
 fn usd(minor: i64) -> Money<Usd> {
     Money::<Usd>::from_minor(minor)
@@ -23,6 +25,7 @@ fn layout_matches_the_raw_word() {
     assert_eq!(size_of::<Money<Bhd, Minor<i64>>>(), 8);
     assert_eq!(size_of::<Money<Usd, Minor<i128>>>(), 16);
     assert_eq!(size_of::<Money<Usd, Fixed<i64, 4>>>(), 8);
+    #[cfg(feature = "rational")]
     assert_eq!(size_of::<Money<Usd, Ratio<i128>>>(), 32);
     assert_eq!(
         size_of::<Money<karats::BrandedCurrency<'static>, Minor<i64>>>(),
@@ -76,12 +79,6 @@ fn checked_ops_overflow_and_operators_panic() {
     let price = usd(1_999);
     let line = price * 3i64;
     assert_eq!(line.minor(), 5_997);
-    let tax = line
-        .checked_mul(Fraction::new(875, 10_000).unwrap(), Round::HalfUp)
-        .unwrap();
-    assert_eq!(tax.minor(), 525);
-    assert_eq!((line - tax).minor(), 5_997 - 525);
-    assert_eq!(usd(10) / usd(4), Fraction::new(5, 2).unwrap());
     assert_eq!(usd(5).checked_rem(usd(2)).unwrap().minor(), 1);
     assert_eq!(usd(-5).checked_rem(usd(2)).unwrap().minor(), -1);
     assert_eq!(
@@ -90,6 +87,19 @@ fn checked_ops_overflow_and_operators_panic() {
     );
 }
 
+#[cfg(feature = "rational")]
+#[test]
+fn rational_scalar_and_money_ratio() {
+    let line = usd(1_999) * 3i64;
+    let tax = line
+        .checked_mul(RatioParts::new(875, 10_000).unwrap(), Round::HalfUp)
+        .unwrap();
+    assert_eq!(tax.minor(), 525);
+    assert_eq!((line - tax).minor(), 5_997 - 525);
+    assert_eq!(usd(10) / usd(4), RatioParts::new(5, 2).unwrap());
+}
+
+#[cfg(feature = "rational")]
 #[test]
 fn casts_widen_exactly_and_narrow_with_round() {
     let fine = Money::<Usd, Fixed<i64, 4>>::from_fixed(19_9900);
@@ -184,6 +194,7 @@ fn anymoney_checked_arithmetic_checks_currency() {
     row.hash(&mut hasher);
 }
 
+#[cfg(feature = "rational")]
 #[test]
 fn ratio_addition_is_exact_and_not_the_same_type_as_minor() {
     let half = Money::<Usd, Ratio<i128>>::from_ratio(1, 2).unwrap();
@@ -243,9 +254,10 @@ fn decimal_keeps_its_own_scale() {
     }
 }
 
+#[cfg(feature = "rational")]
 #[test]
 fn approved_scalars_cover_every_store_on_money_and_anymoney() {
-    let tax = Fraction::new(1, 4).unwrap();
+    let tax = RatioParts::new(1, 4).unwrap();
 
     // Minor<i64>
     let m64 = usd(200);
@@ -332,7 +344,7 @@ fn approved_scalars_cover_every_store_on_money_and_anymoney() {
         30_000
     );
 
-    // Ratio: Fraction Mul is exact; reverse Mul retained.
+    // Ratio: RatioParts Mul is exact; reverse Mul retained.
     let half = Money::<Usd, Ratio<i128>>::from_ratio(1, 2).unwrap();
     let doubled = half * 2;
     assert_eq!(
@@ -374,7 +386,7 @@ fn unsuffixed_money_times_three_infers_i64() {
     assert_eq!(from_left.minor(), 5_997);
 }
 
-#[cfg(feature = "decimal")]
+#[cfg(all(feature = "decimal", feature = "rational"))]
 #[test]
 fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
     use karats::Dec;

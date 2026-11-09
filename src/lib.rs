@@ -8,18 +8,33 @@
 //! # Example
 //!
 //! ```
-//! use karats::{define_currency, Fraction, Money, Round, StaticCurrency};
+//! use karats::{define_currency, Money, StaticCurrency};
 //!
 //! define_currency!(Usd, "USD", 2);
 //!
 //! let price = Money::<Usd>::from_minor(1_999);
 //! let line = price * 3i64;
-//! let tax = line
-//!     .checked_mul(Fraction::new(875, 10_000).unwrap(), Round::HalfUp)
-//!     .unwrap();
-//! assert_eq!((line.checked_add(tax).unwrap()).minor(), 6_522);
+//! assert_eq!(line.minor(), 5_997);
 //! assert_eq!(price.to_string(), "USD 19.99");
 //! assert_eq!(Usd::INFO.code(), "USD");
+//! ```
+//!
+//! With the `rational` feature, [`RatioParts`] rates and the [`Ratio`] store are
+//! available:
+//!
+//! ```
+//! # #[cfg(feature = "rational")]
+//! # {
+//! use karats::{define_currency, Money, RatioParts, Round};
+//!
+//! define_currency!(Usd, "USD", 2);
+//!
+//! let line = Money::<Usd>::from_minor(5_997);
+//! let tax = line
+//!     .checked_mul(RatioParts::new(875, 10_000).unwrap(), Round::HalfUp)
+//!     .unwrap();
+//! assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
+//! # }
 //! ```
 //!
 //! Two amounts do not multiply. `*` is scalar multiplication.
@@ -42,7 +57,6 @@ mod cast;
 mod currency;
 mod error;
 mod format;
-mod fraction;
 mod guard;
 mod money;
 mod pow10;
@@ -69,12 +83,14 @@ pub use generativity;
 pub use currency::CURRENCY_REGISTRY;
 pub use currency::{Currency, CurrencyKind, StaticCurrency};
 pub use error::MoneyError;
-pub use fraction::Fraction;
 pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use money::{AnyMoney, Money};
 pub use round::Round;
 pub use scalar::ScalarFor;
-pub use store::{Fixed, Minor, Ratio, RatioParts, Store};
+pub use store::{Fixed, Minor, Store};
+
+#[cfg(feature = "rational")]
+pub use store::{Ratio, RatioParts};
 
 #[cfg(feature = "decimal")]
 pub use store::Dec;

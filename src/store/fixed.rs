@@ -2,16 +2,19 @@
 
 use core::fmt;
 use core::marker::PhantomData;
-use core::ops::{Add, Div, Mul, Neg, Sub};
+#[cfg(feature = "rational")]
+use core::ops::Div;
+use core::ops::{Add, Mul, Neg, Sub};
 use core::str::FromStr;
 
 use super::minor;
 use super::sealed::Sealed;
-use super::{Minor, Ratio, Store};
+use super::{Minor, Store};
+#[cfg(feature = "rational")]
+use super::{Ratio, RatioParts};
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::{self, write_scaled};
-use crate::fraction::Fraction;
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -62,7 +65,8 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         minor::rem_i64(self.raw, rhs.raw).map(Self::from_raw)
     }
-    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError> {
+    #[cfg(feature = "rational")]
+    pub fn checked_ratio(self, rhs: Self) -> Result<RatioParts, MoneyError> {
         // Same scale on both sides, so the scale cancels.
         minor::ratio_i64(self.raw, rhs.raw)
     }
@@ -205,10 +209,11 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     ) -> Result<Self, MoneyError> {
         self.checked_mul(scalar, Round::Unnecessary)
     }
+    #[cfg(feature = "rational")]
     pub fn checked_ratio(
         &self,
         rhs: &AnyMoney<'_, Fixed<i64, SCALE>>,
-    ) -> Result<Fraction, MoneyError> {
+    ) -> Result<RatioParts, MoneyError> {
         self.same(rhs)?;
         minor::ratio_i64(self.raw, rhs.raw)
     }
@@ -287,9 +292,10 @@ impl<C: CurrencyKind, const SCALE: u8> Neg for Money<C, Fixed<i64, SCALE>> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl<C: CurrencyKind, const SCALE: u8> Div for Money<C, Fixed<i64, SCALE>> {
-    type Output = Fraction;
-    fn div(self, rhs: Self) -> Fraction {
+    type Output = RatioParts;
+    fn div(self, rhs: Self) -> RatioParts {
         self.checked_ratio(rhs).expect("money division failed")
     }
 }
@@ -347,6 +353,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(i128::from(self.raw), u32::from(SRC))?;
         Ok(Money::from_raw(parts))
@@ -360,6 +367,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Ratio<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_ratio()?;
         Ok(super::ratio::same_value(left.parts(), other.parts()))
@@ -403,6 +411,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(i128::from(self.raw), u32::from(SRC))?;
         Ok(AnyMoney::new(self.currency, parts))
@@ -445,7 +454,8 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         minor::rem_i128(self.raw, rhs.raw).map(Self::from_raw)
     }
-    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError> {
+    #[cfg(feature = "rational")]
+    pub fn checked_ratio(self, rhs: Self) -> Result<RatioParts, MoneyError> {
         // Same scale on both sides, so the scale cancels.
         minor::ratio_ints(self.raw, rhs.raw)
     }
@@ -588,10 +598,11 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     ) -> Result<Self, MoneyError> {
         self.checked_mul(scalar, Round::Unnecessary)
     }
+    #[cfg(feature = "rational")]
     pub fn checked_ratio(
         &self,
         rhs: &AnyMoney<'_, Fixed<i128, SCALE>>,
-    ) -> Result<Fraction, MoneyError> {
+    ) -> Result<RatioParts, MoneyError> {
         self.same(rhs)?;
         minor::ratio_ints(self.raw, rhs.raw)
     }
@@ -670,9 +681,10 @@ impl<C: CurrencyKind, const SCALE: u8> Neg for Money<C, Fixed<i128, SCALE>> {
     }
 }
 
+#[cfg(feature = "rational")]
 impl<C: CurrencyKind, const SCALE: u8> Div for Money<C, Fixed<i128, SCALE>> {
-    type Output = Fraction;
-    fn div(self, rhs: Self) -> Fraction {
+    type Output = RatioParts;
+    fn div(self, rhs: Self) -> RatioParts {
         self.checked_ratio(rhs).expect("money division failed")
     }
 }
@@ -732,6 +744,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(self.raw, u32::from(SRC))?;
         Ok(Money::from_raw(parts))
@@ -744,6 +757,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
         Ok(Money::from_raw(raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Ratio<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_ratio()?;
         Ok(super::ratio::same_value(left.parts(), other.parts()))
@@ -789,6 +803,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
+    #[cfg(feature = "rational")]
     pub fn to_ratio(&self) -> Result<AnyMoney<'a, Ratio<i128>>, MoneyError> {
         let parts = crate::cast::int_to_ratio(self.raw, u32::from(SRC))?;
         Ok(AnyMoney::new(self.currency, parts))

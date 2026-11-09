@@ -481,6 +481,7 @@ mod tests {
         assert_eq!(parse_strict_i128("123.00", 0), Err(MoneyError::Inexact));
     }
 
+    #[cfg(feature = "alloc")]
     #[test]
     fn formats_design_examples() {
         assert_eq!(format_scaled(-199, 2), "-1.99");

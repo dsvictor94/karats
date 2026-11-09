@@ -198,7 +198,8 @@ mod tests {
         let usd = Currency::new("USD", 2).unwrap();
         assert_eq!(usd.parse("1.005", Round::HalfUp).unwrap(), 101);
         assert_eq!(usd.parse("1.005", Round::HalfEven).unwrap(), 100);
-        assert_eq!(usd.format_minor(-199), "-1.99");
         assert!(usd.parse("USD 1.00", Round::Down).is_err());
+        #[cfg(feature = "alloc")]
+        assert_eq!(usd.format_minor(-199), "-1.99");
     }
 }
