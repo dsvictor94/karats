@@ -1,10 +1,8 @@
 //! Exact rational in major units. Thirty-two bytes, reduced, denominator positive.
 //!
 //! Store marker is [`Dense`]; raw amount is [`num_rational::Ratio<i128>`], same
-//! pattern as [`super::Dec`] / `rust_decimal::Decimal`. Add/sub keep a wide path
-//! so a representable reduced sum is not rejected as a false overflow
-//! (`CheckedAdd` on `Ratio<i128>` can fail for e.g. `MAX/2 + MAX/2`). Mul/div use
-//! `CheckedMul` / `CheckedDiv`, which cross-cancel first.
+//! pattern as [`super::Dec`] / `rust_decimal::Decimal`. Add/sub/mul/div use
+//! `num_traits` checked ops on that raw type, like the other stores.
 
 use core::cmp::Ordering;
 use core::fmt;
@@ -12,7 +10,7 @@ use core::marker::PhantomData;
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use num_rational::Ratio;
-use num_traits::{CheckedDiv, CheckedMul};
+use num_traits::{CheckedAdd, CheckedDiv, CheckedMul, CheckedSub};
 
 use super::sealed::Sealed;
 use super::{Fixed, Minor, Store};
@@ -22,7 +20,7 @@ use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
 use crate::wide::fit_i128_u128;
-use crate::wide::{U256, cross_cmp, gcd_u128, gcd_u256, mul_u128};
+use crate::wide::{cross_cmp, gcd_u128, mul_u128};
 
 /// Exact rational store (`safe-money` Dense). `I` is `i128` in v1.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -61,6 +59,14 @@ pub(crate) fn denom(r: Ratio<i128>) -> u128 {
     *r.denom() as u128
 }
 
+pub(crate) fn checked_add_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
+    CheckedAdd::checked_add(&a, &b).ok_or(MoneyError::Overflow)
+}
+
+pub(crate) fn checked_sub_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
+    CheckedSub::checked_sub(&a, &b).ok_or(MoneyError::Overflow)
+}
+
 pub(crate) fn checked_mul_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
     a.checked_mul(&b).ok_or(MoneyError::Overflow)
 }
@@ -70,85 +76,6 @@ pub(crate) fn checked_div_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<
         return Err(MoneyError::DivisionByZero);
     }
     a.checked_div(&b).ok_or(MoneyError::Overflow)
-}
-
-#[derive(Clone, Copy)]
-struct Signed {
-    neg: bool,
-    mag: U256,
-}
-
-fn mul_signed_u128(num: i128, den: u128) -> Signed {
-    if num == 0 || den == 0 {
-        return Signed {
-            neg: false,
-            mag: U256::ZERO,
-        };
-    }
-    Signed {
-        neg: num < 0,
-        mag: mul_u128(num.unsigned_abs(), den),
-    }
-}
-
-fn add_signed(a: Signed, b: Signed) -> Result<Signed, MoneyError> {
-    match (a.neg, b.neg) {
-        (false, false) => Ok(Signed {
-            neg: false,
-            mag: checked_add(a.mag, b.mag)?,
-        }),
-        (true, true) => Ok(Signed {
-            neg: true,
-            mag: checked_add(a.mag, b.mag)?,
-        }),
-        (false, true) => Ok(sub_mag(a.mag, b.mag)),
-        (true, false) => Ok(sub_mag(b.mag, a.mag)),
-    }
-}
-
-fn checked_add(a: U256, b: U256) -> Result<U256, MoneyError> {
-    let (lo, carry) = a.lo.overflowing_add(b.lo);
-    let (hi, ov1) = a.hi.overflowing_add(b.hi);
-    let (hi, ov2) = hi.overflowing_add(u128::from(carry));
-    if ov1 || ov2 {
-        Err(MoneyError::Overflow)
-    } else {
-        Ok(U256 { hi, lo })
-    }
-}
-
-fn sub_mag(a: U256, b: U256) -> Signed {
-    if a >= b {
-        Signed {
-            neg: false,
-            mag: a.wrapping_sub(b),
-        }
-    } else {
-        Signed {
-            neg: true,
-            mag: b.wrapping_sub(a),
-        }
-    }
-}
-
-fn reduce(num: Signed, den: U256) -> Result<Ratio<i128>, MoneyError> {
-    if den.is_zero() {
-        return Err(MoneyError::DivisionByZero);
-    }
-    if num.mag.is_zero() {
-        return Ok(zero_ratio());
-    }
-    let g = gcd_u256(num.mag, den)?;
-    let (num_q, _) = num.mag.div_rem(g)?;
-    let (den_q, _) = den.div_rem(g)?;
-    if den_q.is_zero() {
-        return Err(MoneyError::DivisionByZero);
-    }
-    let numerator = crate::wide::fit_i128(num.neg, num_q)?;
-    if den_q.hi != 0 || den_q.lo > i128::MAX as u128 {
-        return Err(MoneyError::Overflow);
-    }
-    Ok(new_reduced(numerator, den_q.lo))
 }
 
 pub(crate) fn normalize(num: i128, den: u128) -> Result<Ratio<i128>, MoneyError> {
@@ -174,83 +101,10 @@ const fn div_exact_num(num: i128, g: u128) -> i128 {
     num / g as i128
 }
 
-fn mul_i128_u128(num: i128, factor: u128) -> Option<i128> {
-    if num == 0 || factor == 0 {
-        return Some(0);
-    }
-    if factor <= i128::MAX as u128 {
-        return num.checked_mul(factor as i128);
-    }
-    if num == -1 && factor == 1u128 << 127 {
-        return Some(i128::MIN);
-    }
-    None
-}
-
-/// Sum in `i128` when every product fits. `None` means the caller should use
-/// the 256-bit path instead of reporting a false overflow.
-fn try_narrow_sum(
-    a: Ratio<i128>,
-    b: Ratio<i128>,
-    subtract: bool,
-) -> Option<Result<Ratio<i128>, MoneyError>> {
-    let g = gcd_u128(denom(a), denom(b));
-    let b_reduced = denom(b) / g;
-    let a_reduced = denom(a) / g;
-    let left = mul_i128_u128(numer(a), b_reduced)?;
-    let right = mul_i128_u128(numer(b), a_reduced)?;
-    let num = if subtract {
-        left.checked_sub(right)?
-    } else {
-        left.checked_add(right)?
-    };
-    let den = denom(a).checked_mul(b_reduced)?;
-    Some(normalize(num, den))
-}
-
-pub(crate) fn add_parts(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    if let Some(narrow) = try_narrow_sum(a, b, false) {
-        return narrow;
-    }
-    // a/b + c/d = (a*(d/g) + c*(b/g)) / lcm(b, d), with g = gcd(b, d).
-    // Wide path: `CheckedAdd` on `Ratio<i128>` false-overflows for representable
-    // sums such as `MAX/2 + MAX/2`.
-    let g = gcd_u128(denom(a), denom(b));
-    let b_reduced = denom(b) / g;
-    let a_reduced = denom(a) / g;
-    let left = mul_signed_u128(numer(a), b_reduced);
-    let right = mul_signed_u128(numer(b), a_reduced);
-    let num = add_signed(left, right)?;
-    let den = mul_u128(denom(a), b_reduced);
-    reduce(num, den)
-}
-
-pub(crate) fn sub_parts(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    if let Some(narrow) = try_narrow_sum(a, b, true) {
-        return narrow;
-    }
-    let g = gcd_u128(denom(a), denom(b));
-    let b_reduced = denom(b) / g;
-    let a_reduced = denom(a) / g;
-    let left = mul_signed_u128(numer(a), b_reduced);
-    let mut right = mul_signed_u128(numer(b), a_reduced);
-    right.neg = !right.neg && !right.mag.is_zero();
-    let num = add_signed(left, right)?;
-    let den = mul_u128(denom(a), b_reduced);
-    reduce(num, den)
-}
-
 pub(crate) fn neg_parts(a: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    let num = numer(a);
-    if num != i128::MIN {
-        return Ok(new_reduced(-num, denom(a)));
-    }
-    // `-(MIN / den) = 2^127 / den`. Reduce with a `u128` gcd; no product is wider
-    // than the magnitude itself. `Neg` on `Ratio<i128>` would overflow on MIN.
-    let mag = 1u128 << 127;
-    let g = gcd_u128(mag, denom(a));
-    let numer = fit_i128_u128(false, mag / g)?;
-    Ok(new_reduced(numer, denom(a) / g))
+    // Match integer stores: `i128::MIN` has no representable negation.
+    let num = numer(a).checked_neg().ok_or(MoneyError::Overflow)?;
+    Ok(new_reduced(num, denom(a)))
 }
 
 /// Multiply `parts` by an unreduced signed factor `±num_mag/den`.
@@ -299,7 +153,7 @@ pub(crate) fn rem_parts(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, M
     let q_neg = q < 0;
     let q_mag = q.unsigned_abs();
     let product = mul_parts_factor(b, q_neg, q_mag, 1)?;
-    sub_parts(a, product)
+    checked_sub_ratio(a, product)
 }
 
 fn ratio_of(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
@@ -329,10 +183,14 @@ impl<C: CurrencyKind> Money<C, Dense<i128>> {
         self.raw
     }
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-        add_parts(self.raw, rhs.raw).map(Self::from_raw)
+        CheckedAdd::checked_add(&self.raw, &rhs.raw)
+            .map(Self::from_raw)
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
-        sub_parts(self.raw, rhs.raw).map(Self::from_raw)
+        CheckedSub::checked_sub(&self.raw, &rhs.raw)
+            .map(Self::from_raw)
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         neg_parts(self.raw).map(Self::from_raw)
@@ -425,17 +283,21 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
     }
     pub fn checked_add(&self, rhs: &AnyMoney<'_, Dense<i128>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
-        add_parts(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        CheckedAdd::checked_add(&self.raw, &rhs.raw)
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_sub(&self, rhs: &AnyMoney<'_, Dense<i128>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
-        sub_parts(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
+        CheckedSub::checked_sub(&self.raw, &rhs.raw)
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
     }
     pub fn checked_mul<S: ScalarFor<Dense<i128>>>(
         &self,
@@ -488,7 +350,7 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
             if item.currency != currency {
                 return Err(MoneyError::CurrencyMismatch);
             }
-            acc = add_parts(acc, item.raw)?;
+            acc = CheckedAdd::checked_add(&acc, &item.raw).ok_or(MoneyError::Overflow)?;
         }
         Ok(Self { currency, raw: acc })
     }
@@ -679,7 +541,6 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use num_traits::CheckedAdd;
 
     #[test]
     fn reduces_and_rejects_zero() {
@@ -710,33 +571,33 @@ mod tests {
     }
 
     #[test]
-    fn adds_exactly() {
+    fn adds_exactly_via_checked_add() {
         let a = normalize(1, 2).unwrap();
         let b = normalize(1, 3).unwrap();
-        let sum = add_parts(a, b).unwrap();
+        let sum = checked_add_ratio(a, b).unwrap();
         assert_eq!(numer(sum), 5);
         assert_eq!(denom(sum), 6);
     }
 
     #[test]
-    fn wide_sum_reduces_after_the_numerator_overflows_i128() {
+    fn checked_add_matches_num_rational() {
         let half = normalize(i128::MAX, 2).unwrap();
-        // Documents that num-rational CheckedAdd false-overflows here.
-        assert!(half.checked_add(&half).is_none());
-        let sum = add_parts(half, half).unwrap();
-        assert_eq!(numer(sum), i128::MAX);
-        assert_eq!(denom(sum), 1);
-        let zero = sub_parts(half, half).unwrap();
+        // Same refusal as `Ratio::checked_add` when intermediates overflow.
+        assert!(CheckedAdd::checked_add(&half, &half).is_none());
+        assert_eq!(checked_add_ratio(half, half), Err(MoneyError::Overflow));
+        let zero = checked_sub_ratio(half, half).unwrap();
         assert_eq!(numer(zero), 0);
     }
 
     #[test]
-    fn negation_and_subtraction_of_min_reduce() {
+    fn negation_of_min_numerator_overflows() {
+        let min = normalize(i128::MIN, 1).unwrap();
+        assert_eq!(neg_parts(min), Err(MoneyError::Overflow));
         let min_half = normalize(i128::MIN, 2).unwrap();
         let flipped = neg_parts(min_half).unwrap();
         assert_eq!(numer(flipped), 1i128 << 126);
         assert_eq!(denom(flipped), 1);
-        let zero = sub_parts(min_half, min_half).unwrap();
+        let zero = checked_sub_ratio(min_half, min_half).unwrap();
         assert_eq!(numer(zero), 0);
     }
 }

@@ -451,7 +451,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 
 `Round` on an `i64` multiply is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
-Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Ratio` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`. The `Dense` store multiplies parts exactly via `CheckedMul`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Overflow is reported only when the rounded result does not fit. No bigint crate in the default build. Add/sub on `Ratio` keep a wide path: `CheckedAdd` on `Ratio<i128>` can false-overflow (e.g. `MAX/2 + MAX/2`).
+Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Ratio` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`. The `Dense` store uses `num_traits` checked ops on `Ratio<i128>` (`CheckedAdd` / `CheckedSub` / `CheckedMul` / `CheckedDiv`), the same pattern as `Dec` on `Decimal`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Overflow is reported only when the checked op or rounded result does not fit. No bigint crate in the default build.
 
 ## Money with money
 

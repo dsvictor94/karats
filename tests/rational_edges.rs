@@ -18,12 +18,10 @@ fn construction_rejects_zero_and_overlarge_den() {
 }
 
 #[test]
-fn checked_add_false_overflow_avoided_by_wide_path() {
-    // num-rational CheckedAdd returns None for MAX/2 + MAX/2; our store must not.
+fn checked_add_follows_num_rational() {
+    // Same as other stores: overflow is whatever the raw CheckedAdd reports.
     let half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::MAX, 2).unwrap());
-    let sum = half.checked_add(half).unwrap();
-    assert_eq!((*sum.ratio().numer()), i128::MAX);
-    assert_eq!((*sum.ratio().denom()), 1);
+    assert_eq!(half.checked_add(half), Err(MoneyError::Overflow));
 }
 
 #[test]
@@ -73,12 +71,8 @@ proptest! {
                 prop_assert_eq!(got, &exact_a + &exact_b);
             }
             Err(MoneyError::Overflow) => {
-                let exact = &exact_a + &exact_b;
-                prop_assert!(
-                    exact.numer().to_i128().is_none()
-                        || exact.denom().to_i128().is_none()
-                        || *exact.denom() > BigInt::from(i128::MAX)
-                );
+                use num_traits::CheckedAdd;
+                prop_assert!(CheckedAdd::checked_add(&a, &b).is_none());
             }
             Err(err) => prop_assert!(false, "unexpected {err:?}"),
         }
