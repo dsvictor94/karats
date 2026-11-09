@@ -27,7 +27,7 @@ Layout the tests must lock in:
 | `Money<BHD, Minor<i64>>` | 8 | fils (scale 3) |
 | `Money<Usd, Minor<i128>>` | 16 | cents, wider range |
 | `Money<Usd, Fixed<i64, 4>>` | 8 | ten-thousandths of a dollar |
-| `Money<Usd, Ratio<i128>>` | 32 | exact fraction of one dollar |
+| `Money<Usd, Dense<i128>>` | 32 | exact fraction of one dollar |
 | `Money<Usd, Dec>` | 16 | `rust_decimal::Decimal`, optional feature |
 
 `Money<Usd>` means `Money<Usd, Minor<i64>>` via the default parameter. That default is a convenience for prices, not a recommendation for ledgers. An `i64` of USD cents tops out near ninety-two quadrillion dollars. Ledger sums should use `Minor<i128>`.
@@ -279,7 +279,7 @@ impl<'a, R: Store> AnyMoney<'a, R> {
     pub fn checked_mul<S: ScalarFor<R>>(&self, scalar: S, round: Round) -> Result<Self, MoneyError>;
     pub fn checked_div<S: ScalarFor<R>>(&self, scalar: S, round: Round) -> Result<Self, MoneyError>;
     pub fn checked_mul_exact<S: ScalarFor<R>>(&self, scalar: S) -> Result<Self, MoneyError>;
-    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, R>) -> Result<Fraction, MoneyError>;
+    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, R>) -> Result<Ratio<i128>, MoneyError>;
     pub fn checked_rem(&self, rhs: &AnyMoney<'_, R>) -> Result<Self, MoneyError>;
 
     /// Every item must match `currency`. An empty iterator is zero in that currency.
@@ -342,9 +342,13 @@ Integer with an explicit scale, in powers of ten of the major unit. `Money<Usd, 
 
 ### `Ratio<I>`
 
-Exact rational in major units: a reduced `num/den`, denominator always positive. `I` is `i128` in v1. This is `safe-money`'s `Dense`. Multiplying by a fraction stays exact until the caller projects back to `Minor` or `Fixed` with a rounding mode. Thirty-two bytes, still no currency.
+Exact rational in major units behind the `rational` feature. Store marker is [`Dense`]; raw type is [`num_rational::Ratio<i128>`] (sign in the numerator, positive denominator `<= i128::MAX`). Multiplying by a rate stays exact until the caller projects back to `Minor` or `Fixed` with a rounding mode. Thirty-two bytes, still no currency.
+
+The same `Ratio` type is the rational scalar (there is no separate `Fraction` type). Construct scalars with [`ratio`]; wrap with `Money::from_ratio` like `Money::from_decimal`. Arbitrary `num_rational::Ratio::new` / `new_raw` values are not the crate boundary.
 
 `Ratio` is the store to use across a chain of divisions that must not round early. It is the wrong store for a cash balance. It has no decimal scale, so it is not a serde type. Cast it to `Minor` or `Fixed` with a `Round` before writing it out.
+
+Domain note: the previous custom representation allowed a `u128` denominator. Values whose reduced positive denominator exceeds `i128::MAX` now return `Overflow`.
 
 ### `Dec`
 
@@ -367,7 +371,7 @@ Dedicated names for the common casts:
 ```rust
 fn to_minor<I>(self, round: Round) -> Result<Money<C, Minor<I>>, MoneyError>;
 fn to_fixed<I, const SCALE: u8>(self, round: Round) -> Result<Money<C, Fixed<I, SCALE>>, MoneyError>;
-fn to_ratio(self) -> Result<Money<C, Ratio<i128>>, MoneyError>;
+fn to_dense(self) -> Result<Money<C, Dense<i128>>, MoneyError>;
 ```
 
 `rescale` on `Fixed` is the same rule with both scales visible:
@@ -410,7 +414,7 @@ Integer implementation rule, so the modes do not drift: fold the scalar's sign i
 
 ## Scalars
 
-One sealed trait, implemented for each pair of scalar and store. Callers do not implement it in v1. A `Fraction` covers rational rates without opening the trait.
+One sealed trait, implemented for each pair of scalar and store. Callers do not implement it in v1. A `Ratio` covers rational rates without opening the trait.
 
 ```rust
 pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
@@ -419,7 +423,7 @@ pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
 }
 ```
 
-`ScalarFor` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store. Multiplication and division are separate associated functions (no `self` receiver, no boolean operation switch): `<S as ScalarFor<R>>::mul(raw, scalar, round)` and `::div(...)`. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, a `Fraction` reads its numerator and denominator, and a `Decimal` reads its mantissa and scale.
+`ScalarFor` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store. Multiplication and division are separate associated functions (no `self` receiver, no boolean operation switch): `<S as ScalarFor<R>>::mul(raw, scalar, round)` and `::div(...)`. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, a `Ratio` reads its numerator and denominator, and a `Decimal` reads its mantissa and scale.
 
 ```rust
 impl<C: CurrencyKind, R: Store> Money<C, R> {
@@ -436,18 +440,18 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 | Scalar | Multiply | Divide | Notes |
 |---|---|---|---|
 | `i64` | Exact on every store, or `Overflow` | Always takes `Round` | `3 * price` and `price * 3` via `Mul`. Other integer widths are not scalars. |
-| `Fraction` | Takes `Round` on `Minor` / `Fixed` / `Dec`; exact on `Ratio` | Takes `Round` | `num: i128`, `den: u128`, `den > 0`, reduced. `875/10_000` is 8.75% |
-| `rust_decimal::Decimal` | Takes `Round` on `Minor` / `Fixed` / `Dec`; exact on `Ratio` | Takes `Round` | Feature `decimal`. `Dec` is a store marker, not a scalar. |
+| `Ratio` | Takes `Round` on `Minor` / `Fixed` / `Dec`; exact on `Dense` | Takes `Round` | Feature `rational`. `num_rational::Ratio<i128>`; `ratio(875, 10_000)` is 8.75%. |
+| `rust_decimal::Decimal` | Takes `Round` on `Minor` / `Fixed` / `Dec`; exact on `Dense` | Takes `Round` | Feature `decimal`. `Dec` is a store marker, not a scalar. |
 
 `f64` does not implement `ScalarFor`. There is no approximate float scalar.
 
-`Percent` is not a type, and neither is a basis-point newtype. `Fraction::new(875, 10_000)` is 8.75%. A percent literal cannot say whether `8` means 8% or 8.5%.
+`Percent` is not a type, and neither is a basis-point newtype. `ratio(875, 10_000)` is 8.75%. A percent literal cannot say whether `8` means 8% or 8.5%.
 
-`std::ops::Mul` exists only for inherently exact products that need no `Round`. That is `i64` on every store, and `Fraction` / `Decimal` on `Ratio` only, both directions. It is strict: overflow panics in every profile. There is no `Mul` for `Fraction` or `Decimal` on `Minor`, `Fixed`, or `Dec`: those products can leave the store's lattice, and the operator must not invent a rounding mode or panic on `Inexact`. A finite decimal product is not automatically exact at the destination scale. Call `checked_mul` with an explicit `Round` instead. There is no `Div` impl for scalars. `price / 2` would have to invent a rounding mode. The call is `price.checked_div(2, Round::HalfEven)` or, when a remainder is forbidden, `price.checked_div(2, Round::Unnecessary)`.
+`std::ops::Mul` exists only for inherently exact products that need no `Round`. That is `i64` on every store, and `Ratio` / `Decimal` on `Dense` only, both directions. It is strict: overflow panics in every profile. There is no `Mul` for `Ratio` or `Decimal` on `Minor`, `Fixed`, or `Dec`: those products can leave the store's lattice, and the operator must not invent a rounding mode or panic on `Inexact`. A finite decimal product is not automatically exact at the destination scale. Call `checked_mul` with an explicit `Round` instead. There is no `Div` impl for scalars. `price / 2` would have to invent a rounding mode. The call is `price.checked_div(2, Round::HalfEven)` or, when a remainder is forbidden, `price.checked_div(2, Round::Unnecessary)`.
 
 `Round` on an `i64` multiply is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
-Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Fraction` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`. `Ratio` multiplies parts exactly. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Overflow is reported only when the rounded result does not fit. No bigint crate in the default build.
+Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Ratio` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`. The `Dense` store uses `num_traits` checked ops on `Ratio<i128>` (`CheckedAdd` / `CheckedSub` / `CheckedMul` / `CheckedDiv`), the same pattern as `Dec` on `Decimal`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Overflow is reported only when the checked op or rounded result does not fit. No bigint crate in the default build.
 
 ## Money with money
 
@@ -460,7 +464,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
     pub fn checked_neg(self) -> Result<Self, MoneyError>;
 
     /// Exact dimensionless ratio of the two amounts.
-    pub fn checked_ratio(self, rhs: Self) -> Result<Fraction, MoneyError>;
+    pub fn checked_ratio(self, rhs: Self) -> Result<Ratio<i128>, MoneyError>;
 
     /// Remainder of `self / rhs` in this store. Same sign convention as Rust `%`
     /// (sign follows `self`). `rhs == 0` is `DivisionByZero`.
@@ -475,10 +479,10 @@ Operators, all strict (panic on overflow or on division by zero, in every profil
 | Expression | Output | When it panics |
 |---|---|---|
 | `a + b`, `a - b`, `-a` | `Money<C, R>` | Overflow, including `-i64::MIN` |
-| `a * n`, `n * a` for an exact scalar (`i64`, or `Fraction`/`Decimal` on `Ratio`) | `Money<C, R>` | Overflow |
-| `a / b` for two monies | `Fraction` | `b` is zero |
+| `a * n`, `n * a` for an exact scalar (`i64`, or `Ratio`/`Decimal` on `Dense`) | `Money<C, R>` | Overflow |
+| `a / b` for two monies | `Ratio` | `b` is zero |
 
-`a * b` for two monies does not compile. The product of two amounts of currency `C` is not an amount of `C`. `safe-money` documents the same refusal and implements `*` only as scalar multiplication. Quantity is a scalar (`price * 3`). A rate is a `Fraction`. Dividing two amounts is `checked_ratio`, which is moneyphp's `ratioOf` and the meaningful half of "divide by another money". The other half of division is `checked_rem`, moneyphp's `mod`.
+`a * b` for two monies does not compile. The product of two amounts of currency `C` is not an amount of `C`. `safe-money` documents the same refusal and implements `*` only as scalar multiplication. Quantity is a scalar (`price * 3`). A rate is a `Ratio`. Dividing two amounts is `checked_ratio`, which is moneyphp's `ratioOf` and the meaningful half of "divide by another money". The other half of division is `checked_rem`, moneyphp's `mod`.
 
 `+` and `-` panic rather than wrap. `i64` wraps in release builds. Money must not. Callers who can recover use `checked_add`. Saturating and wrapping arithmetic are not in v1.
 
@@ -487,7 +491,7 @@ Operators, all strict (panic on overflow or on division by zero, in every profil
 ```rust
 let price = Money::<Usd>::from_minor(1_999); // USD 19.99
 let line = price * 3;                           // USD 59.97, or panic on overflow
-let tax = line.checked_mul(Fraction::new(875, 10_000)?, Round::HalfUp)?;
+let tax = line.checked_mul(ratio(875, 10_000)?, Round::HalfUp)?;
 let total = line.checked_add(tax)?;
 let share_of_tax = tax.checked_ratio(total)?;
 ```
@@ -568,7 +572,7 @@ pub enum MoneyError {
 }
 ```
 
-A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidCurrency` is `Currency::find` missing a code. `ConflictingCurrency` is the same code registered at two scales. `InvalidFraction` is a zero denominator at a `Fraction` constructor.
+A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidCurrency` is `Currency::find` missing a code. `ConflictingCurrency` is the same code registered at two scales. `InvalidFraction` is a zero denominator at a `Ratio` constructor.
 
 `MoneyError` is `Copy`. It does not allocate, and it does not format a currency name into itself. The call site can read `C::INFO` when it wants the code.
 
@@ -642,7 +646,7 @@ src/
     ratio.rs
     decimal.rs      feature = "decimal"
   round.rs
-  scalar.rs         ScalarFor + direct i64/Fraction/Decimal mul/div impls
+  scalar.rs         ScalarFor + direct i64/Ratio/Decimal mul/div impls
   split.rs
   error.rs
   format.rs
@@ -657,6 +661,7 @@ default = ["std", "iso"]
 std = ["alloc"]
 alloc = []
 iso = []
+rational = ["dep:num-rational", "dep:num-traits"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde"]
 ```
@@ -671,13 +676,13 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScalarFor` for `i64`. `checked_div`, `checked_mul`, strict `Mul` on both sides (`3 * price`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
 
-**2. Rational scalar and rational store.** `Fraction`, `Ratio<i128>`. Exact `checked_mul` / `checked_div` on `Ratio` (rounding only when the result does not fit the limbs). Exact `Mul` for `Fraction` on `Ratio`. `checked_ratio` and `Div` between two monies. `checked_rem`. `try_sum`. `checked_eq_value`. `AnyMoney::checked_ratio`, `checked_rem`, `checked_sum`, and `cast`.
+**2. Rational scalar and rational store (feature `rational`).** `Ratio` scalar / raw, `Dense<i128>` store. Exact `checked_mul` / `checked_div` on `Dense` (rounding only when the result does not fit the limbs). Exact `Mul` for `Ratio` on `Dense`. `checked_ratio` and `Div` between two monies (return `Ratio`). `checked_rem`. `try_sum`. `checked_eq_value`. `AnyMoney::checked_ratio`, `checked_rem`, `checked_sum`, and `cast`.
 
 **3. Split and allocate.** One largest-remainder function. `split_array`, `split_into`, `allocate_into`, including on `AnyMoney`, which copies its `Currency` onto every part. `Vec` variants behind `alloc`. Properties: parts sum to the input; equal split differs by at most one minor unit; a zero weight stays zero; the five-cent `[70, 30]` case; negative amounts keep their sign; `n == 0` errors.
 
 **4. ISO, text, serde.** Checked-in ISO 4217 table as `define_currency!(Usd, "USD", 2)` lines, code and scale only, each one visible to `Currency::find`. `format_minor`, `parse` with a `Round`, `Display`. Serde writes `{ "currency", "amount" }` with the amount string padded to the store scale. `Ratio` and `BrandedCurrency` do not implement it. `AnyMoney` of `Minor`, `Fixed`, and `Dec` does.
 
-**5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. Exact `Mul` for `Decimal` on `Ratio` only.
+**5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. Exact `Mul` for `Decimal` on `Dense` only.
 
 **6. Rates.** `Rate<A, B>::convert` for `Minor`, using the same `mul_div_round` as scalar fractions.
 

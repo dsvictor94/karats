@@ -12,7 +12,9 @@ use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
-use crate::store::{Fixed, Minor, Ratio, Store};
+#[cfg(feature = "rational")]
+use crate::store::Dense;
+use crate::store::{Fixed, Minor, Store};
 
 /// Zero-sized marker. Invariant in `'id` because it holds [`Id<'id>`].
 ///
@@ -127,14 +129,18 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         crate::format::format_scaled(money.minor_units(), u32::from(SCALE))
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", feature = "rational"))]
     pub fn format_ratio(
         &self,
-        money: &Money<BrandedCurrency<'id>, Ratio<i128>>,
+        money: &Money<BrandedCurrency<'id>, Dense<i128>>,
     ) -> alloc::string::String {
         let _ = self;
-        let parts = money.parts();
-        alloc::format!("{}/{}", parts.numerator(), parts.denominator())
+        let parts = money.ratio();
+        alloc::format!(
+            "{}/{}",
+            crate::store::dense::numer(parts),
+            crate::store::dense::denom(parts)
+        )
     }
 
     #[cfg(all(feature = "alloc", feature = "decimal"))]
@@ -232,9 +238,10 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(Money::from_raw(wide))
     }
 
+    #[cfg(feature = "rational")]
     pub fn cast_ratio_to_minor_i64(
         &self,
-        money: Money<BrandedCurrency<'id>, Ratio<i128>>,
+        money: Money<BrandedCurrency<'id>, Dense<i128>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let wide = crate::cast::ratio_to_int(

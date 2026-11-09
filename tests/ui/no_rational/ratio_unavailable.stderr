@@ -1,0 +1,16 @@
+error[E0425]: cannot find function `ratio` in crate `karats`
+ --> tests/ui/no_rational/ratio_unavailable.rs:2:21
+  |
+2 |     let _ = karats::ratio(1, 2);
+  |                     ^^^^^ not found in `karats`
+  |
+note: found an item that was configured out
+ --> src/lib.rs
+  |
+  | pub use store::{Dense, ratio};
+  |                        ^^^^^
+note: the item is gated behind the `rational` feature
+ --> src/lib.rs
+  |
+  | #[cfg(feature = "rational")]
+  |       ^^^^^^^^^^^^^^^^^^^^

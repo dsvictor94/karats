@@ -5,11 +5,12 @@
 
 use std::str::FromStr;
 
-use karats::{
-    Currency, Fixed, Fraction, Minor, Money, MoneyError, Ratio, Round, StaticCurrency, Usd,
-};
+#[cfg(feature = "rational")]
+use karats::Dense;
+use karats::{Currency, Fixed, Minor, Money, MoneyError, Round, StaticCurrency, Usd};
 use num_bigint::BigInt;
 use num_integer::Integer;
+#[cfg(feature = "rational")]
 use num_rational::BigRational;
 use num_traits::{Signed, ToPrimitive, Zero};
 use proptest::prelude::*;
@@ -102,6 +103,7 @@ fn assert_same(got: Result<i128, MoneyError>, expect: Result<i128, MoneyError>) 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(80))]
 
+    #[cfg(feature = "rational")]
     #[test]
     fn minor_i64_fraction_mul_rounds_once(
         raw in any::<i64>(),
@@ -111,7 +113,7 @@ proptest! {
     ) {
         let money = Money::<Usd, Minor<i64>>::from_minor(raw);
         let got = money
-            .checked_mul(Fraction::new(i128::from(num), u128::from(den)).unwrap(), round)
+            .checked_mul(karats::ratio(i128::from(num), u128::from(den)).unwrap(), round)
             .map(|value| i128::from(value.minor()));
         let expect = narrow(
             round_rational(
@@ -158,6 +160,7 @@ proptest! {
         assert_same(got, expect);
     }
 
+    #[cfg(feature = "rational")]
     #[test]
     fn minor_i128_fraction_mul_does_not_false_overflow(
         raw in prop_oneof![Just(i128::MIN), Just(i128::MAX), any::<i64>().prop_map(i128::from)],
@@ -167,7 +170,7 @@ proptest! {
     ) {
         let money = Money::<Usd, Minor<i128>>::from_minor(raw);
         let got = money
-            .checked_mul(Fraction::new(i128::from(num), u128::from(den)).unwrap(), round)
+            .checked_mul(karats::ratio(i128::from(num), u128::from(den)).unwrap(), round)
             .map(|value| value.minor());
         let expect = narrow(
             round_rational(
@@ -181,6 +184,7 @@ proptest! {
     }
 
     /// Wide numerator so `|raw| * num` can exceed `u128` while `/ den` still fits.
+    #[cfg(feature = "rational")]
     #[test]
     fn minor_i64_wide_fraction_product_then_div_fits(
         raw in prop_oneof![Just(i64::MIN), Just(i64::MAX), Just(-1i64), Just(1), any::<i64>()],
@@ -192,7 +196,7 @@ proptest! {
         let den = 1u128 << shift;
         let money = Money::<Usd, Minor<i64>>::from_minor(raw);
         let got = money
-            .checked_mul(Fraction::new(num, den).unwrap(), round)
+            .checked_mul(karats::ratio(num, den).unwrap(), round)
             .map(|value| i128::from(value.minor()));
         let expect = narrow(
             round_rational(BigInt::from(raw) * BigInt::from(num), BigInt::from(den), round),
@@ -231,6 +235,7 @@ proptest! {
         assert_same(got_div, expect_div);
     }
 
+    #[cfg(feature = "rational")]
     #[test]
     fn ratio_fraction_mul_div_stays_exact(
         n in any::<i32>(),
@@ -238,15 +243,15 @@ proptest! {
         num in any::<i16>(),
         den in 1u32..10_000,
     ) {
-        let money = Money::<Usd, Ratio<i128>>::from_ratio(i128::from(n), u128::from(d)).unwrap();
-        let factor = Fraction::new(i128::from(num), u128::from(den)).unwrap();
+        let money = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::from(n), u128::from(d)).unwrap());
+        let factor = karats::ratio(i128::from(num), u128::from(den)).unwrap();
         let exact = BigRational::new(BigInt::from(n), BigInt::from(d))
             * BigRational::new(BigInt::from(num), BigInt::from(den));
         match money.checked_mul(factor, Round::Unnecessary) {
             Ok(got) => {
                 let reduced = BigRational::new(
-                    BigInt::from(got.parts().numerator()),
-                    BigInt::from(got.parts().denominator()),
+                    BigInt::from(*got.ratio().numer()),
+                    BigInt::from(*got.ratio().denom()),
                 );
                 prop_assert_eq!(reduced, exact);
             }
@@ -264,8 +269,8 @@ proptest! {
             match money.checked_div(factor, Round::Unnecessary) {
                 Ok(got_div) => {
                     let reduced_div = BigRational::new(
-                        BigInt::from(got_div.parts().numerator()),
-                        BigInt::from(got_div.parts().denominator()),
+                        BigInt::from(*got_div.ratio().numer()),
+                        BigInt::from(*got_div.ratio().denom()),
                     );
                     prop_assert_eq!(reduced_div, exact_div);
                 }
@@ -322,22 +327,24 @@ proptest! {
         assert_same(got.map(i128::from), expect);
     }
 
+    #[cfg(feature = "rational")]
+    #[test]
     fn ratio_addition_matches_reduced_rational(
         n1 in any::<i64>(),
         d1 in 1u64..1_000_000,
         n2 in any::<i64>(),
         d2 in 1u64..1_000_000,
     ) {
-        let left = Money::<Usd, Ratio<i128>>::from_ratio(i128::from(n1), u128::from(d1)).unwrap();
-        let right = Money::<Usd, Ratio<i128>>::from_ratio(i128::from(n2), u128::from(d2)).unwrap();
+        let left = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::from(n1), u128::from(d1)).unwrap());
+        let right = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::from(n2), u128::from(d2)).unwrap());
         let got = left.checked_add(right);
         let exact = BigRational::new(BigInt::from(n1), BigInt::from(d1))
             + BigRational::new(BigInt::from(n2), BigInt::from(d2));
         match got {
             Ok(sum) => {
                 let reduced = BigRational::new(
-                    BigInt::from(sum.parts().numerator()),
-                    BigInt::from(sum.parts().denominator()),
+                    BigInt::from(*sum.ratio().numer()),
+                    BigInt::from(*sum.ratio().denom()),
                 );
                 prop_assert_eq!(reduced, exact);
             }
@@ -412,35 +419,34 @@ fn regressions_for_false_overflow_and_false_ties() {
         Money::<Usd, Minor<i64>>::from_minor(-1).checked_mul(i64::MIN, Round::Down),
         Err(MoneyError::Overflow)
     );
-    // `|MAX| * 3` overflows i64 as a product; `/5` still fits after one rounding.
-    assert_eq!(
-        Money::<Usd, Minor<i64>>::from_minor(i64::MAX)
-            .checked_mul(Fraction::new(3, 5).unwrap(), Round::Down)
-            .unwrap()
-            .minor(),
-        (i64::MAX / 5) * 3 + ((i64::MAX % 5) * 3) / 5
-    );
+    #[cfg(feature = "rational")]
+    {
+        // `|MAX| * 3` overflows i64 as a product; `/5` still fits after one rounding.
+        assert_eq!(
+            Money::<Usd, Minor<i64>>::from_minor(i64::MAX)
+                .checked_mul(karats::ratio(3, 5).unwrap(), Round::Down)
+                .unwrap()
+                .minor(),
+            (i64::MAX / 5) * 3 + ((i64::MAX % 5) * 3) / 5
+        );
 
-    let min_ratio = Money::<Usd, Ratio<i128>>::from_ratio(i128::MIN, 2).unwrap();
-    assert_eq!((-min_ratio).parts().numerator(), 1i128 << 126);
-    assert_eq!(
-        min_ratio
-            .checked_sub(min_ratio)
-            .unwrap()
-            .parts()
-            .numerator(),
-        0
-    );
-    let ratio = Money::<Usd, Minor<i128>>::from_minor(i128::MIN)
-        .checked_ratio(Money::<Usd, Minor<i128>>::from_minor(-2))
-        .unwrap();
-    assert_eq!(ratio.numerator(), 1i128 << 126);
-    assert_eq!(ratio.denominator(), 1);
+        let min_ratio = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::MIN, 2).unwrap());
+        assert_eq!(*(-min_ratio).ratio().numer(), 1i128 << 126);
+        assert_eq!(
+            *min_ratio.checked_sub(min_ratio).unwrap().ratio().numer(),
+            0
+        );
+        let ratio = Money::<Usd, Minor<i128>>::from_minor(i128::MIN)
+            .checked_ratio(Money::<Usd, Minor<i128>>::from_minor(-2))
+            .unwrap();
+        assert_eq!((*ratio.numer()), 1i128 << 126);
+        assert_eq!((*ratio.denom()), 1);
 
-    let wide = Money::<Usd, Fixed<i128, 40>>::from_fixed(100);
-    let as_ratio = wide.to_ratio().unwrap();
-    assert_eq!(as_ratio.parts().numerator(), 1);
-    assert_eq!(as_ratio.parts().denominator(), 10u128.pow(38));
+        let wide = Money::<Usd, Fixed<i128, 40>>::from_fixed(100);
+        let as_ratio = wide.to_dense().unwrap();
+        assert_eq!((*as_ratio.ratio().numer()), 1);
+        assert_eq!(*as_ratio.ratio().denom() as u128, 10u128.pow(38));
+    }
 
     let tiny = Money::<Usd, Fixed<i128, 80>>::from_fixed(1);
     assert_eq!(tiny.rescale::<0>(Round::Up).unwrap().fixed(), 1);
@@ -493,6 +499,7 @@ mod decimal_oracle {
             assert_same(got, expect);
         }
 
+        #[cfg(feature = "rational")]
         #[test]
         fn dec_store_fraction_mul_rounds_mantissa(
             mant in -1_000_000i64..1_000_000,
@@ -503,7 +510,7 @@ mod decimal_oracle {
         ) {
             let amount = Decimal::try_from_i128_with_scale(i128::from(mant), scale).unwrap();
             let money = Money::<Usd, karats::Dec>::from_decimal(amount);
-            let factor = Fraction::new(i128::from(num), u128::from(den)).unwrap();
+            let factor = karats::ratio(i128::from(num), u128::from(den)).unwrap();
             let got = money
                 .checked_mul(factor, round)
                 .map(|value| value.decimal().mantissa());

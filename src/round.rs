@@ -110,6 +110,7 @@ pub(crate) fn should_bump(
 }
 
 /// Apply [`should_bump`] to an unsigned truncated quotient and fit `i64`.
+#[cfg(any(feature = "rational", feature = "decimal"))]
 pub(crate) fn finish_i64(
     neg: bool,
     quot: u128,
@@ -155,6 +156,7 @@ pub(crate) fn finish_i128(
 }
 
 /// Apply rounding to a 256-bit truncated quotient.
+#[cfg(any(feature = "rational", feature = "decimal"))]
 pub(crate) fn finish_u256(
     neg: bool,
     quot: crate::wide::U256,

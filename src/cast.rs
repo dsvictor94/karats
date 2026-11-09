@@ -2,11 +2,16 @@
 //! Widening is exact or [`MoneyError::Overflow`]. Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::pow10::{pow10_i64, pow10_i128, pow10_u64, pow10_u128};
+#[cfg(feature = "rational")]
+use crate::pow10::pow10_u128;
+use crate::pow10::{pow10_i64, pow10_i128, pow10_u64};
 use crate::round::{self, Half, Round};
+#[cfg(feature = "rational")]
 use crate::store::minor::scaled_ratio;
-use crate::store::ratio::RatioParts;
+#[cfg(feature = "rational")]
 use crate::wide::{self, mul_u128};
+#[cfg(feature = "rational")]
+use num_rational::Ratio;
 
 pub(crate) fn cast_i64_to_i64(
     raw: i64,
@@ -44,23 +49,26 @@ pub(crate) fn cast_i128_to_i128(
     rescale_i128(raw, from, to, round)
 }
 
-pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<RatioParts, MoneyError> {
+#[cfg(feature = "rational")]
+pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<Ratio<i128>, MoneyError> {
     let (num, den) = scaled_ratio(raw < 0, raw.unsigned_abs(), scale)?;
-    Ok(RatioParts::new_reduced(num, den))
+    // `scaled_ratio` may yield a `u128` den; reject limbs outside `Ratio<i128>`.
+    crate::store::dense::normalize(num, den)
 }
 
+#[cfg(feature = "rational")]
 pub(crate) fn ratio_to_int(
-    parts: RatioParts,
+    parts: Ratio<i128>,
     scale: u32,
     round: Round,
     to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    if parts.numerator() == 0 {
+    if crate::store::dense::numer(parts) == 0 {
         return Ok(0);
     }
-    let neg = parts.numerator() < 0;
-    let mag = parts.numerator().unsigned_abs();
-    let mut den = parts.denominator();
+    let neg = crate::store::dense::numer(parts) < 0;
+    let mag = crate::store::dense::numer(parts).unsigned_abs();
+    let mut den = crate::store::dense::denom(parts);
     let mut scale = scale;
     let twos = den.trailing_zeros().min(scale);
     if twos > 0 && twos < 128 {
@@ -195,6 +203,7 @@ pub(crate) fn div_i128_by_u128(a: i128, den: u128, round: Round) -> Result<i128,
 }
 
 /// `round(mag * 10^exp / den)` into an `i128`.
+#[cfg(feature = "rational")]
 fn mul_pow10_div(
     neg: bool,
     mag: u128,
