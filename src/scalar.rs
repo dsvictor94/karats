@@ -1,24 +1,24 @@
 //! Scalars that can multiply or divide a store.
 //!
-//! Approved scalar types are [`i64`], (behind `rational`) [`crate::RatioParts`],
+//! Approved scalar types are [`i64`], (behind `rational`) [`crate::Ratio`],
 //! and (behind `decimal`) [`rust_decimal::Decimal`]. [`ScalarFor`] is the public
 //! bound that keeps a single `checked_mul` / `checked_div` name per store while
 //! dispatching statically to the concrete scalar. Each store/scalar pair has
 //! its own arithmetic: native integer ops for `i64`, numerator/denominator
-//! math for [`RatioParts`] / [`Ratio`](crate::Ratio), and mantissa/scale math for
-//! `Decimal`. There is no intermediate factor enum and no universal mul-div
-//! engine.
+//! math for [`Ratio`](crate::Ratio) / [`Dense`](crate::Dense), and mantissa/scale
+//! math for `Decimal`. There is no intermediate factor enum and no universal
+//! mul-div engine.
 
 use crate::cast::div_i64_native;
 use crate::error::MoneyError;
 use crate::round::{self, Round};
 #[cfg(feature = "rational")]
-use crate::store::Ratio;
-#[cfg(feature = "rational")]
-use crate::store::ratio::{self, RatioParts};
+use crate::store::dense::{self, Dense};
 use crate::store::{Fixed, Minor, Store};
 #[cfg(any(feature = "rational", feature = "decimal"))]
 use crate::wide::{self, div_mod_u192, gcd_u128, mul_u64_u128, mul_u128};
+#[cfg(feature = "rational")]
+use num_rational::Ratio;
 
 pub(crate) mod sealed {
     pub trait Sealed {}
@@ -38,7 +38,7 @@ pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
 impl sealed::Sealed for i64 {}
 
 #[cfg(feature = "rational")]
-impl sealed::Sealed for RatioParts {}
+impl sealed::Sealed for Ratio<i128> {}
 
 #[cfg(feature = "decimal")]
 impl sealed::Sealed for rust_decimal::Decimal {}
@@ -87,50 +87,50 @@ fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
 }
 
 // ---------------------------------------------------------------------------
-// Integer amounts × RatioParts: cancel against amount, then num/den arithmetic
+// Integer amounts × Ratio<i128>: cancel against amount, then num/den arithmetic
 // ---------------------------------------------------------------------------
 
 #[cfg(feature = "rational")]
-fn mul_i64_ratio(a: i64, b: RatioParts, round: Round) -> Result<i64, MoneyError> {
+fn mul_i64_ratio(a: i64, b: Ratio<i128>, round: Round) -> Result<i64, MoneyError> {
     scale_i64_by_ratio(
         a,
-        b.numerator() < 0,
-        b.numerator().unsigned_abs(),
-        b.denominator(),
+        dense::numer(b) < 0,
+        dense::numer(b).unsigned_abs(),
+        dense::denom(b),
         round,
     )
 }
 
 #[cfg(feature = "rational")]
-fn div_i64_ratio(a: i64, b: RatioParts, round: Round) -> Result<i64, MoneyError> {
-    let mag = b.numerator().unsigned_abs();
+fn div_i64_ratio(a: i64, b: Ratio<i128>, round: Round) -> Result<i64, MoneyError> {
+    let mag = dense::numer(b).unsigned_abs();
     if mag == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    scale_i64_by_ratio(a, b.numerator() < 0, b.denominator(), mag, round)
+    scale_i64_by_ratio(a, dense::numer(b) < 0, dense::denom(b), mag, round)
 }
 
 #[cfg(feature = "rational")]
-fn mul_i128_ratio(a: i128, b: RatioParts, round: Round) -> Result<i128, MoneyError> {
+fn mul_i128_ratio(a: i128, b: Ratio<i128>, round: Round) -> Result<i128, MoneyError> {
     scale_i128_by_ratio(
         a,
-        b.numerator() < 0,
-        b.numerator().unsigned_abs(),
-        b.denominator(),
+        dense::numer(b) < 0,
+        dense::numer(b).unsigned_abs(),
+        dense::denom(b),
         round,
     )
 }
 
 #[cfg(feature = "rational")]
-fn div_i128_ratio(a: i128, b: RatioParts, round: Round) -> Result<i128, MoneyError> {
-    let mag = b.numerator().unsigned_abs();
+fn div_i128_ratio(a: i128, b: Ratio<i128>, round: Round) -> Result<i128, MoneyError> {
+    let mag = dense::numer(b).unsigned_abs();
     if mag == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    scale_i128_by_ratio(a, b.numerator() < 0, b.denominator(), mag, round)
+    scale_i128_by_ratio(a, dense::numer(b) < 0, dense::denom(b), mag, round)
 }
 
-/// `round(a * num_mag / den)` with RatioParts-style cancellation against `|a|`.
+/// `round(a * num_mag / den)` with Ratio<i128>-style cancellation against `|a|`.
 #[cfg(any(feature = "rational", feature = "decimal"))]
 fn scale_i64_by_ratio(
     a: i64,
@@ -240,35 +240,43 @@ fn scale_i128_by_ratio(
 // ---------------------------------------------------------------------------
 
 #[cfg(feature = "rational")]
-fn mul_ratio_i64(a: RatioParts, b: i64, _round: Round) -> Result<RatioParts, MoneyError> {
-    ratio::mul_parts_factor(a, b < 0, i128::from(b).unsigned_abs(), 1)
+fn mul_ratio_i64(a: Ratio<i128>, b: i64, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+    dense::mul_parts_factor(a, b < 0, i128::from(b).unsigned_abs(), 1)
 }
 
 #[cfg(feature = "rational")]
-fn div_ratio_i64(a: RatioParts, b: i64, _round: Round) -> Result<RatioParts, MoneyError> {
+fn div_ratio_i64(a: Ratio<i128>, b: i64, _round: Round) -> Result<Ratio<i128>, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    ratio::mul_parts_factor(a, b < 0, 1, i128::from(b).unsigned_abs())
+    dense::mul_parts_factor(a, b < 0, 1, i128::from(b).unsigned_abs())
 }
 
 #[cfg(feature = "rational")]
-fn mul_ratio_ratio(a: RatioParts, b: RatioParts, _round: Round) -> Result<RatioParts, MoneyError> {
-    ratio::mul_parts_factor(
+fn mul_ratio_ratio(
+    a: Ratio<i128>,
+    b: Ratio<i128>,
+    _round: Round,
+) -> Result<Ratio<i128>, MoneyError> {
+    dense::mul_parts_factor(
         a,
-        b.numerator() < 0,
-        b.numerator().unsigned_abs(),
-        b.denominator(),
+        dense::numer(b) < 0,
+        dense::numer(b).unsigned_abs(),
+        dense::denom(b),
     )
 }
 
 #[cfg(feature = "rational")]
-fn div_ratio_ratio(a: RatioParts, b: RatioParts, _round: Round) -> Result<RatioParts, MoneyError> {
-    let mag = b.numerator().unsigned_abs();
+fn div_ratio_ratio(
+    a: Ratio<i128>,
+    b: Ratio<i128>,
+    _round: Round,
+) -> Result<Ratio<i128>, MoneyError> {
+    let mag = dense::numer(b).unsigned_abs();
     if mag == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    ratio::mul_parts_factor(a, b.numerator() < 0, b.denominator(), mag)
+    dense::mul_parts_factor(a, dense::numer(b) < 0, dense::denom(b), mag)
 }
 
 // ---------------------------------------------------------------------------
@@ -308,17 +316,17 @@ impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i64 {
     }
 }
 #[cfg(feature = "rational")]
-impl ScalarFor<Ratio<i128>> for i64 {
-    fn mul(a: RatioParts, b: Self, round: Round) -> Result<RatioParts, MoneyError> {
+impl ScalarFor<Dense<i128>> for i64 {
+    fn mul(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
         mul_ratio_i64(a, b, round)
     }
-    fn div(a: RatioParts, b: Self, round: Round) -> Result<RatioParts, MoneyError> {
+    fn div(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
         div_ratio_i64(a, b, round)
     }
 }
 
 #[cfg(feature = "rational")]
-impl ScalarFor<Minor<i64>> for RatioParts {
+impl ScalarFor<Minor<i64>> for Ratio<i128> {
     fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
         mul_i64_ratio(a, b, round)
     }
@@ -327,7 +335,7 @@ impl ScalarFor<Minor<i64>> for RatioParts {
     }
 }
 #[cfg(feature = "rational")]
-impl ScalarFor<Minor<i128>> for RatioParts {
+impl ScalarFor<Minor<i128>> for Ratio<i128> {
     fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
         mul_i128_ratio(a, b, round)
     }
@@ -336,7 +344,7 @@ impl ScalarFor<Minor<i128>> for RatioParts {
     }
 }
 #[cfg(feature = "rational")]
-impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for RatioParts {
+impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Ratio<i128> {
     fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
         mul_i64_ratio(a, b, round)
     }
@@ -345,7 +353,7 @@ impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for RatioParts {
     }
 }
 #[cfg(feature = "rational")]
-impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for RatioParts {
+impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Ratio<i128> {
     fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
         mul_i128_ratio(a, b, round)
     }
@@ -354,11 +362,11 @@ impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for RatioParts {
     }
 }
 #[cfg(feature = "rational")]
-impl ScalarFor<Ratio<i128>> for RatioParts {
-    fn mul(a: RatioParts, b: Self, round: Round) -> Result<RatioParts, MoneyError> {
+impl ScalarFor<Dense<i128>> for Ratio<i128> {
+    fn mul(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
         mul_ratio_ratio(a, b, round)
     }
-    fn div(a: RatioParts, b: Self, round: Round) -> Result<RatioParts, MoneyError> {
+    fn div(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
         div_ratio_ratio(a, b, round)
     }
 }
@@ -371,7 +379,7 @@ mod decimal_scalar {
     use crate::pow10::pow10_u128;
     use crate::store::Dec;
 
-    // Decimal scalar: mantissa / 10^scale — not a RatioParts value.
+    // Decimal scalar: mantissa / 10^scale — not a Ratio<i128> value.
     fn mul_i64_decimal(a: i64, b: Decimal, round: Round) -> Result<i64, MoneyError> {
         if b.is_zero() {
             return Ok(0);
@@ -426,14 +434,14 @@ mod decimal_scalar {
 
     #[cfg(feature = "rational")]
     fn mul_ratio_decimal(
-        a: RatioParts,
+        a: Ratio<i128>,
         b: Decimal,
         _round: Round,
-    ) -> Result<RatioParts, MoneyError> {
+    ) -> Result<Ratio<i128>, MoneyError> {
         if b.is_zero() {
-            return Ok(RatioParts::zero());
+            return Ok(dense::zero_ratio());
         }
-        ratio::mul_parts_factor(
+        dense::mul_parts_factor(
             a,
             b.is_sign_negative(),
             b.mantissa().unsigned_abs(),
@@ -443,14 +451,14 @@ mod decimal_scalar {
 
     #[cfg(feature = "rational")]
     fn div_ratio_decimal(
-        a: RatioParts,
+        a: Ratio<i128>,
         b: Decimal,
         _round: Round,
-    ) -> Result<RatioParts, MoneyError> {
+    ) -> Result<Ratio<i128>, MoneyError> {
         if b.is_zero() {
             return Err(MoneyError::DivisionByZero);
         }
-        ratio::mul_parts_factor(
+        dense::mul_parts_factor(
             a,
             b.is_sign_negative(),
             pow10_u128(b.scale())?,
@@ -469,13 +477,13 @@ mod decimal_scalar {
     }
 
     #[cfg(feature = "rational")]
-    fn mul_dec_ratio(a: Decimal, b: RatioParts, round: Round) -> Result<Decimal, MoneyError> {
+    fn mul_dec_ratio(a: Decimal, b: Ratio<i128>, round: Round) -> Result<Decimal, MoneyError> {
         let numer = mul_i128_ratio(a.mantissa(), b, round)?;
         Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
     }
 
     #[cfg(feature = "rational")]
-    fn div_dec_ratio(a: Decimal, b: RatioParts, round: Round) -> Result<Decimal, MoneyError> {
+    fn div_dec_ratio(a: Decimal, b: Ratio<i128>, round: Round) -> Result<Decimal, MoneyError> {
         let numer = div_i128_ratio(a.mantissa(), b, round)?;
         Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
     }
@@ -542,11 +550,11 @@ mod decimal_scalar {
         }
     }
     #[cfg(feature = "rational")]
-    impl ScalarFor<Ratio<i128>> for Decimal {
-        fn mul(a: RatioParts, b: Self, round: Round) -> Result<RatioParts, MoneyError> {
+    impl ScalarFor<Dense<i128>> for Decimal {
+        fn mul(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
             mul_ratio_decimal(a, b, round)
         }
-        fn div(a: RatioParts, b: Self, round: Round) -> Result<RatioParts, MoneyError> {
+        fn div(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
             div_ratio_decimal(a, b, round)
         }
     }
@@ -559,7 +567,7 @@ mod decimal_scalar {
         }
     }
     #[cfg(feature = "rational")]
-    impl ScalarFor<Dec> for RatioParts {
+    impl ScalarFor<Dec> for Ratio<i128> {
         fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
             mul_dec_ratio(a, b, round)
         }
@@ -637,7 +645,7 @@ mod tests {
     #[cfg(feature = "rational")]
     #[test]
     fn fraction_rounds_with_num_den_math() {
-        let tax = RatioParts::new(875, 10_000).unwrap();
+        let tax = crate::ratio(875, 10_000).unwrap();
         assert_eq!(
             minor(1999).checked_mul(tax, Round::HalfUp).unwrap().minor(),
             175
@@ -646,7 +654,7 @@ mod tests {
             minor(1999).checked_mul(tax, Round::Down).unwrap().minor(),
             174
         );
-        let half = RatioParts::new(-5, 2).unwrap();
+        let half = crate::ratio(-5, 2).unwrap();
         assert_eq!(
             minor(1)
                 .checked_mul(half, Round::HalfCeiling)
@@ -668,7 +676,7 @@ mod tests {
     fn wide_fraction_product_then_div_fits() {
         let num = (1u128 << 65) + 1;
         let den = 1u128 << 65;
-        let f = RatioParts::new(num as i128, den).unwrap();
+        let f = crate::ratio(num as i128, den).unwrap();
         assert_eq!(
             minor(i64::MIN).checked_mul(f, Round::Down).unwrap().minor(),
             i64::MIN
@@ -679,7 +687,7 @@ mod tests {
         );
         assert_eq!(
             minor(i64::MAX)
-                .checked_mul(RatioParts::new(3, 5).unwrap(), Round::Down)
+                .checked_mul(crate::ratio(3, 5).unwrap(), Round::Down)
                 .unwrap()
                 .minor(),
             (i64::MAX / 5) * 3 + ((i64::MAX % 5) * 3) / 5

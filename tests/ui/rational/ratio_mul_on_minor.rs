@@ -1,7 +1,7 @@
-use karats::{RatioParts, Money, Usd};
+use karats::{Money, Usd};
 
 fn main() {
     let price = Money::<Usd>::from_minor(100);
-    let rate = RatioParts::new(1, 4).unwrap();
+    let rate = karats::ratio(1, 4).unwrap();
     let _ = price * rate;
 }

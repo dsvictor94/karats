@@ -19,21 +19,22 @@
 //! assert_eq!(Usd::INFO.code(), "USD");
 //! ```
 //!
-//! With the `rational` feature, [`RatioParts`] rates and the [`Ratio`] store are
-//! available:
+//! With the `rational` feature, [`num_rational::Ratio`] rates and the [`Dense`]
+//! store are available:
 //!
 //! ```
 //! # #[cfg(feature = "rational")]
 //! # {
-//! use karats::{define_currency, Money, RatioParts, Round};
+//! use karats::{define_currency, ratio, Dense, Money, Round};
 //!
 //! define_currency!(Usd, "USD", 2);
 //!
 //! let line = Money::<Usd>::from_minor(5_997);
 //! let tax = line
-//!     .checked_mul(RatioParts::new(875, 10_000).unwrap(), Round::HalfUp)
+//!     .checked_mul(ratio(875, 10_000).unwrap(), Round::HalfUp)
 //!     .unwrap();
 //! assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
+//! let _dense = Money::<Usd, Dense<i128>>::from_ratio(1, 2).unwrap();
 //! # }
 //! ```
 //!
@@ -90,7 +91,7 @@ pub use scalar::ScalarFor;
 pub use store::{Fixed, Minor, Store};
 
 #[cfg(feature = "rational")]
-pub use store::{Ratio, RatioParts};
+pub use store::{Dense, Ratio, ratio};
 
 #[cfg(feature = "decimal")]
 pub use store::Dec;

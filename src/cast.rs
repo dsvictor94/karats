@@ -9,9 +9,9 @@ use crate::round::{self, Half, Round};
 #[cfg(feature = "rational")]
 use crate::store::minor::scaled_ratio;
 #[cfg(feature = "rational")]
-use crate::store::ratio::RatioParts;
-#[cfg(feature = "rational")]
 use crate::wide::{self, mul_u128};
+#[cfg(feature = "rational")]
+use num_rational::Ratio;
 
 pub(crate) fn cast_i64_to_i64(
     raw: i64,
@@ -50,25 +50,25 @@ pub(crate) fn cast_i128_to_i128(
 }
 
 #[cfg(feature = "rational")]
-pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<RatioParts, MoneyError> {
+pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<Ratio<i128>, MoneyError> {
     let (num, den) = scaled_ratio(raw < 0, raw.unsigned_abs(), scale)?;
     // `scaled_ratio` may yield a `u128` den; reject limbs outside `Ratio<i128>`.
-    crate::store::ratio::normalize(num, den)
+    crate::store::dense::normalize(num, den)
 }
 
 #[cfg(feature = "rational")]
 pub(crate) fn ratio_to_int(
-    parts: RatioParts,
+    parts: Ratio<i128>,
     scale: u32,
     round: Round,
     to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    if parts.numerator() == 0 {
+    if crate::store::dense::numer(parts) == 0 {
         return Ok(0);
     }
-    let neg = parts.numerator() < 0;
-    let mag = parts.numerator().unsigned_abs();
-    let mut den = parts.denominator();
+    let neg = crate::store::dense::numer(parts) < 0;
+    let mag = crate::store::dense::numer(parts).unsigned_abs();
+    let mut den = crate::store::dense::denom(parts);
     let mut scale = scale;
     let twos = den.trailing_zeros().min(scale);
     if twos > 0 && twos < 128 {
