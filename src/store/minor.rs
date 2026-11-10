@@ -1022,19 +1022,39 @@ pub(crate) fn scaled_ratio(
     if mag == 0 {
         return Ok((0, 1));
     }
-    // Cancel factors of ten, then leftover factors of two and five, so
-    // `100 / 10^40` becomes `1 / 10^38` instead of overflowing the power.
+    // Cancel factors of ten so `100 / 10^40` becomes `1 / 10^38` instead of
+    // overflowing the power. A leftover factor of two is not a factor of ten:
+    // stripping `k` twos keeps `5^k` in the denominator, and stripping fives
+    // keeps the matching power of two.
     let tens = trailing_tens(mag).min(scale);
     mag /= crate::pow10::pow10_u128(tens)?;
     scale -= tens;
     let twos = mag.trailing_zeros().min(scale);
     mag >>= twos;
-    scale -= twos;
-    while scale > 0 && mag % 5 == 0 {
+    let mut fives = 0u32;
+    while fives < scale && mag % 5 == 0 {
         mag /= 5;
-        scale -= 1;
+        fives += 1;
     }
-    let den = crate::pow10::pow10_u128(scale)?;
+    let den = if scale <= 38 {
+        let mut den = crate::pow10::pow10_u128(scale)?;
+        den >>= twos;
+        for _ in 0..fives {
+            den /= 5;
+        }
+        den
+    } else {
+        // `10^scale` does not fit in `u128`. The reduced denominator is
+        // `2^(scale-twos) * 5^(scale-fives)`.
+        let mut den = 1u128;
+        for _ in 0..(scale - twos) {
+            den = den.checked_mul(2).ok_or(MoneyError::Overflow)?;
+        }
+        for _ in 0..(scale - fives) {
+            den = den.checked_mul(5).ok_or(MoneyError::Overflow)?;
+        }
+        den
+    };
     // `2^127` is `i128::MIN` when the amount is negative. A positive magnitude
     // that large still does not fit.
     let numer = crate::wide::fit_i128_u128(neg, mag)?;

@@ -82,24 +82,35 @@ pub(crate) fn neg_parts(a: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
 
 /// Multiply `parts` by an unreduced signed factor `±num_mag/den`.
 ///
-/// Uses `CheckedMul` after validating the factor into `Ratio<i128>`. Cross-cancel
-/// before multiply avoids false intermediate overflow for representable products.
+/// Cancel the factor against the amount before fitting either limb into
+/// `Ratio<i128>`. `2^126 / i128::MIN` is `-1/2`, but the inverted factor
+/// `1/2^127` does not fit until the shared power of two is removed.
 pub(crate) fn mul_parts_factor(
     parts: Ratio<i128>,
     num_neg: bool,
-    num_mag: u128,
-    den: u128,
+    mut num_mag: u128,
+    mut den: u128,
 ) -> Result<Ratio<i128>, MoneyError> {
     if den == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    if num_mag == 0 || *parts.numer() == 0 {
+    let (pn, pd_i) = parts.into_raw();
+    if num_mag == 0 || pn == 0 {
         return Ok(zero_ratio());
     }
+    let pd = pd_i as u128;
+    let g = gcd_u128(pn.unsigned_abs(), den);
+    let pn = div_exact_num(pn, g);
+    den /= g;
+    let g = gcd_u128(num_mag, pd);
+    num_mag /= g;
+    let pd = pd / g;
+    let g = gcd_u128(num_mag, den);
+    num_mag /= g;
+    den /= g;
     let factor_num = fit_i128_u128(num_neg, num_mag)?;
-    // Reduce the factor before `CheckedMul`. num-rational reduces only after the
-    // limb multiply, so an unreduced factor can overflow a product that fits.
     let factor = normalize(factor_num, den)?;
+    let parts = normalize(pn, pd)?;
     parts.checked_mul(&factor).ok_or(MoneyError::Overflow)
 }
 

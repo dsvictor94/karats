@@ -849,3 +849,10 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i64, SCALE>>
         format::parse_i64(text, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
     }
 }
+
+impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        format::parse_i128(text, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
+    }
+}

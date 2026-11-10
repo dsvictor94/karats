@@ -594,3 +594,57 @@ fn minor_i128_from_major_scales_in_i128() {
         Err(MoneyError::Overflow)
     );
 }
+
+#[test]
+fn fixed_i128_parse_roundtrip() {
+    for (value, scale_text) in [
+        (0i128, "0.0000"),
+        (1, "0.0001"),
+        (-1, "-0.0001"),
+        (12_345, "1.2345"),
+        (-12_345, "-1.2345"),
+        (10, "0.0010"),
+    ] {
+        let money = Money::<Jpy, Fixed<i128, 4>>::from_fixed(value);
+        let shown = money.to_string();
+        let amount = shown.split_once(' ').unwrap().1;
+        assert_eq!(amount, scale_text, "{shown}");
+        let back = amount.parse::<Money<Jpy, Fixed<i128, 4>>>().unwrap();
+        assert_eq!(back.fixed(), value);
+    }
+    assert_eq!(
+        "1.23456".parse::<Money<Jpy, Fixed<i128, 4>>>(),
+        Err(MoneyError::Inexact)
+    );
+
+    let min = Money::<Jpy, Fixed<i128, 0>>::from_fixed(i128::MIN);
+    let shown = min.to_string();
+    let amount = shown.split_once(' ').unwrap().1;
+    assert_eq!(
+        amount
+            .parse::<Money<Jpy, Fixed<i128, 0>>>()
+            .unwrap()
+            .fixed(),
+        i128::MIN
+    );
+    let max = Money::<Usd, Fixed<i128, 2>>::from_fixed(i128::MAX);
+    let shown = max.to_string();
+    let amount = shown.split_once(' ').unwrap().1;
+    assert_eq!(
+        amount
+            .parse::<Money<Usd, Fixed<i128, 2>>>()
+            .unwrap()
+            .fixed(),
+        i128::MAX
+    );
+    let min_scaled = Money::<Usd, Fixed<i128, 2>>::from_fixed(i128::MIN);
+    let shown = min_scaled.to_string();
+    let amount = shown.split_once(' ').unwrap().1;
+    assert_eq!(
+        amount
+            .parse::<Money<Usd, Fixed<i128, 2>>>()
+            .unwrap()
+            .fixed(),
+        i128::MIN
+    );
+}
