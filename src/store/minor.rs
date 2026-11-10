@@ -1035,14 +1035,9 @@ pub(crate) fn scaled_ratio(
         scale -= 1;
     }
     let den = crate::pow10::pow10_u128(scale)?;
-    let numer = if neg {
-        if mag > i128::MAX as u128 {
-            return Err(MoneyError::Overflow);
-        }
-        -(mag as i128)
-    } else {
-        i128::try_from(mag).map_err(|_| MoneyError::Overflow)?
-    };
+    // `2^127` is `i128::MIN` when the amount is negative. A positive magnitude
+    // that large still does not fit.
+    let numer = crate::wide::fit_i128_u128(neg, mag)?;
     Ok((numer, den))
 }
 

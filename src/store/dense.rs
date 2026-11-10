@@ -19,7 +19,7 @@ use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
 use crate::wide::fit_i128_u128;
-use crate::wide::{gcd_u128, mul_u128};
+use crate::wide::{fit_i128, gcd_u128, gcd_u256, mul_u128};
 
 /// Exact rational store (`safe-money` Dense). `I` is `i128` in v1.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -103,36 +103,37 @@ pub(crate) fn mul_parts_factor(
     parts.checked_mul(&factor).ok_or(MoneyError::Overflow)
 }
 
-fn trunc_quot(a: Ratio<i128>, b: Ratio<i128>) -> Result<i128, MoneyError> {
-    let (an_s, ad) = a.into_raw();
-    let (bn_s, bd) = b.into_raw();
+/// Remainder of `a / b`. Sign follows `a`, the same rule as Rust `%`.
+///
+/// `|a/b| = q + r / (|b.num| * a.den)`. The remainder is `± r / (a.den * b.den)`.
+/// `q` stays a wide integer, so an exact multiple is `0` even when `q` does not
+/// fit in `i128`.
+pub(crate) fn rem_parts(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
+    let (an_s, ad_i) = a.into_raw();
+    let (bn_s, bd_i) = b.into_raw();
     if bn_s == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    // |a/b| = |a.num| * b.den / (|b.num| * a.den), toward zero.
-    let an = an_s.unsigned_abs();
-    let bn = bn_s.unsigned_abs();
-    let neg = (an_s < 0) ^ (bn_s < 0);
-    let ad = ad as u128;
-    let bd = bd as u128;
-    if let (Some(numer), Some(denom)) = (an.checked_mul(bd), bn.checked_mul(ad)) {
-        if denom == 0 {
-            return Err(MoneyError::DivisionByZero);
-        }
-        return fit_i128_u128(neg, numer / denom);
+    if an_s == 0 {
+        return Ok(zero_ratio());
     }
-    let numer = mul_u128(an, bd);
-    let denom = mul_u128(bn, ad);
-    let (q, _) = numer.div_rem(denom)?;
-    crate::wide::fit_i128(neg, q)
-}
-
-pub(crate) fn rem_parts(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    let q = trunc_quot(a, b)?;
-    let q_neg = q < 0;
-    let q_mag = q.unsigned_abs();
-    let product = mul_parts_factor(b, q_neg, q_mag, 1)?;
-    CheckedSub::checked_sub(&a, &product).ok_or(MoneyError::Overflow)
+    let ad = ad_i as u128;
+    let bd = bd_i as u128;
+    let numer = mul_u128(an_s.unsigned_abs(), bd);
+    let denom = mul_u128(bn_s.unsigned_abs(), ad);
+    let (_, remainder) = numer.div_rem(denom)?;
+    if remainder.is_zero() {
+        return Ok(zero_ratio());
+    }
+    let scale = mul_u128(ad, bd);
+    let g = gcd_u256(remainder, scale);
+    let (num, num_rem) = remainder.div_rem(g)?;
+    let (den, den_rem) = scale.div_rem(g)?;
+    debug_assert!(num_rem.is_zero() && den_rem.is_zero());
+    if den.is_zero() || den.hi != 0 {
+        return Err(MoneyError::Overflow);
+    }
+    normalize(fit_i128(an_s < 0, num)?, den.lo)
 }
 
 impl<C: CurrencyKind> Money<C, Dense<i128>> {

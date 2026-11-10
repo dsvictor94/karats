@@ -2,7 +2,7 @@
 
 //! Source-verified edge cases for Ratio / num-rational boundaries.
 
-use karats::{Dense, Money, MoneyError, Round, Usd};
+use karats::{AnyMoney, Dense, Fixed, Jpy, Minor, Money, MoneyError, Round, Usd};
 use num_bigint::BigInt;
 use num_rational::BigRational;
 use num_traits::ToPrimitive;
@@ -31,6 +31,49 @@ fn min_sign_normalization_and_negation() {
     assert_eq!((*flipped.numer()), 1i128 << 126);
     assert_eq!((*flipped.denom()), 1);
     assert_eq!(*min_half.checked_sub(min_half).unwrap().ratio().numer(), 0);
+}
+
+fn assert_rem(an: i128, ad: u128, bn: i128, bd: u128, expect_n: i128, expect_d: u128) {
+    let left = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(an, ad).unwrap());
+    let right = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(bn, bd).unwrap());
+    let expect = karats::ratio(expect_n, expect_d).unwrap();
+    assert_eq!(left.checked_rem(right).unwrap().ratio(), expect);
+    let any_left: AnyMoney<Dense<i128>> = left.as_any();
+    let any_right = right.as_any();
+    assert_eq!(
+        any_left.checked_rem(&any_right).unwrap().container(),
+        expect
+    );
+}
+
+#[test]
+fn dense_rem_uses_wide_remainder_and_dividend_sign() {
+    assert_rem(i128::MAX, 1, 1, 2, 0, 1);
+    assert_rem(i128::MAX, 1, 2, 3, 1, 3);
+    assert_rem(5, 1, 3, 1, 2, 1);
+    assert_rem(-5, 1, 3, 1, -2, 1);
+    assert_rem(5, 1, -3, 1, 2, 1);
+    // 7/2 % 3/2 = 1/2. The wide remainder is 2/4 before reduction.
+    assert_rem(7, 2, 3, 2, 1, 2);
+}
+
+#[test]
+fn scale_zero_min_magnitude_fits_dense() {
+    let minor = Money::<Jpy, Minor<i128>>::from_minor(i128::MIN)
+        .to_dense()
+        .unwrap();
+    assert_eq!(
+        (*minor.ratio().numer(), *minor.ratio().denom()),
+        (i128::MIN, 1)
+    );
+
+    let fixed = Money::<Jpy, Fixed<i128, 0>>::from_fixed(i128::MIN)
+        .to_dense()
+        .unwrap();
+    assert_eq!(
+        (*fixed.ratio().numer(), *fixed.ratio().denom()),
+        (i128::MIN, 1)
+    );
 }
 
 #[test]

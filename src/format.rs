@@ -213,11 +213,13 @@ fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Ou
     if frac_placed < scale {
         acc = acc.mul_pow10(scale - frac_placed)?;
     }
-    if acc.is_zero() {
-        neg = false;
-    }
+    // A truncated zero still has a sign: "-0.5" is a negative half, not a
+    // positive one. Clear the sign only when the rounded magnitude is zero.
     if bump_tail(acc.is_odd(), neg, tail, round)? {
         acc = acc.add_one()?;
+    }
+    if acc.is_zero() {
+        neg = false;
     }
     acc.fit(neg)
 }
