@@ -345,6 +345,26 @@ fn dense_div_by_i128_min_cancels_before_fit() {
 }
 
 #[test]
+fn zero_divided_by_min_numerator_is_zero() {
+    // Denominators differ, so this used to reach `gcd(0, i128::MIN)` and
+    // panic in debug. `i128::MIN / 1` shares the denominator with zero and
+    // does not take that path.
+    let zero = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(0, 1).unwrap());
+    let min_odd = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(i128::MIN, 3).unwrap());
+    let ratio = zero.checked_ratio(min_odd).unwrap();
+    assert_eq!(ratio.into_raw(), (0, 1));
+    assert_eq!((zero / min_odd).into_raw(), (0, 1));
+
+    let any_zero = zero.as_any();
+    let any_min = min_odd.as_any();
+    assert_eq!(any_zero.checked_ratio(&any_min).unwrap().into_raw(), (0, 1));
+
+    assert_eq!(zero.checked_ratio(zero), Err(MoneyError::DivisionByZero));
+    let one = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(4, 2).unwrap());
+    assert_eq!(zero.checked_ratio(one).unwrap().into_raw(), (0, 1));
+}
+
+#[test]
 fn to_dense_and_to_minor_match_big_rational() {
     for minor in -64..=64i64 {
         let usd = Money::<Usd, Minor<i64>>::from_minor(minor)

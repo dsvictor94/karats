@@ -465,6 +465,24 @@ mod tests {
     }
 
     #[test]
+    fn overflowing_integer_is_overflow_even_when_inexact() {
+        // 2^64 does not fit in `u64`. Stop at the integer; do not scan a
+        // fraction to turn this into `Inexact`.
+        assert_eq!(
+            parse_i64("18446744073709551616.1", 0, Round::Unnecessary),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            parse_i64("18446744073709551616.1", 0, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            parse_i64("18446744073709551616", 0, Round::Unnecessary),
+            Err(MoneyError::Overflow)
+        );
+    }
+
+    #[test]
     fn rejects_junk() {
         for text in ["", "USD 1", "1,00", "1 00", "1.2.3", "-", ".", "1e2"] {
             assert_eq!(

@@ -177,6 +177,11 @@ impl<C: CurrencyKind> Money<C, Dense<i128>> {
         if *rhs.raw.numer() == 0 {
             return Err(MoneyError::DivisionByZero);
         }
+        // `0 / x` is zero. `Ratio::checked_div` reaches `gcd(0, i128::MIN)`,
+        // which panics in debug when the divisor numerator is `i128::MIN`.
+        if *self.raw.numer() == 0 {
+            return Ok(zero_ratio());
+        }
         self.raw.checked_div(&rhs.raw).ok_or(MoneyError::Overflow)
     }
     /// Empty input is zero in `C`.
@@ -311,6 +316,10 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
         self.same(rhs)?;
         if *rhs.raw.numer() == 0 {
             return Err(MoneyError::DivisionByZero);
+        }
+        // Same early return as `Money::checked_ratio`: skip `gcd(0, i128::MIN)`.
+        if *self.raw.numer() == 0 {
+            return Ok(zero_ratio());
         }
         self.raw.checked_div(&rhs.raw).ok_or(MoneyError::Overflow)
     }
