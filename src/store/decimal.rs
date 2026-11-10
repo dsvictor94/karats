@@ -1,33 +1,17 @@
 //! `rust_decimal::Decimal` store. Scale lives in the decimal, not in the currency.
 
 use core::fmt;
-#[cfg(feature = "rational")]
-use core::ops::Div;
 use core::ops::{Add, Mul, Neg, Sub};
 
 use super::Store;
-#[cfg(feature = "rational")]
-use super::minor::scaled_ratio;
 use super::sealed::Sealed;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::write_scaled;
 use crate::money::{AnyMoney, Money};
-#[cfg(feature = "rational")]
-use crate::pow10::pow10_u128;
-#[cfg(feature = "rational")]
-use crate::round;
 use crate::round::Round;
 use crate::scalar::ScalarFor;
-#[cfg(feature = "rational")]
-use crate::store::Dense;
-#[cfg(feature = "rational")]
-use crate::store::dense::normalize;
 use crate::store::{Fixed, Minor};
-#[cfg(feature = "rational")]
-use num_rational::Ratio;
-#[cfg(feature = "rational")]
-use num_traits::CheckedDiv;
 use rust_decimal::Decimal;
 
 /// Optional decimal store. Sixteen bytes. Enable the `decimal` feature.
@@ -45,22 +29,6 @@ fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
         return Err(MoneyError::DivisionByZero);
     }
     a.checked_rem(b).ok_or(MoneyError::Overflow)
-}
-
-#[cfg(feature = "rational")]
-fn ratio_dec(a: Decimal, b: Decimal) -> Result<Ratio<i128>, MoneyError> {
-    if b.is_zero() {
-        return Err(MoneyError::DivisionByZero);
-    }
-    let mantissa = a.mantissa();
-    let (n1, d1) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), a.scale())?;
-    let mantissa = b.mantissa();
-    let (n2, d2) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), b.scale())?;
-    // Both sides are reduced before `CheckedDiv`. An unreduced pair can overflow
-    // a quotient whose reduced limbs fit.
-    let left = normalize(n1, d1)?;
-    let right = normalize(n2, d2)?;
-    left.checked_div(&right).ok_or(MoneyError::Overflow)
 }
 
 impl<C: CurrencyKind> Money<C, Dec> {
@@ -87,10 +55,6 @@ impl<C: CurrencyKind> Money<C, Dec> {
     }
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         rem_dec(self.raw, rhs.raw).map(Self::from_raw)
-    }
-    #[cfg(feature = "rational")]
-    pub fn checked_ratio(self, rhs: Self) -> Result<Ratio<i128>, MoneyError> {
-        ratio_dec(self.raw, rhs.raw)
     }
     /// Empty input is zero in `C`.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
@@ -217,11 +181,6 @@ impl<'a> AnyMoney<'a, Dec> {
     pub fn checked_mul_exact<S: ScalarFor<Dec>>(&self, scalar: S) -> Result<Self, MoneyError> {
         self.checked_mul(scalar, Round::Unnecessary)
     }
-    #[cfg(feature = "rational")]
-    pub fn checked_ratio(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Ratio<i128>, MoneyError> {
-        self.same(rhs)?;
-        ratio_dec(self.raw, rhs.raw)
-    }
     pub fn checked_rem(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         rem_dec(self.raw, rhs.raw).map(|raw| Self {
@@ -275,14 +234,6 @@ impl<C: CurrencyKind> Neg for Money<C, Dec> {
     }
 }
 
-#[cfg(feature = "rational")]
-impl<C: CurrencyKind> Div for Money<C, Dec> {
-    type Output = Ratio<i128>;
-    fn div(self, rhs: Self) -> Ratio<i128> {
-        self.checked_ratio(rhs).expect("money division failed")
-    }
-}
-
 impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
     type Output = Self;
     fn mul(self, rhs: i64) -> Self {
@@ -330,23 +281,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
         Ok(Money::from_raw(raw))
     }
 
-    #[cfg(feature = "rational")]
-    pub fn to_dense(self) -> Result<Money<C, Dense<i128>>, MoneyError> {
-        {
-            let mantissa = self.raw.mantissa();
-            let (num, den) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), self.raw.scale())?;
-            Ok(Money::from_raw(normalize(num, den)?))
-        }
-    }
-
     pub fn to_dec(self) -> Result<Money<C, Dec>, MoneyError> {
         Ok(self)
-    }
-
-    #[cfg(feature = "rational")]
-    pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
-        let left = self.to_dense()?;
-        Ok(left.ratio() == other.ratio())
     }
 }
 
@@ -383,51 +319,9 @@ impl<'a> AnyMoney<'a, Dec> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
-    #[cfg(feature = "rational")]
-    pub fn to_dense(&self) -> Result<AnyMoney<'a, Dense<i128>>, MoneyError> {
-        {
-            let mantissa = self.raw.mantissa();
-            let (num, den) = scaled_ratio(mantissa < 0, mantissa.unsigned_abs(), self.raw.scale())?;
-            Ok(AnyMoney::new(self.currency, normalize(num, den)?))
-        }
-    }
-
     pub fn to_dec(&self) -> Result<AnyMoney<'a, Dec>, MoneyError> {
         Ok(*self)
     }
-}
-
-#[cfg(feature = "rational")]
-pub(crate) fn decimal_from_ratio(
-    parts: Ratio<i128>,
-    scale: u8,
-    round: Round,
-) -> Result<Decimal, MoneyError> {
-    let factor = pow10_u128(u32::from(scale))?;
-    // num/den * 10^scale → round once onto the decimal mantissa.
-    let (num, den_i) = parts.into_raw();
-    let den = den_i as u128;
-    if num == 0 {
-        return Decimal::try_from_i128_with_scale(0, u32::from(scale))
-            .map_err(|_| MoneyError::Overflow);
-    }
-    let neg = num < 0;
-    let mut n = num.unsigned_abs();
-    let mut d = den;
-    let g = crate::wide::gcd_u128(n, d);
-    n /= g;
-    d /= g;
-    let g = crate::wide::gcd_u128(factor, d);
-    let factor = factor / g;
-    d /= g;
-    let scaled = if n <= u128::MAX / factor {
-        let prod = n * factor;
-        round::finish_i128(neg, prod / d, prod % d, d, round)?
-    } else {
-        let (quot, rem) = crate::wide::mul_u128(n, factor).div_rem_u128(d)?;
-        round::finish_u256(neg, quot, rem, d, round)?
-    };
-    Decimal::try_from_i128_with_scale(scaled, u32::from(scale)).map_err(|_| MoneyError::Overflow)
 }
 
 pub(crate) fn decimal_to_int(raw: Decimal, to_scale: u8, round: Round) -> Result<i128, MoneyError> {

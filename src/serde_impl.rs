@@ -2,7 +2,7 @@
 //!
 //! The amount string keeps the store's scale, including trailing zeros.
 //! Deserialization does not round: the fractional length must already match.
-//! [`crate::BrandedCurrency`] and [`crate::Dense`] are not serde types.
+//! [`crate::BrandedCurrency`] is not a serde type.
 
 use alloc::string::String;
 

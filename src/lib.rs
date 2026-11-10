@@ -19,31 +19,24 @@
 //! assert_eq!(Usd::INFO.code(), "USD");
 //! ```
 //!
-//! With the `rational` feature, [`num_rational::Ratio`] rates and the [`Dense`]
-//! store are available (same shape as `decimal` / [`Dec`](store::Dec)):
-//!
-//! ```
-//! # #[cfg(feature = "rational")]
-//! # {
-//! use karats::{define_currency, ratio, Dense, Money, Round};
-//!
-//! define_currency!(Usd, "USD", 2);
-//!
-//! let line = Money::<Usd>::from_minor(5_997);
-//! let tax = line
-//!     .checked_mul(ratio(875, 10_000).unwrap(), Round::HalfUp)
-//!     .unwrap();
-//! assert_eq!(line.checked_add(tax).unwrap().minor(), 6_522);
-//! let _dense = Money::<Usd, Dense<i128>>::from_ratio(ratio(1, 2).unwrap());
-//! # }
-//! ```
-//!
-//! Two amounts do not multiply. `*` is scalar multiplication.
+//! Two amounts do not multiply or divide. `*` is scalar multiplication by `i64`.
 //!
 //! ```compile_fail
 //! use karats::{Money, Usd};
 //! let price = Money::<Usd>::from_minor(10);
 //! let _ = price * price;
+//! ```
+//!
+//! ```compile_fail
+//! use karats::{Money, Usd};
+//! let price = Money::<Usd>::from_minor(10);
+//! let _ = price / price;
+//! ```
+//!
+//! ```compile_fail
+//! use karats::{Money, Usd};
+//! let price = Money::<Usd>::from_minor(10);
+//! let _ = price / 2;
 //! ```
 
 #![no_std]
@@ -89,9 +82,6 @@ pub use money::{AnyMoney, Money};
 pub use round::Round;
 pub use scalar::ScalarFor;
 pub use store::{Fixed, Minor, Store};
-
-#[cfg(feature = "rational")]
-pub use store::{Dense, ratio};
 
 #[cfg(feature = "decimal")]
 pub use store::Dec;

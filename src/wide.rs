@@ -1,11 +1,9 @@
 //! 256-bit helpers for multiply-then-divide. Not part of the public API.
 //!
-//! Several helpers are only reached from the `rational` / `decimal` feature
-//! paths; without those features they are unused on purpose.
+//! Several helpers are only reached from the `decimal` feature paths; without
+//! that feature they are unused on purpose.
 
-// Ratio-store helpers are unused without `rational`; decimal scalar paths still
-// need a subset of this module.
-#![cfg_attr(not(feature = "rational"), allow(dead_code))]
+#![cfg_attr(not(feature = "decimal"), allow(dead_code))]
 
 use crate::error::MoneyError;
 
@@ -44,19 +42,6 @@ impl U256 {
         } else {
             self.hi |= 1 << (i - 128);
         }
-    }
-
-    const fn shl1(self) -> Self {
-        Self {
-            hi: (self.hi << 1) | (self.lo >> 127),
-            lo: self.lo << 1,
-        }
-    }
-
-    pub(crate) const fn wrapping_sub(self, rhs: Self) -> Self {
-        let (lo, borrow) = self.lo.overflowing_sub(rhs.lo);
-        let hi = self.hi.wrapping_sub(rhs.hi).wrapping_sub(borrow as u128);
-        Self { hi, lo }
     }
 
     pub(crate) fn checked_add_u128(self, x: u128) -> Result<Self, MoneyError> {
@@ -119,48 +104,6 @@ impl U256 {
         }
         Ok((q, r))
     }
-
-    pub(crate) fn div_rem(self, d: Self) -> Result<(Self, Self), MoneyError> {
-        if d.is_zero() {
-            return Err(MoneyError::DivisionByZero);
-        }
-        if d.hi == 0 {
-            let (q, r) = self.div_rem_u128(d.lo)?;
-            return Ok((q, Self::from_u128(r)));
-        }
-        // Binary long division. The remainder needs two bits above the 256-bit
-        // limb: a divisor greater than 2^255 makes `2*r` reach bit 257.
-        let msb = if self.hi == 0 {
-            127u32.saturating_sub(self.lo.leading_zeros())
-        } else {
-            255u32.saturating_sub(self.hi.leading_zeros())
-        };
-        let mut q = Self::ZERO;
-        let mut extra: u32 = 0;
-        let mut r = Self::ZERO;
-        for i in (0..=msb).rev() {
-            let shift_out = u32::from(r.hi >> 127 == 1);
-            extra = (extra << 1) | shift_out;
-            r = r.shl1();
-            if self.bit(i) {
-                r.lo |= 1;
-            }
-            if extra > 0 || r >= d {
-                sub_wide(&mut extra, &mut r, d);
-                q.set_bit(i);
-            }
-        }
-        Ok((q, r))
-    }
-}
-
-fn sub_wide(extra: &mut u32, r: &mut U256, d: U256) {
-    if *r >= d {
-        *r = r.wrapping_sub(d);
-    } else {
-        *r = r.wrapping_sub(d);
-        *extra -= 1;
-    }
 }
 
 pub(crate) fn mul_u128(a: u128, b: u128) -> U256 {
@@ -180,31 +123,9 @@ pub(crate) fn mul_u128(a: u128, b: u128) -> U256 {
     U256 { hi, lo }
 }
 
-pub(crate) fn pow10(exp: u32) -> Result<U256, MoneyError> {
-    if exp > 77 {
-        return Err(MoneyError::Overflow);
-    }
-    let mut acc = U256::from_u128(1);
-    for _ in 0..exp {
-        acc = acc.mul_u128(10)?;
-    }
-    Ok(acc)
-}
-
 pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     while b != 0 {
         let r = a % b;
-        a = b;
-        b = r;
-    }
-    a
-}
-
-pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> U256 {
-    while !b.is_zero() {
-        let Ok((_, r)) = a.div_rem(b) else {
-            break;
-        };
         a = b;
         b = r;
     }
@@ -351,45 +272,5 @@ mod tests {
         let (q, r) = U256 { hi: 1, lo: 0 }.div_rem_u128(2).unwrap();
         assert_eq!(q, U256::from_u128(1 << 127));
         assert_eq!(r, 0);
-    }
-
-    #[test]
-    fn div_rem_large_divisor() {
-        // 3 * 2^200 + 5 divided by 2^200 is 3 remainder 5.
-        let divisor = U256 { hi: 1 << 72, lo: 0 };
-        let numer = U256 {
-            hi: 3 * (1 << 72),
-            lo: 5,
-        };
-        let (q, r) = numer.div_rem(divisor).unwrap();
-        assert_eq!(q, U256::from_u128(3));
-        assert_eq!(r, U256::from_u128(5));
-        let (q, r) = U256 {
-            hi: u128::MAX,
-            lo: u128::MAX,
-        }
-        .div_rem(U256 {
-            hi: 1 << 127,
-            lo: 0,
-        })
-        .unwrap();
-        assert!(
-            r < U256 {
-                hi: 1 << 127,
-                lo: 0
-            }
-        );
-        let _ = q;
-    }
-
-    #[test]
-    fn pow10_known() {
-        assert_eq!(pow10(0).unwrap(), U256::from_u128(1));
-        assert_eq!(
-            pow10(18).unwrap(),
-            U256::from_u128(1_000_000_000_000_000_000)
-        );
-        assert!(pow10(39).is_ok());
-        assert!(pow10(78).is_err());
     }
 }
