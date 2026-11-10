@@ -13,42 +13,6 @@ use crate::wide::{self, mul_u128};
 #[cfg(feature = "rational")]
 use num_rational::Ratio;
 
-pub(crate) fn cast_i64_to_i64(
-    raw: i64,
-    from: u32,
-    to: u32,
-    round: Round,
-) -> Result<i64, MoneyError> {
-    rescale_i64(raw, from, to, round)
-}
-
-pub(crate) fn cast_i64_to_i128(
-    raw: i64,
-    from: u32,
-    to: u32,
-    round: Round,
-) -> Result<i128, MoneyError> {
-    rescale_i64_to_i128(raw, from, to, round)
-}
-
-pub(crate) fn cast_i128_to_i64(
-    raw: i128,
-    from: u32,
-    to: u32,
-    round: Round,
-) -> Result<i64, MoneyError> {
-    i64::try_from(rescale_i128(raw, from, to, round)?).map_err(|_| MoneyError::Overflow)
-}
-
-pub(crate) fn cast_i128_to_i128(
-    raw: i128,
-    from: u32,
-    to: u32,
-    round: Round,
-) -> Result<i128, MoneyError> {
-    rescale_i128(raw, from, to, round)
-}
-
 #[cfg(feature = "rational")]
 pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<Ratio<i128>, MoneyError> {
     let (num, den) = scaled_ratio(raw < 0, raw.unsigned_abs(), scale)?;
@@ -61,14 +25,14 @@ pub(crate) fn ratio_to_int(
     parts: Ratio<i128>,
     scale: u32,
     round: Round,
-    to_i64: bool,
 ) -> Result<i128, MoneyError> {
-    if crate::store::dense::numer(parts) == 0 {
+    let (num, den_i) = parts.into_raw();
+    if num == 0 {
         return Ok(0);
     }
-    let neg = crate::store::dense::numer(parts) < 0;
-    let mag = crate::store::dense::numer(parts).unsigned_abs();
-    let mut den = crate::store::dense::denom(parts);
+    let neg = num < 0;
+    let mag = num.unsigned_abs();
+    let mut den = den_i as u128;
     let mut scale = scale;
     let twos = den.trailing_zeros().min(scale);
     if twos > 0 && twos < 128 {
@@ -79,14 +43,7 @@ pub(crate) fn ratio_to_int(
         den /= 5;
         scale -= 1;
     }
-    let rounded = mul_pow10_div(neg, mag, scale, den, round)?;
-    if to_i64 {
-        i64::try_from(rounded)
-            .map(i128::from)
-            .map_err(|_| MoneyError::Overflow)
-    } else {
-        Ok(rounded)
-    }
+    mul_pow10_div(neg, mag, scale, den, round)
 }
 
 /// Change scale by an exact power of ten. The result has to fit in `i64`.
@@ -105,9 +62,9 @@ pub(crate) fn rescale_i64(value: i64, from: u32, to: u32, round: Round) -> Resul
     // Every `|i64|` is strictly less than `10^19`, so the quotient is 0.
     let neg = value < 0;
     let half = if exp == 19 {
-        round::half_u64(
-            value.unsigned_abs(),
-            pow10_u64(19).expect("10^19 fits in u64"),
+        round::half_u128(
+            u128::from(value.unsigned_abs()),
+            u128::from(pow10_u64(19).expect("10^19 fits in u64")),
         )
     } else {
         Half::Less
@@ -180,7 +137,7 @@ pub(crate) fn div_i64_native(a: i64, b: i64, round: Round) -> Result<i64, MoneyE
         (quot & 1) != 0,
         neg,
         round,
-        round::half_u64(rem.unsigned_abs(), b.unsigned_abs()),
+        round::half_u128(u128::from(rem.unsigned_abs()), u128::from(b.unsigned_abs())),
     )?;
     if !bump {
         return Ok(quot);

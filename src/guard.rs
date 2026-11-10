@@ -135,12 +135,8 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         money: &Money<BrandedCurrency<'id>, Dense<i128>>,
     ) -> alloc::string::String {
         let _ = self;
-        let parts = money.ratio();
-        alloc::format!(
-            "{}/{}",
-            crate::store::dense::numer(parts),
-            crate::store::dense::denom(parts)
-        )
+        let (num, den) = money.ratio().into_raw();
+        alloc::format!("{num}/{den}")
     }
 
     #[cfg(all(feature = "alloc", feature = "decimal"))]
@@ -183,7 +179,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         any: &AnyMoney<'_, R>,
     ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError> {
         self.matches(any.currency())?;
-        Ok(Money::from_raw(*any.container()))
+        Ok(Money::from_raw(any.container()))
     }
 
     pub fn to_any<R: Store>(&self, money: Money<BrandedCurrency<'id>, R>) -> AnyMoney<'a, R> {
@@ -204,7 +200,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::cast_i64_to_i64(
+        let wide = crate::cast::rescale_i64(
             money.minor_units(),
             u32::from(self.currency.scale()),
             u32::from(SCALE),
@@ -229,7 +225,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::cast_i64_to_i64(
+        let wide = crate::cast::rescale_i64(
             money.minor_units(),
             u32::from(SRC),
             u32::from(self.currency.scale()),
@@ -248,7 +244,6 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
             money.minor_units(),
             u32::from(self.currency.scale()),
             round,
-            true,
         )?;
         Ok(Money::from_raw(
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,

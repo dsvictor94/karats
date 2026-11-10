@@ -4,7 +4,6 @@
 //! pattern as [`super::Dec`] / `rust_decimal::Decimal`. Add/sub/mul/div use
 //! `num_traits` checked ops on that raw type, like the other stores.
 
-use core::cmp::Ordering;
 use core::fmt;
 use core::marker::PhantomData;
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -20,7 +19,7 @@ use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
 use crate::wide::fit_i128_u128;
-use crate::wide::{cross_cmp, gcd_u128, mul_u128};
+use crate::wide::{gcd_u128, mul_u128};
 
 /// Exact rational store (`safe-money` Dense). `I` is `i128` in v1.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -51,29 +50,6 @@ pub(crate) fn zero_ratio() -> Ratio<i128> {
     Ratio::new_raw(0, 1)
 }
 
-pub(crate) fn numer(r: Ratio<i128>) -> i128 {
-    *r.numer()
-}
-
-pub(crate) fn denom(r: Ratio<i128>) -> u128 {
-    *r.denom() as u128
-}
-
-pub(crate) fn checked_sub_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    CheckedSub::checked_sub(&a, &b).ok_or(MoneyError::Overflow)
-}
-
-pub(crate) fn checked_mul_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    a.checked_mul(&b).ok_or(MoneyError::Overflow)
-}
-
-pub(crate) fn checked_div_ratio(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    if numer(b) == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    a.checked_div(&b).ok_or(MoneyError::Overflow)
-}
-
 pub(crate) fn normalize(num: i128, den: u128) -> Result<Ratio<i128>, MoneyError> {
     if den == 0 {
         return Err(MoneyError::InvalidFraction);
@@ -99,8 +75,9 @@ const fn div_exact_num(num: i128, g: u128) -> i128 {
 
 pub(crate) fn neg_parts(a: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
     // Match integer stores: `i128::MIN` has no representable negation.
-    let num = numer(a).checked_neg().ok_or(MoneyError::Overflow)?;
-    Ok(new_reduced(num, denom(a)))
+    let (num, den) = a.into_raw();
+    let num = num.checked_neg().ok_or(MoneyError::Overflow)?;
+    Ok(new_reduced(num, den as u128))
 }
 
 /// Multiply `parts` by an unreduced signed factor `±num_mag/den`.
@@ -116,30 +93,36 @@ pub(crate) fn mul_parts_factor(
     if den == 0 {
         return Err(MoneyError::DivisionByZero);
     }
-    if num_mag == 0 || numer(parts) == 0 {
+    if num_mag == 0 || *parts.numer() == 0 {
         return Ok(zero_ratio());
     }
     let factor_num = fit_i128_u128(num_neg, num_mag)?;
+    // Reduce the factor before `CheckedMul`. num-rational reduces only after the
+    // limb multiply, so an unreduced factor can overflow a product that fits.
     let factor = normalize(factor_num, den)?;
-    checked_mul_ratio(parts, factor)
+    parts.checked_mul(&factor).ok_or(MoneyError::Overflow)
 }
 
 fn trunc_quot(a: Ratio<i128>, b: Ratio<i128>) -> Result<i128, MoneyError> {
-    if numer(b) == 0 {
+    let (an_s, ad) = a.into_raw();
+    let (bn_s, bd) = b.into_raw();
+    if bn_s == 0 {
         return Err(MoneyError::DivisionByZero);
     }
     // |a/b| = |a.num| * b.den / (|b.num| * a.den), toward zero.
-    let an = numer(a).unsigned_abs();
-    let bn = numer(b).unsigned_abs();
-    let neg = (numer(a) < 0) ^ (numer(b) < 0);
-    if let (Some(numer), Some(denom)) = (an.checked_mul(denom(b)), bn.checked_mul(denom(a))) {
+    let an = an_s.unsigned_abs();
+    let bn = bn_s.unsigned_abs();
+    let neg = (an_s < 0) ^ (bn_s < 0);
+    let ad = ad as u128;
+    let bd = bd as u128;
+    if let (Some(numer), Some(denom)) = (an.checked_mul(bd), bn.checked_mul(ad)) {
         if denom == 0 {
             return Err(MoneyError::DivisionByZero);
         }
         return fit_i128_u128(neg, numer / denom);
     }
-    let numer = mul_u128(an, denom(b));
-    let denom = mul_u128(bn, denom(a));
+    let numer = mul_u128(an, bd);
+    let denom = mul_u128(bn, ad);
     let (q, _) = numer.div_rem(denom)?;
     crate::wide::fit_i128(neg, q)
 }
@@ -149,23 +132,7 @@ pub(crate) fn rem_parts(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, M
     let q_neg = q < 0;
     let q_mag = q.unsigned_abs();
     let product = mul_parts_factor(b, q_neg, q_mag, 1)?;
-    checked_sub_ratio(a, product)
-}
-
-fn ratio_of(a: Ratio<i128>, b: Ratio<i128>) -> Result<Ratio<i128>, MoneyError> {
-    checked_div_ratio(a, b)
-}
-
-pub(crate) fn same_value(a: Ratio<i128>, b: Ratio<i128>) -> bool {
-    let (n1, d1) = (numer(a), denom(a));
-    let (n2, d2) = (numer(b), denom(b));
-    if n1 == 0 && n2 == 0 {
-        return true;
-    }
-    if (n1 < 0) != (n2 < 0) {
-        return false;
-    }
-    cross_cmp(n1.unsigned_abs(), d1, n2.unsigned_abs(), d2) == Ordering::Equal
+    CheckedSub::checked_sub(&a, &product).ok_or(MoneyError::Overflow)
 }
 
 impl<C: CurrencyKind> Money<C, Dense<i128>> {
@@ -195,7 +162,10 @@ impl<C: CurrencyKind> Money<C, Dense<i128>> {
         rem_parts(self.raw, rhs.raw).map(Self::from_raw)
     }
     pub fn checked_ratio(self, rhs: Self) -> Result<Ratio<i128>, MoneyError> {
-        ratio_of(self.raw, rhs.raw)
+        if *rhs.raw.numer() == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        self.raw.checked_div(&rhs.raw).ok_or(MoneyError::Overflow)
     }
     /// Empty input is zero in `C`.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
@@ -206,19 +176,19 @@ impl<C: CurrencyKind> Money<C, Dense<i128>> {
         Ok(acc)
     }
     pub fn is_zero(self) -> bool {
-        numer(self.raw) == 0
+        *self.raw.numer() == 0
     }
     pub fn is_positive(self) -> bool {
-        numer(self.raw) > 0
+        *self.raw.numer() > 0
     }
     pub fn is_negative(self) -> bool {
-        numer(self.raw) < 0
+        *self.raw.numer() < 0
     }
     pub fn signum(self) -> i8 {
-        numer(self.raw).signum() as i8
+        self.raw.numer().signum() as i8
     }
     pub fn abs(self) -> Result<Self, MoneyError> {
-        if numer(self.raw) < 0 {
+        if *self.raw.numer() < 0 {
             neg_parts(self.raw).map(Self::from_raw)
         } else {
             Ok(self)
@@ -259,7 +229,8 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dense<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(C::INFO.code())?;
         f.write_str(" ")?;
-        write!(f, "{}/{}", numer(self.raw), denom(self.raw))
+        let (num, den) = self.raw.into_raw();
+        write!(f, "{num}/{den}")
     }
 }
 
@@ -326,7 +297,10 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
         rhs: &AnyMoney<'_, Dense<i128>>,
     ) -> Result<Ratio<i128>, MoneyError> {
         self.same(rhs)?;
-        ratio_of(self.raw, rhs.raw)
+        if *rhs.raw.numer() == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        self.raw.checked_div(&rhs.raw).ok_or(MoneyError::Overflow)
     }
     pub fn checked_rem(&self, rhs: &AnyMoney<'_, Dense<i128>>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
@@ -356,7 +330,8 @@ impl fmt::Display for AnyMoney<'_, Dense<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
-        write!(f, "{}/{}", numer(self.raw), denom(self.raw))
+        let (num, den) = self.raw.into_raw();
+        write!(f, "{num}/{den}")
     }
 }
 
@@ -440,14 +415,14 @@ impl<C: CurrencyKind> Mul<Money<C, Dense<i128>>> for rust_decimal::Decimal {
 
 impl<C: StaticCurrency> Money<C, Dense<i128>> {
     pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round, true)?;
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round)?;
         Ok(Money::from_raw(
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
         ))
     }
 
     pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
-        let raw = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round, false)?;
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(C::INFO.scale()), round)?;
         Ok(Money::from_raw(raw))
     }
 
@@ -455,7 +430,7 @@ impl<C: StaticCurrency> Money<C, Dense<i128>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, true)?;
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round)?;
         Ok(Money::from_raw(
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
         ))
@@ -465,12 +440,13 @@ impl<C: StaticCurrency> Money<C, Dense<i128>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError> {
-        let raw = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, false)?;
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round)?;
         Ok(Money::from_raw(raw))
     }
 
     pub fn to_dense(self) -> Result<Money<C, Dense<i128>>, MoneyError> {
-        let parts = normalize(numer(self.raw), denom(self.raw))?;
+        let (num, den) = self.raw.into_raw();
+        let parts = normalize(num, den as u128)?;
         Ok(Money::from_raw(parts))
     }
 
@@ -481,15 +457,13 @@ impl<C: StaticCurrency> Money<C, Dense<i128>> {
     }
 
     pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
-        let left = self.to_dense()?;
-        Ok(same_value(left.ratio(), other.ratio()))
+        Ok(self.ratio() == other.ratio())
     }
 }
 
 impl<'a> AnyMoney<'a, Dense<i128>> {
     pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
-        let wide =
-            crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round, true)?;
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round)?;
         Ok(AnyMoney::new(
             self.currency,
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
@@ -497,8 +471,7 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
     }
 
     pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
-        let raw =
-            crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round, false)?;
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(self.currency.scale()), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 
@@ -506,7 +479,7 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
         &self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, true)?;
+        let wide = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round)?;
         Ok(AnyMoney::new(
             self.currency,
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
@@ -517,12 +490,13 @@ impl<'a> AnyMoney<'a, Dense<i128>> {
         &self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
-        let raw = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round, false)?;
+        let raw = crate::cast::ratio_to_int(self.raw, u32::from(SCALE), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 
     pub fn to_dense(&self) -> Result<AnyMoney<'a, Dense<i128>>, MoneyError> {
-        let parts = normalize(numer(self.raw), denom(self.raw))?;
+        let (num, den) = self.raw.into_raw();
+        let parts = normalize(num, den as u128)?;
         Ok(AnyMoney::new(self.currency, parts))
     }
 
@@ -540,19 +514,15 @@ mod tests {
 
     #[test]
     fn reduces_and_rejects_zero() {
-        let f = ratio(875, 10_000).unwrap();
-        assert_eq!(numer(f), 7);
-        assert_eq!(denom(f), 80);
+        assert_eq!(ratio(875, 10_000).unwrap().into_raw(), (7, 80));
         assert_eq!(ratio(1, 0), Err(MoneyError::InvalidFraction));
-        assert_eq!(denom(ratio(0, 5).unwrap()), 1);
-        assert_eq!(numer(ratio(-2, 4).unwrap()), -1);
+        assert_eq!(ratio(0, 5).unwrap().into_raw(), (0, 1));
+        assert_eq!(ratio(-2, 4).unwrap().into_raw(), (-1, 2));
     }
 
     #[test]
     fn reduces_before_denominator_bound_check() {
-        let f = ratio(i128::MIN, 1u128 << 127).unwrap();
-        assert_eq!(numer(f), -1);
-        assert_eq!(denom(f), 1);
+        assert_eq!(ratio(i128::MIN, 1u128 << 127).unwrap().into_raw(), (-1, 1));
         assert_eq!(ratio(1, 1u128 << 127), Err(MoneyError::Overflow));
     }
 
@@ -571,8 +541,7 @@ mod tests {
         let a = normalize(1, 2).unwrap();
         let b = normalize(1, 3).unwrap();
         let sum = CheckedAdd::checked_add(&a, &b).unwrap();
-        assert_eq!(numer(sum), 5);
-        assert_eq!(denom(sum), 6);
+        assert_eq!(sum.into_raw(), (5, 6));
     }
 
     #[test]
@@ -580,8 +549,8 @@ mod tests {
         let half = normalize(i128::MAX, 2).unwrap();
         // Same refusal as `Ratio::checked_add` when intermediates overflow.
         assert!(CheckedAdd::checked_add(&half, &half).is_none());
-        let zero = checked_sub_ratio(half, half).unwrap();
-        assert_eq!(numer(zero), 0);
+        let zero = CheckedSub::checked_sub(&half, &half).unwrap();
+        assert_eq!(zero.into_raw(), (0, 1));
     }
 
     #[test]
@@ -590,9 +559,8 @@ mod tests {
         assert_eq!(neg_parts(min), Err(MoneyError::Overflow));
         let min_half = normalize(i128::MIN, 2).unwrap();
         let flipped = neg_parts(min_half).unwrap();
-        assert_eq!(numer(flipped), 1i128 << 126);
-        assert_eq!(denom(flipped), 1);
-        let zero = checked_sub_ratio(min_half, min_half).unwrap();
-        assert_eq!(numer(zero), 0);
+        assert_eq!(flipped.into_raw(), (1i128 << 126, 1));
+        let zero = CheckedSub::checked_sub(&min_half, &min_half).unwrap();
+        assert_eq!(*zero.numer(), 0);
     }
 }

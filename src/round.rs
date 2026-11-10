@@ -40,21 +40,6 @@ pub(crate) enum Half {
 }
 
 /// `2 * rem ? den`, without computing `2 * rem`.
-pub(crate) fn half_u64(rem: u64, den: u64) -> Half {
-    match rem.cmp(&(den / 2)) {
-        core::cmp::Ordering::Less => Half::Less,
-        core::cmp::Ordering::Greater => Half::Greater,
-        core::cmp::Ordering::Equal => {
-            if den % 2 == 0 {
-                Half::Equal
-            } else {
-                Half::Less
-            }
-        }
-    }
-}
-
-/// `2 * rem ? den`, without computing `2 * rem`.
 pub(crate) fn half_u128(rem: u128, den: u128) -> Half {
     match rem.cmp(&(den / 2)) {
         core::cmp::Ordering::Less => Half::Less,
@@ -118,20 +103,8 @@ pub(crate) fn finish_i64(
     den: u128,
     round: Round,
 ) -> Result<i64, MoneyError> {
-    let mag = if rem != 0 {
-        let bump = should_bump((quot & 1) == 1, neg, round, half_u128(rem, den))?;
-        if bump {
-            quot.checked_add(1).ok_or(MoneyError::Overflow)?
-        } else {
-            quot
-        }
-    } else {
-        quot
-    };
-    if mag > u128::from(u64::MAX) {
-        return Err(MoneyError::Overflow);
-    }
-    crate::wide::fit_i64_u64(neg, mag as u64)
+    let wide = finish_i128(neg, quot, rem, den, round)?;
+    i64::try_from(wide).map_err(|_| MoneyError::Overflow)
 }
 
 /// Apply [`should_bump`] to an unsigned truncated quotient and fit `i128`.

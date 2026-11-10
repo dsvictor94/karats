@@ -9,8 +9,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use karats::Dense;
 use karats::{
     AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round,
-    StaticCurrency, Usd,
+    StaticCurrency, Usd, define_currency,
 };
+
+define_currency!(Fine19, "FN19", 19);
+define_currency!(Wide38, "WD38", 38);
 
 fn usd(minor: i64) -> Money<Usd> {
     Money::<Usd>::from_minor(minor)
@@ -178,16 +181,16 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 #[test]
 fn anymoney_checked_arithmetic_checks_currency() {
     let row = usd(1_999).as_any();
-    assert_eq!(row.checked_mul_exact(2i64).unwrap().container(), &3_998);
+    assert_eq!(row.checked_mul_exact(2i64).unwrap().container(), 3_998);
     let eur = Money::<Eur>::from_minor(1).as_any();
     assert_eq!(row.checked_add(&eur), Err(MoneyError::CurrencyMismatch));
     let sum = AnyMoney::<Minor<i64>>::checked_sum(*Usd::INFO, [row, usd(1).as_any()]).unwrap();
-    assert_eq!(sum.container(), &2_000);
+    assert_eq!(sum.container(), 2_000);
     let zero = AnyMoney::<Minor<i64>>::checked_sum(*Usd::INFO, []).unwrap();
-    assert_eq!(zero.container(), &0);
+    assert_eq!(zero.container(), 0);
     let mut parts = [row, row];
     row.allocate_into(&[70, 30], &mut parts).unwrap();
-    assert_eq!(*parts[0].container() + *parts[1].container(), 1_999);
+    assert_eq!(parts[0].container() + parts[1].container(), 1_999);
     assert_eq!(parts[0].currency(), *Usd::INFO);
 
     let mut hasher = DefaultHasher::new();
@@ -272,16 +275,16 @@ fn approved_scalars_cover_every_store_on_money_and_anymoney() {
         50
     );
     let any64 = m64.as_any();
-    assert_eq!(*any64.checked_mul_exact(3i64).unwrap().container(), 600);
+    assert_eq!(any64.checked_mul_exact(3i64).unwrap().container(), 600);
     assert_eq!(
-        *any64
+        any64
             .checked_mul(tax, Round::Unnecessary)
             .unwrap()
             .container(),
         50
     );
     assert_eq!(
-        *any64
+        any64
             .checked_div(4i64, Round::Unnecessary)
             .unwrap()
             .container(),
@@ -297,9 +300,9 @@ fn approved_scalars_cover_every_store_on_money_and_anymoney() {
         50
     );
     let any128 = m128.as_any();
-    assert_eq!(*any128.checked_mul_exact(3i64).unwrap().container(), 600);
+    assert_eq!(any128.checked_mul_exact(3i64).unwrap().container(), 600);
     assert_eq!(
-        *any128
+        any128
             .checked_mul(tax, Round::Unnecessary)
             .unwrap()
             .container(),
@@ -316,11 +319,11 @@ fn approved_scalars_cover_every_store_on_money_and_anymoney() {
     );
     let any_fixed = fixed.as_any();
     assert_eq!(
-        *any_fixed.checked_mul_exact(3i64).unwrap().container(),
+        any_fixed.checked_mul_exact(3i64).unwrap().container(),
         30_000
     );
     assert_eq!(
-        *any_fixed
+        any_fixed
             .checked_mul(tax, Round::Unnecessary)
             .unwrap()
             .container(),
@@ -336,7 +339,7 @@ fn approved_scalars_cover_every_store_on_money_and_anymoney() {
         2_500
     );
     assert_eq!(
-        *fixed128
+        fixed128
             .as_any()
             .checked_mul_exact(3i64)
             .unwrap()
@@ -405,7 +408,7 @@ fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
         100
     );
     assert_eq!(
-        *minor
+        minor
             .as_any()
             .checked_mul(half, Round::Unnecessary)
             .unwrap()
@@ -456,4 +459,52 @@ fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
     assert_eq!((3i64 * dec).decimal().mantissa(), 600);
     let any_dec = dec.as_any().checked_mul(two, Round::Unnecessary).unwrap();
     assert_eq!(any_dec.container().mantissa(), 400);
+}
+
+#[test]
+fn minor_i128_from_major_scales_in_i128() {
+    assert_eq!(Money::<Usd>::from_major(19).unwrap().minor(), 1_900);
+    assert_eq!(
+        Money::<Usd, Minor<i128>>::from_major(19).unwrap().minor(),
+        1_900
+    );
+    assert_eq!(
+        Money::<Usd, Minor<i128>>::from_major(i64::MAX)
+            .unwrap()
+            .minor(),
+        i128::from(i64::MAX) * 100
+    );
+    assert!(Money::<Usd>::from_major(i64::MAX).is_err());
+    assert_eq!(Money::<Usd, Minor<i128>>::from_major(0).unwrap().minor(), 0);
+
+    let mut pow19: i128 = 1;
+    for _ in 0..19 {
+        pow19 *= 10;
+    }
+    assert_eq!(
+        Money::<Fine19, Minor<i128>>::from_major(1).unwrap().minor(),
+        pow19
+    );
+    assert!(Money::<Fine19>::from_major(1).is_err());
+
+    let mut pow38: i128 = 1;
+    for _ in 0..38 {
+        pow38 *= 10;
+    }
+    assert_eq!(
+        Money::<Wide38, Minor<i128>>::from_major(1).unwrap().minor(),
+        pow38
+    );
+    assert_eq!(
+        Money::<Wide38, Minor<i128>>::from_major(0).unwrap().minor(),
+        0
+    );
+    assert_eq!(
+        Money::<Wide38, Minor<i128>>::from_major(2),
+        Err(MoneyError::Overflow)
+    );
+    assert_eq!(
+        Money::<Wide38, Minor<i128>>::from_major(i64::MAX),
+        Err(MoneyError::Overflow)
+    );
 }

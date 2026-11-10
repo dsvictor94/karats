@@ -407,8 +407,10 @@ pub(crate) fn format_scaled(minor: i128, scale: u32) -> String {
     out
 }
 
+#[cfg(feature = "alloc")]
 struct Scaled(i128, u32);
 
+#[cfg(feature = "alloc")]
 impl fmt::Display for Scaled {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write_scaled(self.0, self.1, f)

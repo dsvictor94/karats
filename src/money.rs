@@ -155,8 +155,8 @@ impl<'a, R: Store> AnyMoney<'a, R> {
         self.currency
     }
 
-    pub const fn container(&self) -> &R::Raw {
-        &self.raw
+    pub const fn container(self) -> R::Raw {
+        self.raw
     }
 
     pub fn try_bind<C: StaticCurrency>(&self) -> Result<Money<C, R>, MoneyError> {

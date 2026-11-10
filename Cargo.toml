@@ -40,7 +40,7 @@ alloc = ["serde?/alloc"]
 iso = []
 # num_rational::Ratio scalar, Dense store, and money÷money. Independent of `decimal`.
 rational = ["dep:num-rational", "dep:num-traits"]
-decimal = ["dep:rust_decimal", "dep:num-traits", "alloc"]
+decimal = ["dep:rust_decimal", "alloc"]
 serde = ["dep:serde", "alloc"]
 
 [dev-dependencies]

@@ -5,7 +5,7 @@
 
 use crate::error::MoneyError;
 
-pub(crate) fn pow10_u64(exp: u32) -> Option<u64> {
+pub(crate) const fn pow10_u64(exp: u32) -> Option<u64> {
     if exp > 19 {
         return None;
     }
@@ -18,14 +18,17 @@ pub(crate) fn pow10_u64(exp: u32) -> Option<u64> {
     Some(acc)
 }
 
-pub(crate) fn pow10_i64(exp: u32) -> Option<i64> {
+pub(crate) const fn pow10_i64(exp: u32) -> Option<i64> {
     if exp > 18 {
         return None;
     }
-    Some(pow10_u64(exp)? as i64)
+    match pow10_u64(exp) {
+        Some(value) => Some(value as i64),
+        None => None,
+    }
 }
 
-pub(crate) fn pow10_u128(exp: u32) -> Result<u128, MoneyError> {
+pub(crate) const fn pow10_u128(exp: u32) -> Result<u128, MoneyError> {
     if exp > 38 {
         return Err(MoneyError::Overflow);
     }
@@ -38,9 +41,11 @@ pub(crate) fn pow10_u128(exp: u32) -> Result<u128, MoneyError> {
     Ok(acc)
 }
 
-pub(crate) fn pow10_i128(exp: u32) -> Option<i128> {
-    let value = pow10_u128(exp).ok()?;
-    i128::try_from(value).ok()
+pub(crate) const fn pow10_i128(exp: u32) -> Option<i128> {
+    match pow10_u128(exp) {
+        Ok(value) => Some(value as i128),
+        Err(_) => None,
+    }
 }
 
 #[cfg(test)]
