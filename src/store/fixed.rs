@@ -320,17 +320,13 @@ impl<C: CurrencyKind, const SCALE: u8> Mul<Money<C, Fixed<i64, SCALE>>> for i64 
 
 impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::cast_i64_to_i64(
-            self.raw,
-            u32::from(SRC),
-            u32::from(C::INFO.scale()),
-            round,
-        )?;
+        let wide =
+            crate::cast::rescale_i64(self.raw, u32::from(SRC), u32::from(C::INFO.scale()), round)?;
         Ok(Money::from_raw(wide))
     }
 
     pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
-        let raw = crate::cast::cast_i64_to_i128(
+        let raw = crate::cast::rescale_i64_to_i128(
             self.raw,
             u32::from(SRC),
             u32::from(C::INFO.scale()),
@@ -343,7 +339,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::cast_i64_to_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let wide = crate::cast::rescale_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
         Ok(Money::from_raw(wide))
     }
 
@@ -351,7 +347,8 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError> {
-        let raw = crate::cast::cast_i64_to_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let raw =
+            crate::cast::rescale_i64_to_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
         Ok(Money::from_raw(raw))
     }
 
@@ -362,7 +359,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
-    pub fn to_dec(self, _round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
+    pub fn to_dec(self) -> Result<Money<C, crate::store::Dec>, MoneyError> {
         let raw =
             rust_decimal::Decimal::try_from_i128_with_scale(i128::from(self.raw), u32::from(SRC))
                 .map_err(|_| MoneyError::Overflow)?;
@@ -372,13 +369,13 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_dense()?;
-        Ok(super::dense::same_value(left.ratio(), other.ratio()))
+        Ok(left.ratio() == other.ratio())
     }
 }
 
 impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::cast_i64_to_i64(
+        let wide = crate::cast::rescale_i64(
             self.raw,
             u32::from(SRC),
             u32::from(self.currency.scale()),
@@ -388,7 +385,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     }
 
     pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
-        let raw = crate::cast::cast_i64_to_i128(
+        let raw = crate::cast::rescale_i64_to_i128(
             self.raw,
             u32::from(SRC),
             u32::from(self.currency.scale()),
@@ -401,7 +398,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
         &self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::cast_i64_to_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let wide = crate::cast::rescale_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
         Ok(AnyMoney::new(self.currency, wide))
     }
 
@@ -409,7 +406,8 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
         &self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
-        let raw = crate::cast::cast_i64_to_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let raw =
+            crate::cast::rescale_i64_to_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 
@@ -420,7 +418,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
-    pub fn to_dec(&self, _round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+    pub fn to_dec(&self) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
         let raw =
             rust_decimal::Decimal::try_from_i128_with_scale(i128::from(self.raw), u32::from(SRC))
                 .map_err(|_| MoneyError::Overflow)?;
@@ -709,22 +707,19 @@ impl<C: CurrencyKind, const SCALE: u8> Mul<Money<C, Fixed<i128, SCALE>>> for i64
 
 impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::cast_i128_to_i64(
+        let wide = i64::try_from(crate::cast::rescale_i128(
             self.raw,
             u32::from(SRC),
             u32::from(C::INFO.scale()),
             round,
-        )?;
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(Money::from_raw(wide))
     }
 
     pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
-        let raw = crate::cast::cast_i128_to_i128(
-            self.raw,
-            u32::from(SRC),
-            u32::from(C::INFO.scale()),
-            round,
-        )?;
+        let raw =
+            crate::cast::rescale_i128(self.raw, u32::from(SRC), u32::from(C::INFO.scale()), round)?;
         Ok(Money::from_raw(raw))
     }
 
@@ -732,8 +727,13 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
-        let wide =
-            crate::cast::cast_i128_to_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let wide = i64::try_from(crate::cast::rescale_i128(
+            self.raw,
+            u32::from(SRC),
+            u32::from(SCALE),
+            round,
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(Money::from_raw(wide))
     }
 
@@ -741,8 +741,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
         self,
         round: Round,
     ) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError> {
-        let raw =
-            crate::cast::cast_i128_to_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let raw = crate::cast::rescale_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
         Ok(Money::from_raw(raw))
     }
 
@@ -753,7 +752,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
-    pub fn to_dec(self, _round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
+    pub fn to_dec(self) -> Result<Money<C, crate::store::Dec>, MoneyError> {
         let raw = rust_decimal::Decimal::try_from_i128_with_scale(self.raw, u32::from(SRC))
             .map_err(|_| MoneyError::Overflow)?;
         Ok(Money::from_raw(raw))
@@ -762,23 +761,24 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     #[cfg(feature = "rational")]
     pub fn checked_eq_value(self, other: Money<C, Dense<i128>>) -> Result<bool, MoneyError> {
         let left = self.to_dense()?;
-        Ok(super::dense::same_value(left.ratio(), other.ratio()))
+        Ok(left.ratio() == other.ratio())
     }
 }
 
 impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
-        let wide = crate::cast::cast_i128_to_i64(
+        let wide = i64::try_from(crate::cast::rescale_i128(
             self.raw,
             u32::from(SRC),
             u32::from(self.currency.scale()),
             round,
-        )?;
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(AnyMoney::new(self.currency, wide))
     }
 
     pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
-        let raw = crate::cast::cast_i128_to_i128(
+        let raw = crate::cast::rescale_i128(
             self.raw,
             u32::from(SRC),
             u32::from(self.currency.scale()),
@@ -791,8 +791,13 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
         &self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
-        let wide =
-            crate::cast::cast_i128_to_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let wide = i64::try_from(crate::cast::rescale_i128(
+            self.raw,
+            u32::from(SRC),
+            u32::from(SCALE),
+            round,
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
         Ok(AnyMoney::new(self.currency, wide))
     }
 
@@ -800,8 +805,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
         &self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
-        let raw =
-            crate::cast::cast_i128_to_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
+        let raw = crate::cast::rescale_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 
@@ -812,7 +816,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
-    pub fn to_dec(&self, _round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+    pub fn to_dec(&self) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
         let raw = rust_decimal::Decimal::try_from_i128_with_scale(self.raw, u32::from(SRC))
             .map_err(|_| MoneyError::Overflow)?;
         Ok(AnyMoney::new(self.currency, raw))

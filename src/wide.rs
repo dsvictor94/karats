@@ -191,17 +191,6 @@ pub(crate) fn pow10(exp: u32) -> Result<U256, MoneyError> {
     Ok(acc)
 }
 
-/// Compare `n1/d1` with `n2/d2` for nonnegative magnitudes.
-///
-/// Uses `u128` when both cross products fit, and [`U256`] when they do not.
-#[cfg(feature = "rational")]
-pub(crate) fn cross_cmp(n1: u128, d1: u128, n2: u128, d2: u128) -> core::cmp::Ordering {
-    match (n1.checked_mul(d2), n2.checked_mul(d1)) {
-        (Some(left), Some(right)) => left.cmp(&right),
-        _ => mul_u128(n1, d2).cmp(&mul_u128(n2, d1)),
-    }
-}
-
 pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     while b != 0 {
         let r = a % b;

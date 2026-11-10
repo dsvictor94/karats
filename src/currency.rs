@@ -41,16 +41,7 @@ impl<'a> Currency<'a> {
 
     /// `10^scale` as `i64`. `None` when `scale > 18`.
     pub const fn scale_factor(self) -> Option<i64> {
-        if self.scale > 18 {
-            return None;
-        }
-        let mut acc: i64 = 1;
-        let mut i = 0;
-        while i < self.scale {
-            acc *= 10;
-            i += 1;
-        }
-        Some(acc)
+        crate::pow10::pow10_i64(self.scale as u32)
     }
 
     pub const fn major_to_minor(self, major: i64) -> Option<i64> {

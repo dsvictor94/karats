@@ -6,8 +6,8 @@ error[E0369]: cannot divide `Money<Usd>` by `Money<Usd>`
   |             |
   |             Money<Usd>
   |
-note: the foreign item type `Money<Usd>` doesn't implement `Div`
+note: `Money<Usd>` does not implement `Div`
  --> src/money.rs
   |
   | pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not implement `Div`
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Money<Usd>` is defined in another crate

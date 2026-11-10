@@ -268,7 +268,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 
 impl<'a, R: Store> AnyMoney<'a, R> {
     pub fn currency(&self) -> Currency<'a>;
-    pub fn container(&self) -> &R::Raw;
+    pub fn container(self) -> R::Raw;
 
     /// Same code and same scale.
     pub fn try_bind<C: StaticCurrency>(&self) -> Result<Money<C, R>, MoneyError>;
@@ -288,14 +288,13 @@ impl<'a, R: Store> AnyMoney<'a, R> {
         iter: impl IntoIterator<Item = AnyMoney<'_, R>>,
     ) -> Result<Self, MoneyError>;
 
-    pub fn cast<R2: Store>(&self, round: Round) -> Result<AnyMoney<'a, R2>, MoneyError>;
     pub fn split_array<const N: usize>(&self) -> Result<[Self; N], MoneyError>;
     pub fn split_into(&self, out: &mut [Self]) -> Result<(), MoneyError>;
     pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError>;
 }
 ```
 
-`Eq` compares code, scale, and the container. `Hash` covers the code and the scale. There is no `Ord`: `USD 100` and `EUR 100` are not ordered. Every operation that takes a second `AnyMoney` compares code and scale and returns `CurrencyMismatch` when they differ. That is `checked_add`, `checked_sub`, `checked_ratio`, `checked_rem`, and `checked_sum`. Scalar multiply and divide, negation, split, and allocate have only one currency, so they copy it onto the result. `cast` reads that currency's scale when the destination is `Minor`.
+`Eq` compares code, scale, and the container. `Hash` covers the code and the scale. There is no `Ord`: `USD 100` and `EUR 100` are not ordered. Every operation that takes a second `AnyMoney` compares code and scale and returns `CurrencyMismatch` when they differ. That is `checked_add`, `checked_sub`, `checked_ratio`, `checked_rem`, and `checked_sum`. Scalar multiply and divide, negation, split, and allocate have only one currency, so they copy it onto the result. `to_minor_*` reads that currency's scale.
 
 There is no `+` on `AnyMoney`. A currency mismatch must stay a `Result`. The same store is still a type error: `AnyMoney<Minor<i64>>` does not add to `AnyMoney<Minor<i128>>`.
 
@@ -354,23 +353,19 @@ Domain note: the previous custom representation allowed a `u128` denominator. Va
 
 `rust_decimal::Decimal` behind the `decimal` feature. Sixteen bytes. Scale lives inside the decimal, which is storage, not currency. This is the Joda `BigMoney` / JSR 354 `Money` path for callers who already speak `rust_decimal`.
 
-`Eq` and `Hash` for `Dec` are numerical: `1.0` and `1.00` are the same amount. The wrapper normalizes so that contract holds even if a future decimal crate compares scale. `Ratio` normalizes by gcd for the same reason. `Minor` and `Fixed` do not have a hidden scale to normalize.
+`Eq` and `Hash` for `Dec` follow `rust_decimal::Decimal`: `1.0` and `1.00` compare and hash equal, and the stored scale is left alone so serde can keep trailing zeros. `Dense` equality is `Ratio`'s numerical `Eq`. `ratio` reduces at construction; `from_ratio` and `from_decimal` store the value they are given. `Minor` and `Fixed` have no hidden scale.
 
 ### Casting
 
-```rust
-impl<C: StaticCurrency, R: Store> Money<C, R> {
-    pub fn cast<R2: Store>(self, round: Round) -> Result<Money<C, R2>, MoneyError>;
-}
-```
+There is no generic `cast`. Each store has its own `to_minor_i64`, `to_minor_i128`, `to_fixed_i64`, `to_fixed_i128`, and `to_dense` methods. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
 
-Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard` and returns `Money<BrandedCurrency<'id>, _>`.
-
-Dedicated names for the common casts:
+`to_dec` on `Minor`, `Fixed`, and `Dec` takes no `Round`: the integer coefficient is stored exactly, or the call returns `Overflow` (including when it does not fit `Decimal`'s 96-bit mantissa). `Dense::to_dec` takes `Round` because a ratio projected onto a decimal scale can be inexact, and that projection rounds once.
 
 ```rust
-fn to_minor<I>(self, round: Round) -> Result<Money<C, Minor<I>>, MoneyError>;
-fn to_fixed<I, const SCALE: u8>(self, round: Round) -> Result<Money<C, Fixed<I, SCALE>>, MoneyError>;
+fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError>;
+fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError>;
+fn to_fixed_i64<const SCALE: u8>(self, round: Round) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError>;
+fn to_fixed_i128<const SCALE: u8>(self, round: Round) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError>;
 fn to_dense(self) -> Result<Money<C, Dense<i128>>, MoneyError>;
 ```
 
@@ -451,7 +446,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 
 `Round` on an `i64` multiply is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
-Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Ratio` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`. The `Dense` store uses `num_traits` checked ops on `Ratio<i128>` (`CheckedAdd` / `CheckedSub` / `CheckedMul` / `CheckedDiv`), the same pattern as `Dec` on `Decimal`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Overflow is reported only when the checked op or rounded result does not fit. No bigint crate in the default build.
+Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Ratio` uses numerator/denominator math (cancelling against the amount). `Decimal` uses mantissa and `10^scale`, not a `Ratio` value. `Dec` add/sub/rem call `rust_decimal`'s by-value `checked_add` / `checked_sub` / `checked_rem`. `Dense` add/sub call `num_rational`'s `CheckedAdd` / `CheckedSub` and accept that intermediate overflow, which can refuse a sum whose reduced form would fit. `Dense` mul/div reduce the factor with `normalize` before `CheckedMul` / `CheckedDiv`, so a product that fits after reduction is not refused. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Each rounding is one `finish_*` call. No bigint crate in the default build.
 
 ## Money with money
 
@@ -496,7 +491,7 @@ let total = line.checked_add(tax)?;
 let share_of_tax = tax.checked_ratio(total)?;
 ```
 
-`from_minor` and `minor` are `const` on `Minor<i64>` and `Minor<i128>`. So are `zero`, `checked_add`, `checked_sub`, and `checked_neg` for those stores, as inherent methods, so const contexts do not wait on const traits. The trait-shaped API and the inherent const API must agree; tests call both.
+`from_minor` and `minor` are `const` on `Minor<i64>` and `Minor<i128>`. So are `zero`, `checked_add`, `checked_sub`, and `checked_neg` for those stores, as inherent methods. `Minor<i64>::from_major` is `Currency::major_to_minor`. `Minor<i128>::from_major` multiplies in `i128`, so a product that does not fit in `i64` still succeeds when it fits in `i128`.
 
 ```rust
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
@@ -508,13 +503,13 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 }
 ```
 
-`from_major(1)` for `Usd` is `100` minor units, or `Overflow` when `major` cannot be scaled. `from_units(negative, major, minor_part)` takes a minor part strictly less than `10^scale`.
+`from_major(1)` for `Usd` is `100` minor units. `Overflow` is only when the scaled major does not fit the store: `Minor<i64>` refuses `from_major(i64::MAX)` for USD, and `Minor<i128>` accepts it. `from_units(negative, major, minor_part)` takes a minor part strictly less than `10^scale`.
 
 ## Split and allocate
 
 Both conserve the original amount. Parts sum to `self` exactly. This is Fowler's rule, moneyphp's rule, and dinero's rule.
 
-`rusty_money` floors to a minor unit before splitting, so the parts can sum to less than the original. This API does not. `split` and `allocate` on `Minor` and `Fixed` require the value to already lie on that store's lattice, which it always does. On `Ratio` and `Dec` they are not offered. The caller rounds to a lattice first, with a mode they chose, then splits. The conserved total is the value they split, which is the rounded one, and that fact is visible in the types:
+`rusty_money` floors to a minor unit before splitting, so the parts can sum to less than the original. This API does not. `split` and `allocate` on `Minor` and `Fixed` require the value to already lie on that store's lattice, which it always does. On `Dense` and `Dec` they are not offered. The caller rounds to a lattice first, with a mode they chose, then splits. The conserved total is the value they split, which is the rounded one, and that fact is visible in the types:
 
 ```rust
 let cash: Money<Usd, Minor<i128>> = ratio.cast(Round::HalfEven)?;
@@ -604,7 +599,7 @@ Deserialization accepts that string only when the fractional length is exactly t
 
 The `currency` field is resolved with `Currency::find`. Into `Money<C, _>` the found currency must be `C::INFO`, so `"usd"` matches `Usd` and `"EUR"` does not. Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
 
-`Money<BrandedCurrency<'id>, _>` does not implement `Serialize` or `Deserialize`. Neither does `Money<_, Ratio<_>>` or `AnyMoney<Ratio<_>>`. A ratio has no single decimal length that round-trips the reduced fraction. A brand cannot be rebuilt from a code. Call `to_any` or `try_into_static`, and cast a `Ratio` onto `Minor` or `Fixed`, before encoding.
+`Money<BrandedCurrency<'id>, _>` does not implement `Serialize` or `Deserialize`. Neither does `Money<_, Dense<_>>` or `AnyMoney<Dense<_>>`. A ratio has no single decimal length that round-trips the reduced fraction. A brand cannot be rebuilt from a code. Call `to_any` or `try_into_static`, and cast a `Dense` amount onto `Minor` or `Fixed`, before encoding.
 
 ## Exchange, later
 
@@ -638,19 +633,22 @@ src/
   lib.rs            re-exports
   currency.rs       Currency, CurrencyKind, StaticCurrency, define_currency!
   guard.rs          CurrencyGuard, BrandedCurrency
-  money.rs          Money, AnyMoney, operators, casts
+  money.rs          Money, AnyMoney
   iso.rs            generated ISO 4217 zero-sized currencies
   store/
     minor.rs
     fixed.rs
-    ratio.rs
+    dense.rs        feature = "rational"
     decimal.rs      feature = "decimal"
   round.rs
   scalar.rs         ScalarFor + direct i64/Ratio/Decimal mul/div impls
   split.rs
   error.rs
   format.rs
-  rate.rs           phase 6
+  pow10.rs
+  wide.rs
+  cast.rs
+  rate.rs           phase 6, not implemented
 ```
 
 Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and `linkme`. Both are `no_std` and allocate nothing. `make_guard!` is the safe constructor of a brand. `Guard::new` is not re-exported. `linkme` collects every `define_currency!` into the slice `Currency::find` scans.
@@ -658,12 +656,12 @@ Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_e
 ```
 [features]
 default = ["std", "iso"]
-std = ["alloc"]
-alloc = []
+std = ["alloc", "serde?/std", "rust_decimal?/std"]
+alloc = ["serde?/alloc"]
 iso = []
 rational = ["dep:num-rational", "dep:num-traits"]
-decimal = ["dep:rust_decimal"]
-serde = ["dep:serde"]
+decimal = ["dep:rust_decimal", "alloc"]
+serde = ["dep:serde", "alloc"]
 ```
 
 Core is `no_std`. `alloc` turns on `Vec` split/allocate. `iso` is only a list of zero-sized impls; monomorphization still happens per currency the caller names.
@@ -676,15 +674,15 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScalarFor` for `i64`. `checked_div`, `checked_mul`, strict `Mul` on both sides (`3 * price`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
 
-**2. Rational scalar and rational store (feature `rational`).** `Ratio` scalar / raw, `Dense<i128>` store. Exact `checked_mul` / `checked_div` on `Dense` (rounding only when the result does not fit the limbs). Exact `Mul` for `Ratio` on `Dense`. `checked_ratio` and `Div` between two monies (return `Ratio`). `checked_rem`. `try_sum`. `checked_eq_value`. `AnyMoney::checked_ratio`, `checked_rem`, `checked_sum`, and `cast`.
+**2. Rational scalar and rational store (feature `rational`).** `Ratio` scalar / raw, `Dense<i128>` store. Exact `checked_mul` / `checked_div` on `Dense` (rounding only when the result does not fit the limbs). Exact `Mul` for `Ratio` on `Dense`. `checked_ratio` and `Div` between two monies (return `Ratio`). `checked_rem`. `try_sum`. `checked_eq_value`. `AnyMoney::checked_ratio`, `checked_rem`, `checked_sum`, and the per-store `to_minor_*` / `to_fixed_*` / `to_dense` casts.
 
 **3. Split and allocate.** One largest-remainder function. `split_array`, `split_into`, `allocate_into`, including on `AnyMoney`, which copies its `Currency` onto every part. `Vec` variants behind `alloc`. Properties: parts sum to the input; equal split differs by at most one minor unit; a zero weight stays zero; the five-cent `[70, 30]` case; negative amounts keep their sign; `n == 0` errors.
 
-**4. ISO, text, serde.** Checked-in ISO 4217 table as `define_currency!(Usd, "USD", 2)` lines, code and scale only, each one visible to `Currency::find`. `format_minor`, `parse` with a `Round`, `Display`. Serde writes `{ "currency", "amount" }` with the amount string padded to the store scale. `Ratio` and `BrandedCurrency` do not implement it. `AnyMoney` of `Minor`, `Fixed`, and `Dec` does.
+**4. ISO, text, serde.** Checked-in ISO 4217 table as `define_currency!(Usd, "USD", 2)` lines, code and scale only, each one visible to `Currency::find`. `format_minor`, `parse` with a `Round`, `Display`. Serde writes `{ "currency", "amount" }` with the amount string padded to the store scale. `Dense` and `BrandedCurrency` do not implement it. `AnyMoney` of `Minor`, `Fixed`, and `Dec` does.
 
 **5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. Exact `Mul` for `Decimal` on `Dense` only.
 
-**6. Rates.** `Rate<A, B>::convert` for `Minor`, using the same `mul_div_round` as scalar fractions.
+**6. Rates.** `Rate<A, B>::convert` for `Minor`, using the same per-scalar multiply-then-round as `ScalarFor` (there is no shared `mul_div_round`).
 
 ## Testing
 
@@ -711,6 +709,6 @@ Each phase is independently testable and does not add a type that a later phase 
 - Operator `Div` by a scalar.
 - FX in the first implementation. `AnyMoney` is the mixed-currency value; conversion between currencies comes later, with `Rate`.
 - An ISO numeric code or a currency symbol on `Currency`, `CurrencyGuard`, `Money`, or `AnyMoney`. Symbols stay in a formatting crate.
-- Serde on `Money<BrandedCurrency<'id>, _>` or on `Ratio`. The brand is a lifetime, and a ratio has no decimal scale to preserve.
+- Serde on `Money<BrandedCurrency<'id>, _>` or on `Dense`. The brand is a lifetime, and a ratio has no decimal scale to preserve.
 - Interning generativity brands. The same code opened with two `make_guard!` calls is two types until `try_adopt`.
 - A bigint dependency on the default build.

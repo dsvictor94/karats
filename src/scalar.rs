@@ -47,18 +47,6 @@ impl sealed::Sealed for rust_decimal::Decimal {}
 // Integer amounts × i64: native checked_mul / checked_div + rem
 // ---------------------------------------------------------------------------
 
-fn mul_i64_i64(a: i64, b: i64, _round: Round) -> Result<i64, MoneyError> {
-    a.checked_mul(b).ok_or(MoneyError::Overflow)
-}
-
-fn div_i64_i64(a: i64, b: i64, round: Round) -> Result<i64, MoneyError> {
-    div_i64_native(a, b, round)
-}
-
-fn mul_i128_i64(a: i128, b: i64, _round: Round) -> Result<i128, MoneyError> {
-    a.checked_mul(i128::from(b)).ok_or(MoneyError::Overflow)
-}
-
 fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
@@ -90,47 +78,7 @@ fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
 // Integer amounts × Ratio<i128>: cancel against amount, then num/den arithmetic
 // ---------------------------------------------------------------------------
 
-#[cfg(feature = "rational")]
-fn mul_i64_ratio(a: i64, b: Ratio<i128>, round: Round) -> Result<i64, MoneyError> {
-    scale_i64_by_ratio(
-        a,
-        dense::numer(b) < 0,
-        dense::numer(b).unsigned_abs(),
-        dense::denom(b),
-        round,
-    )
-}
-
-#[cfg(feature = "rational")]
-fn div_i64_ratio(a: i64, b: Ratio<i128>, round: Round) -> Result<i64, MoneyError> {
-    let mag = dense::numer(b).unsigned_abs();
-    if mag == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    scale_i64_by_ratio(a, dense::numer(b) < 0, dense::denom(b), mag, round)
-}
-
-#[cfg(feature = "rational")]
-fn mul_i128_ratio(a: i128, b: Ratio<i128>, round: Round) -> Result<i128, MoneyError> {
-    scale_i128_by_ratio(
-        a,
-        dense::numer(b) < 0,
-        dense::numer(b).unsigned_abs(),
-        dense::denom(b),
-        round,
-    )
-}
-
-#[cfg(feature = "rational")]
-fn div_i128_ratio(a: i128, b: Ratio<i128>, round: Round) -> Result<i128, MoneyError> {
-    let mag = dense::numer(b).unsigned_abs();
-    if mag == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    scale_i128_by_ratio(a, dense::numer(b) < 0, dense::denom(b), mag, round)
-}
-
-/// `round(a * num_mag / den)` with Ratio<i128>-style cancellation against `|a|`.
+/// `round(a * num_mag / den)` with cancellation against `|a|`.
 #[cfg(any(feature = "rational", feature = "decimal"))]
 fn scale_i64_by_ratio(
     a: i64,
@@ -236,80 +184,36 @@ fn scale_i128_by_ratio(
 }
 
 // ---------------------------------------------------------------------------
-// Ratio amounts: exact num/den algebra (rounding unused)
-// ---------------------------------------------------------------------------
-
-#[cfg(feature = "rational")]
-fn mul_ratio_i64(a: Ratio<i128>, b: i64, _round: Round) -> Result<Ratio<i128>, MoneyError> {
-    dense::mul_parts_factor(a, b < 0, i128::from(b).unsigned_abs(), 1)
-}
-
-#[cfg(feature = "rational")]
-fn div_ratio_i64(a: Ratio<i128>, b: i64, _round: Round) -> Result<Ratio<i128>, MoneyError> {
-    if b == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    dense::mul_parts_factor(a, b < 0, 1, i128::from(b).unsigned_abs())
-}
-
-#[cfg(feature = "rational")]
-fn mul_ratio_ratio(
-    a: Ratio<i128>,
-    b: Ratio<i128>,
-    _round: Round,
-) -> Result<Ratio<i128>, MoneyError> {
-    dense::mul_parts_factor(
-        a,
-        dense::numer(b) < 0,
-        dense::numer(b).unsigned_abs(),
-        dense::denom(b),
-    )
-}
-
-#[cfg(feature = "rational")]
-fn div_ratio_ratio(
-    a: Ratio<i128>,
-    b: Ratio<i128>,
-    _round: Round,
-) -> Result<Ratio<i128>, MoneyError> {
-    let mag = dense::numer(b).unsigned_abs();
-    if mag == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    dense::mul_parts_factor(a, dense::numer(b) < 0, dense::denom(b), mag)
-}
-
-// ---------------------------------------------------------------------------
-// ScalarFor impls — Minor / Fixed share raw integer width; bodies are local
+// ScalarFor impls. Minor and Fixed of one width share the same raw arithmetic.
 // ---------------------------------------------------------------------------
 
 impl ScalarFor<Minor<i64>> for i64 {
-    fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        mul_i64_i64(a, b, round)
+    fn mul(a: i64, b: Self, _round: Round) -> Result<i64, MoneyError> {
+        a.checked_mul(b).ok_or(MoneyError::Overflow)
     }
     fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        div_i64_i64(a, b, round)
+        div_i64_native(a, b, round)
     }
 }
 impl ScalarFor<Minor<i128>> for i64 {
-    fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        mul_i128_i64(a, b, round)
+    fn mul(a: i128, b: Self, _round: Round) -> Result<i128, MoneyError> {
+        a.checked_mul(i128::from(b)).ok_or(MoneyError::Overflow)
     }
     fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
         div_i128_i64(a, b, round)
     }
 }
 impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i64 {
-    fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        mul_i64_i64(a, b, round)
+    fn mul(a: i64, b: Self, _round: Round) -> Result<i64, MoneyError> {
+        a.checked_mul(b).ok_or(MoneyError::Overflow)
     }
     fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        div_i64_i64(a, b, round)
+        div_i64_native(a, b, round)
     }
 }
 impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i64 {
-    fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        mul_i128_i64(a, b, round)
+    fn mul(a: i128, b: Self, _round: Round) -> Result<i128, MoneyError> {
+        a.checked_mul(i128::from(b)).ok_or(MoneyError::Overflow)
     }
     fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
         div_i128_i64(a, b, round)
@@ -317,57 +221,115 @@ impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i64 {
 }
 #[cfg(feature = "rational")]
 impl ScalarFor<Dense<i128>> for i64 {
-    fn mul(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
-        mul_ratio_i64(a, b, round)
+    fn mul(a: Ratio<i128>, b: Self, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+        dense::mul_parts_factor(a, b < 0, i128::from(b).unsigned_abs(), 1)
     }
-    fn div(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
-        div_ratio_i64(a, b, round)
+    fn div(a: Ratio<i128>, b: Self, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+        if b == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        dense::mul_parts_factor(a, b < 0, 1, i128::from(b).unsigned_abs())
     }
 }
 
 #[cfg(feature = "rational")]
 impl ScalarFor<Minor<i64>> for Ratio<i128> {
     fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        mul_i64_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        scale_i64_by_ratio(a, neg, num, den, round)
     }
     fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        div_i64_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        if num == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        scale_i64_by_ratio(a, neg, den, num, round)
     }
 }
 #[cfg(feature = "rational")]
 impl ScalarFor<Minor<i128>> for Ratio<i128> {
     fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        mul_i128_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        scale_i128_by_ratio(a, neg, num, den, round)
     }
     fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        div_i128_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        if num == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        scale_i128_by_ratio(a, neg, den, num, round)
     }
 }
 #[cfg(feature = "rational")]
 impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Ratio<i128> {
     fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        mul_i64_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        scale_i64_by_ratio(a, neg, num, den, round)
     }
     fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        div_i64_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        if num == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        scale_i64_by_ratio(a, neg, den, num, round)
     }
 }
 #[cfg(feature = "rational")]
 impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Ratio<i128> {
     fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        mul_i128_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        scale_i128_by_ratio(a, neg, num, den, round)
     }
     fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        div_i128_ratio(a, b, round)
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        if num == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        scale_i128_by_ratio(a, neg, den, num, round)
     }
 }
 #[cfg(feature = "rational")]
 impl ScalarFor<Dense<i128>> for Ratio<i128> {
-    fn mul(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
-        mul_ratio_ratio(a, b, round)
+    fn mul(a: Ratio<i128>, b: Self, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        dense::mul_parts_factor(a, neg, num, den)
     }
-    fn div(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
-        div_ratio_ratio(a, b, round)
+    fn div(a: Ratio<i128>, b: Self, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+        let (num, den_i) = b.into_raw();
+        let neg = num < 0;
+        let num = num.unsigned_abs();
+        let den = den_i as u128;
+        if num == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        dense::mul_parts_factor(a, neg, den, num)
     }
 }
 
@@ -379,208 +341,199 @@ mod decimal_scalar {
     use crate::pow10::pow10_u128;
     use crate::store::Dec;
 
-    // Decimal scalar: mantissa / 10^scale — not a Ratio<i128> value.
-    fn mul_i64_decimal(a: i64, b: Decimal, round: Round) -> Result<i64, MoneyError> {
-        if b.is_zero() {
-            return Ok(0);
-        }
-        scale_i64_by_ratio(
-            a,
-            b.is_sign_negative(),
-            b.mantissa().unsigned_abs(),
-            pow10_u128(b.scale())?,
-            round,
-        )
-    }
-
-    fn div_i64_decimal(a: i64, b: Decimal, round: Round) -> Result<i64, MoneyError> {
-        if b.is_zero() {
-            return Err(MoneyError::DivisionByZero);
-        }
-        scale_i64_by_ratio(
-            a,
-            b.is_sign_negative(),
-            pow10_u128(b.scale())?,
-            b.mantissa().unsigned_abs(),
-            round,
-        )
-    }
-
-    fn mul_i128_decimal(a: i128, b: Decimal, round: Round) -> Result<i128, MoneyError> {
-        if b.is_zero() {
-            return Ok(0);
-        }
-        scale_i128_by_ratio(
-            a,
-            b.is_sign_negative(),
-            b.mantissa().unsigned_abs(),
-            pow10_u128(b.scale())?,
-            round,
-        )
-    }
-
-    fn div_i128_decimal(a: i128, b: Decimal, round: Round) -> Result<i128, MoneyError> {
-        if b.is_zero() {
-            return Err(MoneyError::DivisionByZero);
-        }
-        scale_i128_by_ratio(
-            a,
-            b.is_sign_negative(),
-            pow10_u128(b.scale())?,
-            b.mantissa().unsigned_abs(),
-            round,
-        )
-    }
-
-    #[cfg(feature = "rational")]
-    fn mul_ratio_decimal(
-        a: Ratio<i128>,
-        b: Decimal,
-        _round: Round,
-    ) -> Result<Ratio<i128>, MoneyError> {
-        if b.is_zero() {
-            return Ok(dense::zero_ratio());
-        }
-        dense::mul_parts_factor(
-            a,
-            b.is_sign_negative(),
-            b.mantissa().unsigned_abs(),
-            pow10_u128(b.scale())?,
-        )
-    }
-
-    #[cfg(feature = "rational")]
-    fn div_ratio_decimal(
-        a: Ratio<i128>,
-        b: Decimal,
-        _round: Round,
-    ) -> Result<Ratio<i128>, MoneyError> {
-        if b.is_zero() {
-            return Err(MoneyError::DivisionByZero);
-        }
-        dense::mul_parts_factor(
-            a,
-            b.is_sign_negative(),
-            pow10_u128(b.scale())?,
-            b.mantissa().unsigned_abs(),
-        )
-    }
-
-    fn mul_dec_i64(a: Decimal, b: i64, round: Round) -> Result<Decimal, MoneyError> {
-        let numer = mul_i128_i64(a.mantissa(), b, round)?;
-        Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
-    }
-
-    fn div_dec_i64(a: Decimal, b: i64, round: Round) -> Result<Decimal, MoneyError> {
-        let numer = div_i128_i64(a.mantissa(), b, round)?;
-        Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
-    }
-
-    #[cfg(feature = "rational")]
-    fn mul_dec_ratio(a: Decimal, b: Ratio<i128>, round: Round) -> Result<Decimal, MoneyError> {
-        let numer = mul_i128_ratio(a.mantissa(), b, round)?;
-        Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
-    }
-
-    #[cfg(feature = "rational")]
-    fn div_dec_ratio(a: Decimal, b: Ratio<i128>, round: Round) -> Result<Decimal, MoneyError> {
-        let numer = div_i128_ratio(a.mantissa(), b, round)?;
-        Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
-    }
-
-    fn mul_dec_decimal(a: Decimal, b: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        if b.is_zero() {
-            return Decimal::try_from_i128_with_scale(0, a.scale())
-                .map_err(|_| MoneyError::Overflow);
-        }
-        let numer = scale_i128_by_ratio(
-            a.mantissa(),
-            b.is_sign_negative(),
-            b.mantissa().unsigned_abs(),
-            pow10_u128(b.scale())?,
-            round,
-        )?;
-        Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
-    }
-
-    fn div_dec_decimal(a: Decimal, b: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        if b.is_zero() {
-            return Err(MoneyError::DivisionByZero);
-        }
-        let numer = scale_i128_by_ratio(
-            a.mantissa(),
-            b.is_sign_negative(),
-            pow10_u128(b.scale())?,
-            b.mantissa().unsigned_abs(),
-            round,
-        )?;
-        Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
-    }
-
+    // Decimal scalar: mantissa and 10^scale, not a Ratio value.
     impl ScalarFor<Minor<i64>> for Decimal {
         fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            mul_i64_decimal(a, b, round)
+            if b.is_zero() {
+                return Ok(0);
+            }
+            scale_i64_by_ratio(
+                a,
+                b.is_sign_negative(),
+                b.mantissa().unsigned_abs(),
+                pow10_u128(b.scale())?,
+                round,
+            )
         }
         fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            div_i64_decimal(a, b, round)
+            if b.is_zero() {
+                return Err(MoneyError::DivisionByZero);
+            }
+            scale_i64_by_ratio(
+                a,
+                b.is_sign_negative(),
+                pow10_u128(b.scale())?,
+                b.mantissa().unsigned_abs(),
+                round,
+            )
         }
     }
     impl ScalarFor<Minor<i128>> for Decimal {
         fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            mul_i128_decimal(a, b, round)
+            if b.is_zero() {
+                return Ok(0);
+            }
+            scale_i128_by_ratio(
+                a,
+                b.is_sign_negative(),
+                b.mantissa().unsigned_abs(),
+                pow10_u128(b.scale())?,
+                round,
+            )
         }
         fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            div_i128_decimal(a, b, round)
+            if b.is_zero() {
+                return Err(MoneyError::DivisionByZero);
+            }
+            scale_i128_by_ratio(
+                a,
+                b.is_sign_negative(),
+                pow10_u128(b.scale())?,
+                b.mantissa().unsigned_abs(),
+                round,
+            )
         }
     }
     impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Decimal {
         fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            mul_i64_decimal(a, b, round)
+            if b.is_zero() {
+                return Ok(0);
+            }
+            scale_i64_by_ratio(
+                a,
+                b.is_sign_negative(),
+                b.mantissa().unsigned_abs(),
+                pow10_u128(b.scale())?,
+                round,
+            )
         }
         fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            div_i64_decimal(a, b, round)
+            if b.is_zero() {
+                return Err(MoneyError::DivisionByZero);
+            }
+            scale_i64_by_ratio(
+                a,
+                b.is_sign_negative(),
+                pow10_u128(b.scale())?,
+                b.mantissa().unsigned_abs(),
+                round,
+            )
         }
     }
     impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Decimal {
         fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            mul_i128_decimal(a, b, round)
+            if b.is_zero() {
+                return Ok(0);
+            }
+            scale_i128_by_ratio(
+                a,
+                b.is_sign_negative(),
+                b.mantissa().unsigned_abs(),
+                pow10_u128(b.scale())?,
+                round,
+            )
         }
         fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            div_i128_decimal(a, b, round)
+            if b.is_zero() {
+                return Err(MoneyError::DivisionByZero);
+            }
+            scale_i128_by_ratio(
+                a,
+                b.is_sign_negative(),
+                pow10_u128(b.scale())?,
+                b.mantissa().unsigned_abs(),
+                round,
+            )
         }
     }
     #[cfg(feature = "rational")]
     impl ScalarFor<Dense<i128>> for Decimal {
-        fn mul(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
-            mul_ratio_decimal(a, b, round)
+        fn mul(a: Ratio<i128>, b: Self, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+            if b.is_zero() {
+                return Ok(dense::zero_ratio());
+            }
+            dense::mul_parts_factor(
+                a,
+                b.is_sign_negative(),
+                b.mantissa().unsigned_abs(),
+                pow10_u128(b.scale())?,
+            )
         }
-        fn div(a: Ratio<i128>, b: Self, round: Round) -> Result<Ratio<i128>, MoneyError> {
-            div_ratio_decimal(a, b, round)
+        fn div(a: Ratio<i128>, b: Self, _round: Round) -> Result<Ratio<i128>, MoneyError> {
+            if b.is_zero() {
+                return Err(MoneyError::DivisionByZero);
+            }
+            dense::mul_parts_factor(
+                a,
+                b.is_sign_negative(),
+                pow10_u128(b.scale())?,
+                b.mantissa().unsigned_abs(),
+            )
         }
     }
     impl ScalarFor<Dec> for i64 {
-        fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            mul_dec_i64(a, b, round)
+        fn mul(a: Decimal, b: Self, _round: Round) -> Result<Decimal, MoneyError> {
+            let numer = a
+                .mantissa()
+                .checked_mul(i128::from(b))
+                .ok_or(MoneyError::Overflow)?;
+            Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
         }
         fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            div_dec_i64(a, b, round)
+            let numer = div_i128_i64(a.mantissa(), b, round)?;
+            Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
         }
     }
     #[cfg(feature = "rational")]
     impl ScalarFor<Dec> for Ratio<i128> {
         fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            mul_dec_ratio(a, b, round)
+            let (num, den_i) = b.into_raw();
+            let numer = scale_i128_by_ratio(
+                a.mantissa(),
+                num < 0,
+                num.unsigned_abs(),
+                den_i as u128,
+                round,
+            )?;
+            Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
         }
         fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            div_dec_ratio(a, b, round)
+            let (num, den_i) = b.into_raw();
+            let mag = num.unsigned_abs();
+            if mag == 0 {
+                return Err(MoneyError::DivisionByZero);
+            }
+            let numer = scale_i128_by_ratio(a.mantissa(), num < 0, den_i as u128, mag, round)?;
+            Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
         }
     }
     impl ScalarFor<Dec> for Decimal {
         fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            mul_dec_decimal(a, b, round)
+            if b.is_zero() {
+                return Decimal::try_from_i128_with_scale(0, a.scale())
+                    .map_err(|_| MoneyError::Overflow);
+            }
+            let numer = scale_i128_by_ratio(
+                a.mantissa(),
+                b.is_sign_negative(),
+                b.mantissa().unsigned_abs(),
+                pow10_u128(b.scale())?,
+                round,
+            )?;
+            Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
         }
         fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            div_dec_decimal(a, b, round)
+            if b.is_zero() {
+                return Err(MoneyError::DivisionByZero);
+            }
+            let numer = scale_i128_by_ratio(
+                a.mantissa(),
+                b.is_sign_negative(),
+                pow10_u128(b.scale())?,
+                b.mantissa().unsigned_abs(),
+                round,
+            )?;
+            Decimal::try_from_i128_with_scale(numer, a.scale()).map_err(|_| MoneyError::Overflow)
         }
     }
 }
