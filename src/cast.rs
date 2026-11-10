@@ -1,70 +1,9 @@
-//! Explicit conversions between integer and ratio stores.
+//! Scale changes between integer stores.
 //! Widening is exact or [`MoneyError::Overflow`]. Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-#[cfg(feature = "rational")]
-use crate::pow10::pow10_u128;
 use crate::pow10::{pow10_i64, pow10_i128, pow10_u64};
 use crate::round::{self, Half, Round};
-#[cfg(feature = "rational")]
-use crate::store::minor::scaled_ratio;
-#[cfg(feature = "rational")]
-use crate::wide::{self, mul_u128};
-#[cfg(feature = "rational")]
-use num_rational::Ratio;
-
-#[cfg(feature = "rational")]
-pub(crate) fn int_to_ratio(raw: i128, scale: u32) -> Result<Ratio<i128>, MoneyError> {
-    let (num, den) = scaled_ratio(raw < 0, raw.unsigned_abs(), scale)?;
-    // `scaled_ratio` may yield a `u128` den; reject limbs outside `Ratio<i128>`.
-    crate::store::dense::normalize(num, den)
-}
-
-#[cfg(feature = "rational")]
-pub(crate) fn ratio_to_int(
-    parts: Ratio<i128>,
-    scale: u32,
-    round: Round,
-) -> Result<i128, MoneyError> {
-    let (num, den_i) = parts.into_raw();
-    if num == 0 {
-        return Ok(0);
-    }
-    let neg = num < 0;
-    let mag = num.unsigned_abs();
-    let den = den_i as u128;
-    if den == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    // Drop shared factors of two and five, which are the factors of ten.
-    // Dividing the denominator by `2^k` and the scale by `k` also drops
-    // `5^k`, so the numerator has to gain those fives. The same applies
-    // to stripped fives and a compensating power of two.
-    let twos = den.trailing_zeros().min(scale);
-    let mut reduced = den >> twos;
-    let mut fives = 0u32;
-    let mut scale_left = scale - twos;
-    while scale_left > 0 && reduced % 5 == 0 {
-        reduced /= 5;
-        scale_left -= 1;
-        fives += 1;
-    }
-    let mut extra: Option<u128> = Some(1);
-    for _ in 0..twos {
-        extra = extra.and_then(|value| value.checked_mul(5));
-    }
-    for _ in 0..fives {
-        extra = extra.and_then(|value| value.checked_mul(2));
-    }
-    if let Some(adjusted) = extra.and_then(|factor| mag.checked_mul(factor)) {
-        mul_pow10_div(neg, adjusted, scale_left, reduced, round)
-    } else {
-        // `mag * 5^twos * 2^fives` does not fit in `u128`. One wide
-        // multiply-divide of the original value rounds once.
-        mul_pow10_div(neg, mag, scale, den, round)
-    }
-}
-
 /// Change scale by an exact power of ten. The result has to fit in `i64`.
 pub(crate) fn rescale_i64(value: i64, from: u32, to: u32, round: Round) -> Result<i64, MoneyError> {
     if from == to || value == 0 {
@@ -179,40 +118,6 @@ pub(crate) fn div_i128_by_u128(a: i128, den: u128, round: Round) -> Result<i128,
 }
 
 /// `round(mag * 10^exp / den)` into an `i128`.
-#[cfg(feature = "rational")]
-fn mul_pow10_div(
-    neg: bool,
-    mag: u128,
-    exp: u32,
-    den: u128,
-    round: Round,
-) -> Result<i128, MoneyError> {
-    if den == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    if mag == 0 {
-        return Ok(0);
-    }
-    if exp == 0 {
-        return round::finish_i128(neg, mag / den, mag % den, den, round);
-    }
-    if exp <= 38 {
-        let factor = pow10_u128(exp)?;
-        if mag <= u128::MAX / factor {
-            let prod = mag * factor;
-            return round::finish_i128(neg, prod / den, prod % den, den, round);
-        }
-        let (quot, rem) = mul_u128(mag, factor).div_rem_u128(den)?;
-        return round::finish_u256(neg, quot, rem, den, round);
-    }
-    if exp > 77 {
-        return Err(MoneyError::Overflow);
-    }
-    let prod = wide::pow10(exp)?.mul_u128(mag)?;
-    let (quot, rem) = prod.div_rem_u128(den)?;
-    round::finish_u256(neg, quot, rem, den, round)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

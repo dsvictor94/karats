@@ -5,8 +5,6 @@ use std::hash::Hash;
 use std::mem::{align_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-#[cfg(feature = "rational")]
-use karats::Dense;
 use karats::{
     AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round,
     StaticCurrency, Usd, define_currency,
@@ -28,8 +26,6 @@ fn layout_matches_the_raw_word() {
     assert_eq!(size_of::<Money<Bhd, Minor<i64>>>(), 8);
     assert_eq!(size_of::<Money<Usd, Minor<i128>>>(), 16);
     assert_eq!(size_of::<Money<Usd, Fixed<i64, 4>>>(), 8);
-    #[cfg(feature = "rational")]
-    assert_eq!(size_of::<Money<Usd, Dense<i128>>>(), 32);
     assert_eq!(
         size_of::<Money<karats::BrandedCurrency<'static>, Minor<i64>>>(),
         size_of::<i64>()
@@ -90,19 +86,6 @@ fn checked_ops_overflow_and_operators_panic() {
     );
 }
 
-#[cfg(feature = "rational")]
-#[test]
-fn rational_scalar_and_money_ratio() {
-    let line = usd(1_999) * 3i64;
-    let tax = line
-        .checked_mul(karats::ratio(875, 10_000).unwrap(), Round::HalfUp)
-        .unwrap();
-    assert_eq!(tax.minor(), 525);
-    assert_eq!((line - tax).minor(), 5_997 - 525);
-    assert_eq!(usd(10) / usd(4), karats::ratio(5, 2).unwrap());
-}
-
-#[cfg(feature = "rational")]
 #[test]
 fn casts_widen_exactly_and_narrow_with_round() {
     let fine = Money::<Usd, Fixed<i64, 4>>::from_fixed(19_9900);
@@ -110,10 +93,6 @@ fn casts_widen_exactly_and_narrow_with_round() {
     assert_eq!(minor.minor(), 1_999);
     let back = minor.to_fixed_i64::<4>(Round::Unnecessary).unwrap();
     assert_eq!(back.fixed(), 19_9900);
-    let ratio = minor.to_dense().unwrap();
-    assert_eq!((*ratio.ratio().numer()), 1_999);
-    assert_eq!((*ratio.ratio().denom()), 100);
-    assert!(minor.checked_eq_value(ratio).unwrap());
     let half = Money::<Usd, Fixed<i64, 3>>::from_fixed(1_005);
     let cents = half.to_minor_i64(Round::HalfEven).unwrap();
     assert_eq!(cents.minor(), 100);
@@ -197,16 +176,6 @@ fn anymoney_checked_arithmetic_checks_currency() {
     row.hash(&mut hasher);
 }
 
-#[cfg(feature = "rational")]
-#[test]
-fn ratio_addition_is_exact_and_not_the_same_type_as_minor() {
-    let half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 2).unwrap());
-    let third = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 3).unwrap());
-    let sum = (half + third).ratio();
-    assert_eq!(((*sum.numer()), (*sum.denom())), (5, 6));
-    assert!(half < Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(2, 3).unwrap()));
-}
-
 #[cfg(feature = "serde")]
 #[test]
 fn serde_preserves_scale_and_does_not_round() {
@@ -257,129 +226,6 @@ fn decimal_keeps_its_own_scale() {
     }
 }
 
-#[cfg(feature = "rational")]
-#[test]
-fn approved_scalars_cover_every_store_on_money_and_anymoney() {
-    let tax = karats::ratio(1, 4).unwrap();
-
-    // Minor<i64>
-    let m64 = usd(200);
-    assert_eq!((m64 * 3).minor(), 600);
-    assert_eq!((3 * m64).minor(), 600);
-    assert_eq!(
-        m64.checked_mul(tax, Round::Unnecessary).unwrap().minor(),
-        50
-    );
-    assert_eq!(
-        m64.checked_div(4i64, Round::Unnecessary).unwrap().minor(),
-        50
-    );
-    let any64 = m64.as_any();
-    assert_eq!(any64.checked_mul_exact(3i64).unwrap().container(), 600);
-    assert_eq!(
-        any64
-            .checked_mul(tax, Round::Unnecessary)
-            .unwrap()
-            .container(),
-        50
-    );
-    assert_eq!(
-        any64
-            .checked_div(4i64, Round::Unnecessary)
-            .unwrap()
-            .container(),
-        50
-    );
-
-    // Minor<i128>
-    let m128 = Money::<Usd, Minor<i128>>::from_minor(200);
-    assert_eq!((m128 * 3).minor(), 600);
-    assert_eq!((3 * m128).minor(), 600);
-    assert_eq!(
-        m128.checked_mul(tax, Round::Unnecessary).unwrap().minor(),
-        50
-    );
-    let any128 = m128.as_any();
-    assert_eq!(any128.checked_mul_exact(3i64).unwrap().container(), 600);
-    assert_eq!(
-        any128
-            .checked_mul(tax, Round::Unnecessary)
-            .unwrap()
-            .container(),
-        50
-    );
-
-    // Fixed
-    let fixed = Money::<Usd, Fixed<i64, 4>>::from_fixed(10_000);
-    assert_eq!((fixed * 3).fixed(), 30_000);
-    assert_eq!((3 * fixed).fixed(), 30_000);
-    assert_eq!(
-        fixed.checked_mul(tax, Round::Unnecessary).unwrap().fixed(),
-        2_500
-    );
-    let any_fixed = fixed.as_any();
-    assert_eq!(
-        any_fixed.checked_mul_exact(3i64).unwrap().container(),
-        30_000
-    );
-    assert_eq!(
-        any_fixed
-            .checked_mul(tax, Round::Unnecessary)
-            .unwrap()
-            .container(),
-        2_500
-    );
-    let fixed128 = Money::<Usd, Fixed<i128, 4>>::from_fixed(10_000);
-    assert_eq!((fixed128 * 3).fixed(), 30_000);
-    assert_eq!(
-        fixed128
-            .checked_mul(tax, Round::Unnecessary)
-            .unwrap()
-            .fixed(),
-        2_500
-    );
-    assert_eq!(
-        fixed128
-            .as_any()
-            .checked_mul_exact(3i64)
-            .unwrap()
-            .container(),
-        30_000
-    );
-
-    // Dense: Ratio Mul is exact; reverse Mul retained.
-    let half = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 2).unwrap());
-    let doubled = half * 2;
-    assert_eq!(
-        ((*doubled.ratio().numer()), (*doubled.ratio().denom())),
-        (1, 1)
-    );
-    let quarter = half * tax;
-    assert_eq!(
-        ((*quarter.ratio().numer()), (*quarter.ratio().denom())),
-        (1, 8)
-    );
-    let from_left = tax * half;
-    assert_eq!(from_left, quarter);
-    let any_ratio = half.as_any();
-    assert_eq!(
-        *any_ratio
-            .checked_mul(tax, Round::Unnecessary)
-            .unwrap()
-            .container()
-            .numer(),
-        1
-    );
-    assert_eq!(
-        *any_ratio
-            .checked_mul(tax, Round::Unnecessary)
-            .unwrap()
-            .container()
-            .denom(),
-        8
-    );
-}
-
 #[test]
 fn unsuffixed_money_times_three_infers_i64() {
     let price = usd(1_999);
@@ -389,9 +235,9 @@ fn unsuffixed_money_times_three_infers_i64() {
     assert_eq!(from_left.minor(), 5_997);
 }
 
-#[cfg(all(feature = "decimal", feature = "rational"))]
+#[cfg(feature = "decimal")]
 #[test]
-fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
+fn decimal_scalar_on_minor_fixed_and_dec() {
     use karats::Dec;
     use rust_decimal::Decimal;
 
@@ -420,23 +266,6 @@ fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
     assert_eq!(
         fixed.checked_mul(half, Round::Unnecessary).unwrap().fixed(),
         5_000
-    );
-
-    let ratio = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(1, 2).unwrap());
-    let product = ratio * half;
-    assert_eq!(
-        ((*product.ratio().numer()), (*product.ratio().denom())),
-        (1, 4)
-    );
-    assert_eq!(half * ratio, product);
-    assert_eq!(
-        *ratio
-            .as_any()
-            .checked_mul(half, Round::Unnecessary)
-            .unwrap()
-            .container()
-            .numer(),
-        1
     );
 
     let dec = Money::<Usd, Dec>::from_decimal(Decimal::new(200, 0));

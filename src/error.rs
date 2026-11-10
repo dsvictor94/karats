@@ -22,8 +22,6 @@ pub enum MoneyError {
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
-    /// A fraction was constructed with a zero denominator.
-    InvalidFraction,
     /// [`crate::Currency::new`] rejected the code or scale, or
     /// [`crate::Currency::find`] does not know the code.
     InvalidCurrency,
@@ -42,7 +40,6 @@ impl fmt::Display for MoneyError {
             Self::SplitByZero => "cannot split into zero parts",
             Self::EmptyAllocation => "allocation has no parts",
             Self::ZeroWeightSum => "allocation weights sum to zero",
-            Self::InvalidFraction => "fraction denominator is zero",
             Self::InvalidCurrency => "invalid or unknown currency",
             Self::ConflictingCurrency => "currency code is registered at two scales",
             Self::CurrencyMismatch => "currency code or scale does not match",

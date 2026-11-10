@@ -17,16 +17,6 @@ version = "1"
 optional = true
 default-features = false
 
-[dependencies.num-traits]
-version = "0.2"
-optional = true
-default-features = false
-
-[dependencies.num-rational]
-version = "0.4.2"
-optional = true
-default-features = false
-
 [dependencies.serde]
 version = "1"
 optional = true
@@ -38,15 +28,12 @@ default = ["std", "iso"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
-# num_rational::Ratio scalar, Dense store, and money÷money. Independent of `decimal`.
-rational = ["dep:num-rational", "dep:num-traits"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 
 [dev-dependencies]
 num-bigint = "0.4"
 num-integer = "0.1"
-num-rational = "0.4.2"
 num-traits = "0.2"
 proptest = "1"
 serde_json = "1"
@@ -55,4 +42,4 @@ trybuild = "1"
 [[bench]]
 name = "scalar_round"
 harness = false
-required-features = ["decimal", "rational"]
+required-features = ["decimal"]

@@ -14,7 +14,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use karats::{Dense, Money, Round, Usd};
+use karats::{Money, Round, Usd};
 #[cfg(feature = "decimal")]
 use rust_decimal::Decimal;
 
@@ -61,15 +61,6 @@ fn main() {
         }
     });
 
-    // Common: tax fraction half-up
-    let tax = karats::ratio(875, 10_000).unwrap();
-    time_ns("frac_mul_common 1999*8.75% HalfUp", || {
-        let m = Money::<Usd>::from_minor(1_999);
-        for _ in 0..ITERS {
-            black_box(m.checked_mul(black_box(tax), Round::HalfUp).unwrap());
-        }
-    });
-
     // Common: integer div with remainder
     time_ns("i64_div_common 1999/3 HalfEven", || {
         let m = Money::<Usd>::from_minor(1_999);
@@ -78,47 +69,11 @@ fn main() {
         }
     });
 
-    // Worst-ish: i64 product needs >128-bit intermediate then fits
-    // |MIN| * ((2^65+1)/2^65) — exercises wide mul/div path
-    time_ns("i64_mul_wide MIN*(2^65+1)/2^65 Down", || {
-        let m = Money::<Usd>::from_minor(i64::MIN);
-        let f = karats::ratio((1i128 << 65) + 1, 1u128 << 65).unwrap();
-        for _ in 0..ITERS {
-            black_box(m.checked_mul(black_box(f), Round::Down).unwrap());
-        }
-    });
-
-    // Product overflows i64 then division brings it back (via fraction)
-    time_ns("i64_mul_overflow_then_div fits", || {
-        let m = Money::<Usd>::from_minor(i64::MAX);
-        let f = karats::ratio(3, 5).unwrap();
-        for _ in 0..ITERS {
-            black_box(m.checked_mul(black_box(f), Round::Down).unwrap());
-        }
-    });
-
     // i128 near limits
     time_ns("i128_div_near_limit MIN/3 HalfUp", || {
         let m = Money::<Usd, karats::Minor<i128>>::from_minor(i128::MIN);
         for _ in 0..ITERS {
             black_box(m.checked_div(black_box(3i64), Round::HalfUp).unwrap());
-        }
-    });
-
-    time_ns("i128_frac_mul MAX*3/5 Down", || {
-        let m = Money::<Usd, karats::Minor<i128>>::from_minor(i128::MAX);
-        let f = karats::ratio(3, 5).unwrap();
-        for _ in 0..ITERS {
-            black_box(m.checked_mul(black_box(f), Round::Down).unwrap());
-        }
-    });
-
-    // Ratio exact mul (round ignored)
-    time_ns("ratio_frac_mul exact", || {
-        let m = Money::<Usd, Dense<i128>>::from_ratio(karats::ratio(10, 3).unwrap());
-        let f = karats::ratio(2, 7).unwrap();
-        for _ in 0..ITERS {
-            black_box(m.checked_mul(black_box(f), Round::Unnecessary).unwrap());
         }
     });
 
