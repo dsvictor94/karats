@@ -660,7 +660,7 @@ std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
 rational = ["dep:num-rational", "dep:num-traits"]
-decimal = ["dep:rust_decimal", "alloc"]
+decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 ```
 
