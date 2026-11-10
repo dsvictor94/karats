@@ -462,6 +462,92 @@ fn decimal_scalar_on_every_store_and_exact_mul_only_on_ratio() {
 }
 
 #[test]
+fn parse_keeps_sign_when_truncated_magnitude_is_zero() {
+    let jpy = *Jpy::INFO;
+    let usd = *Usd::INFO;
+    generativity::make_guard!(gj);
+    generativity::make_guard!(gu);
+    let jpy_guard = CurrencyGuard::bind(gj, jpy);
+    let usd_guard = CurrencyGuard::bind(gu, usd);
+
+    // (mode, negative half, positive half). Half is JPY "-0.5" / USD "-0.005".
+    let half = [
+        (Round::HalfEven, Ok(0), Ok(0)),
+        (Round::HalfUp, Ok(-1), Ok(1)),
+        (Round::HalfDown, Ok(0), Ok(0)),
+        (Round::HalfCeiling, Ok(0), Ok(1)),
+        (Round::HalfFloor, Ok(-1), Ok(0)),
+        (Round::Up, Ok(-1), Ok(1)),
+        (Round::Down, Ok(0), Ok(0)),
+        (Round::Ceiling, Ok(0), Ok(1)),
+        (Round::Floor, Ok(-1), Ok(0)),
+        (
+            Round::Unnecessary,
+            Err(MoneyError::Inexact),
+            Err(MoneyError::Inexact),
+        ),
+    ];
+    // Below half: USD "-0.004" / "0.004". Nearest modes stay at zero.
+    let below = [
+        (Round::HalfEven, Ok(0), Ok(0)),
+        (Round::HalfUp, Ok(0), Ok(0)),
+        (Round::HalfDown, Ok(0), Ok(0)),
+        (Round::HalfCeiling, Ok(0), Ok(0)),
+        (Round::HalfFloor, Ok(0), Ok(0)),
+        (Round::Up, Ok(-1), Ok(1)),
+        (Round::Down, Ok(0), Ok(0)),
+        (Round::Ceiling, Ok(0), Ok(1)),
+        (Round::Floor, Ok(-1), Ok(0)),
+        (
+            Round::Unnecessary,
+            Err(MoneyError::Inexact),
+            Err(MoneyError::Inexact),
+        ),
+    ];
+
+    for (round, neg, pos) in half {
+        assert_eq!(jpy.parse("-0.5", round), neg, "jpy -0.5 {round:?}");
+        assert_eq!(jpy.parse("0.5", round), pos, "jpy 0.5 {round:?}");
+        assert_eq!(
+            jpy_guard.parse("-0.5", round).map(|money| money.minor()),
+            neg,
+            "guard jpy -0.5 {round:?}"
+        );
+        assert_eq!(
+            jpy_guard.parse("0.5", round).map(|money| money.minor()),
+            pos,
+            "guard jpy 0.5 {round:?}"
+        );
+        assert_eq!(usd.parse("-0.005", round), neg, "usd -0.005 {round:?}");
+        assert_eq!(usd.parse("0.005", round), pos, "usd 0.005 {round:?}");
+        assert_eq!(
+            usd_guard.parse("-0.005", round).map(|money| money.minor()),
+            neg,
+            "guard usd -0.005 {round:?}"
+        );
+        assert_eq!(
+            usd_guard.parse("0.005", round).map(|money| money.minor()),
+            pos,
+            "guard usd 0.005 {round:?}"
+        );
+    }
+    for (round, neg, pos) in below {
+        assert_eq!(usd.parse("-0.004", round), neg, "usd -0.004 {round:?}");
+        assert_eq!(usd.parse("0.004", round), pos, "usd 0.004 {round:?}");
+        assert_eq!(
+            usd_guard.parse("-0.004", round).map(|money| money.minor()),
+            neg,
+            "guard usd -0.004 {round:?}"
+        );
+        assert_eq!(
+            usd_guard.parse("0.004", round).map(|money| money.minor()),
+            pos,
+            "guard usd 0.004 {round:?}"
+        );
+    }
+}
+
+#[test]
 fn minor_i128_from_major_scales_in_i128() {
     assert_eq!(Money::<Usd>::from_major(19).unwrap().minor(), 1_900);
     assert_eq!(

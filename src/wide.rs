@@ -200,6 +200,17 @@ pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
+pub(crate) fn gcd_u256(mut a: U256, mut b: U256) -> U256 {
+    while !b.is_zero() {
+        let Ok((_, r)) = a.div_rem(b) else {
+            break;
+        };
+        a = b;
+        b = r;
+    }
+    a
+}
+
 pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
     if mag == 0 {
         return Ok(0);
