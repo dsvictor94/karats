@@ -32,18 +32,37 @@ pub(crate) fn ratio_to_int(
     }
     let neg = num < 0;
     let mag = num.unsigned_abs();
-    let mut den = den_i as u128;
-    let mut scale = scale;
+    let den = den_i as u128;
+    if den == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    // Drop shared factors of two and five, which are the factors of ten.
+    // Dividing the denominator by `2^k` and the scale by `k` also drops
+    // `5^k`, so the numerator has to gain those fives. The same applies
+    // to stripped fives and a compensating power of two.
     let twos = den.trailing_zeros().min(scale);
-    if twos > 0 && twos < 128 {
-        den >>= twos;
-        scale -= twos;
+    let mut reduced = den >> twos;
+    let mut fives = 0u32;
+    let mut scale_left = scale - twos;
+    while scale_left > 0 && reduced % 5 == 0 {
+        reduced /= 5;
+        scale_left -= 1;
+        fives += 1;
     }
-    while scale > 0 && den % 5 == 0 {
-        den /= 5;
-        scale -= 1;
+    let mut extra: Option<u128> = Some(1);
+    for _ in 0..twos {
+        extra = extra.and_then(|value| value.checked_mul(5));
     }
-    mul_pow10_div(neg, mag, scale, den, round)
+    for _ in 0..fives {
+        extra = extra.and_then(|value| value.checked_mul(2));
+    }
+    if let Some(adjusted) = extra.and_then(|factor| mag.checked_mul(factor)) {
+        mul_pow10_div(neg, adjusted, scale_left, reduced, round)
+    } else {
+        // `mag * 5^twos * 2^fives` does not fit in `u128`. One wide
+        // multiply-divide of the original value rounds once.
+        mul_pow10_div(neg, mag, scale, den, round)
+    }
 }
 
 /// Change scale by an exact power of ten. The result has to fit in `i64`.
