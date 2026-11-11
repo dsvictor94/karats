@@ -234,10 +234,9 @@ impl<C: CurrencyKind> Neg for Money<C, Dec> {
     }
 }
 
-// `Mul<i64>` stays, and it still demands an exact product (`Round::Unnecessary`).
-// A coefficient that does not fit in 96 bits can need rounding, so this is
-// wider than "operators only for products that never round". Removing it
-// would drop a public impl; callers who can round use `checked_mul`.
+// `*` is the exact product. It panics when that product's coefficient does not
+// fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
+// digit. Callers who want a rounded result use `checked_mul`.
 impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
     type Output = Self;
     fn mul(self, rhs: i64) -> Self {
@@ -247,6 +246,22 @@ impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
 }
 
 impl<C: CurrencyKind> Mul<Money<C, Dec>> for i64 {
+    type Output = Money<C, Dec>;
+    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec> {
+    type Output = Self;
+    fn mul(self, rhs: Decimal) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal {
     type Output = Money<C, Dec>;
     fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
         rhs.checked_mul_exact(self)

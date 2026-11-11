@@ -285,6 +285,17 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
     assert_eq!((3i64 * dec).decimal().mantissa(), 600);
     let any_dec = dec.as_any().checked_mul(two, Round::Unnecessary).unwrap();
     assert_eq!(any_dec.container().mantissa(), 400);
+
+    let exact = dec * half;
+    assert_eq!(exact.decimal().mantissa(), 1_000);
+    assert_eq!(exact.decimal().scale(), 1);
+    let from_left = half * dec;
+    assert_eq!(from_left.decimal().scale(), 1);
+    assert_eq!(from_left.decimal().mantissa(), 1_000);
+    let max = Decimal::MAX;
+    assert!(catch_unwind(AssertUnwindSafe(|| dec * max)).is_err());
+    let tiny = Money::<Usd, Dec>::from_decimal(Decimal::new(1, 28));
+    assert!(catch_unwind(AssertUnwindSafe(|| tiny * Decimal::new(1, 1))).is_err());
     let zero = Money::<Usd, Dec>::from_decimal(Decimal::new(0, 4));
     assert_eq!(
         zero.as_any()

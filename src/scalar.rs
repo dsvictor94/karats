@@ -336,8 +336,13 @@ mod decimal_scalar {
     // this arithmetic. The product or quotient is exact while it fits in a
     // `Decimal` (scale ≤ 28 and a 96-bit coefficient). Past that, one rounding
     // of the exact rational is applied at the largest scale ≤ 28 whose
-    // rounded coefficient still fits. `rust_decimal`'s `checked_mul` /
-    // `checked_div` are not used: they round half-even on their own.
+    // rounded coefficient still fits.
+    //
+    // `Round::HalfEven` is rust_decimal's tie rule, but its mul/div are not a
+    // substitute. A zero product there is scale 0, and a quotient's scale is
+    // `s_a - s_b` extended and then stripped (`10.00 / 4.0` is `2.5`, `10 / 4`
+    // is `2.50`). This path keeps `s_a + s_b` for a product and
+    // `max(s_a, min_scale)` for an exact quotient.
 
     /// Largest `rust_decimal` scale.
     const DEC_SCALE_MAX: u32 = 28;
