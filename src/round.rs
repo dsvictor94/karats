@@ -147,7 +147,10 @@ pub(crate) fn finish_u256(
     } else {
         quot
     };
-    crate::wide::fit_i128(neg, quot)
+    if quot.hi != 0 {
+        return Err(MoneyError::Overflow);
+    }
+    crate::wide::fit_i128_u128(neg, quot.lo)
 }
 
 #[cfg(test)]

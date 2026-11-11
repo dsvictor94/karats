@@ -71,7 +71,7 @@ fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
 
 /// `round(a * num_mag / den)` with cancellation against `|a|`.
 #[cfg(feature = "decimal")]
-fn scale_i64_by_ratio(
+fn scale_i64_by_mantissa(
     a: i64,
     num_neg: bool,
     mut num_mag: u128,
@@ -134,7 +134,7 @@ fn scale_i64_mags(
 }
 
 #[cfg(feature = "decimal")]
-fn scale_i128_by_ratio(
+fn scale_i128_by_mantissa(
     a: i128,
     num_neg: bool,
     mut num_mag: u128,
@@ -161,7 +161,11 @@ fn scale_i128_by_ratio(
             return round::finish_i128(neg, prod, 0, 1, round);
         }
         // Exact product wider than u128: fit the 256-bit magnitude (no remainder).
-        return wide::fit_i128(neg, mul_u128(av, num_mag));
+        let mag = mul_u128(av, num_mag);
+        if mag.hi != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        return wide::fit_i128_u128(neg, mag.lo);
     }
     if num_mag == 1 {
         return round::finish_i128(neg, av / den, av % den, den, round);
@@ -224,7 +228,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Ok(0);
             }
-            scale_i64_by_ratio(
+            scale_i64_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 b.mantissa().unsigned_abs(),
@@ -236,7 +240,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Err(MoneyError::DivisionByZero);
             }
-            scale_i64_by_ratio(
+            scale_i64_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 pow10_u128(b.scale())?,
@@ -250,7 +254,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Ok(0);
             }
-            scale_i128_by_ratio(
+            scale_i128_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 b.mantissa().unsigned_abs(),
@@ -262,7 +266,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Err(MoneyError::DivisionByZero);
             }
-            scale_i128_by_ratio(
+            scale_i128_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 pow10_u128(b.scale())?,
@@ -276,7 +280,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Ok(0);
             }
-            scale_i64_by_ratio(
+            scale_i64_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 b.mantissa().unsigned_abs(),
@@ -288,7 +292,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Err(MoneyError::DivisionByZero);
             }
-            scale_i64_by_ratio(
+            scale_i64_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 pow10_u128(b.scale())?,
@@ -302,7 +306,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Ok(0);
             }
-            scale_i128_by_ratio(
+            scale_i128_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 b.mantissa().unsigned_abs(),
@@ -314,7 +318,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Err(MoneyError::DivisionByZero);
             }
-            scale_i128_by_ratio(
+            scale_i128_by_mantissa(
                 a,
                 b.is_sign_negative(),
                 pow10_u128(b.scale())?,
@@ -342,7 +346,7 @@ mod decimal_scalar {
                 return Decimal::try_from_i128_with_scale(0, a.scale())
                     .map_err(|_| MoneyError::Overflow);
             }
-            let numer = scale_i128_by_ratio(
+            let numer = scale_i128_by_mantissa(
                 a.mantissa(),
                 b.is_sign_negative(),
                 b.mantissa().unsigned_abs(),
@@ -355,7 +359,7 @@ mod decimal_scalar {
             if b.is_zero() {
                 return Err(MoneyError::DivisionByZero);
             }
-            let numer = scale_i128_by_ratio(
+            let numer = scale_i128_by_mantissa(
                 a.mantissa(),
                 b.is_sign_negative(),
                 pow10_u128(b.scale())?,
