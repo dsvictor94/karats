@@ -322,3 +322,337 @@ mod decimal_oracle {
 
     }
 }
+
+#[cfg(feature = "decimal")]
+mod dec_store_oracle {
+    use super::*;
+    use karats::Dec;
+    use rust_decimal::Decimal;
+
+    const MAX_COEFF: i128 = (1i128 << 96) - 1;
+
+    fn coeff_limit() -> BigInt {
+        (BigInt::from(1) << 96) - 1
+    }
+
+    fn fits(mag: &BigInt) -> bool {
+        !mag.is_negative() && mag <= &coeff_limit()
+    }
+
+    fn signed(neg: bool, mag: &BigInt) -> Result<i128, MoneyError> {
+        let value = mag.to_i128().ok_or(MoneyError::Overflow)?;
+        if neg {
+            value.checked_neg().ok_or(MoneyError::Overflow)
+        } else {
+            Ok(value)
+        }
+    }
+
+    /// Exact product scale is `s_a + s_b` (clamped to 28 when the product is
+    /// zero). Otherwise the largest scale ≤ 28 whose single rounding fits.
+    fn expect_mul(
+        a_mant: i128,
+        a_scale: u32,
+        b_mant: i128,
+        b_scale: u32,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        let scale_exact = a_scale + b_scale;
+        let neg = (a_mant < 0) ^ (b_mant < 0);
+        let mag = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(b_mant.unsigned_abs());
+        if mag.is_zero() {
+            return Ok((0, scale_exact.min(28)));
+        }
+        if scale_exact <= 28 && fits(&mag) {
+            return Ok((signed(neg, &mag)?, scale_exact));
+        }
+        let mut drop = scale_exact.saturating_sub(28);
+        loop {
+            if drop > scale_exact {
+                return Err(MoneyError::Overflow);
+            }
+            let den = BigInt::from(10).pow(drop);
+            let (quot, rem) = mag.div_rem(&den);
+            if !fits(&quot) {
+                if drop == scale_exact {
+                    return Err(MoneyError::Overflow);
+                }
+                drop += 1;
+                continue;
+            }
+            let scale = scale_exact - drop;
+            if rem.is_zero() {
+                return Ok((signed(neg, &quot)?, scale));
+            }
+            let numer = if neg { -&mag } else { mag.clone() };
+            let rounded = round_rational(numer, den, round)?;
+            if fits(&rounded.abs()) {
+                return Ok((rounded.to_i128().ok_or(MoneyError::Overflow)?, scale));
+            }
+            if drop == scale_exact {
+                return Err(MoneyError::Overflow);
+            }
+            drop += 1;
+        }
+    }
+
+    /// `Some(min_scale)` when `num/den` is a finite decimal with at most 28 places.
+    fn terminating_scale(num: &BigInt, den: &BigInt) -> Option<u32> {
+        let mut d = den / num.gcd(den);
+        let mut twos = 0u32;
+        while d.is_even() {
+            d /= 2u8;
+            twos += 1;
+            if twos > 28 {
+                return None;
+            }
+        }
+        let mut fives = 0u32;
+        while (&d % 5u8).is_zero() {
+            d /= 5u8;
+            fives += 1;
+            if fives > 28 {
+                return None;
+            }
+        }
+        if d != BigInt::from(1) {
+            return None;
+        }
+        Some(twos.max(fives))
+    }
+
+    /// Exact quotients use `max(dividend scale, terminating scale)`, lowered
+    /// only while they stay exact. Otherwise one rounding at the largest scale
+    /// ≤ 28 that fits. A zero dividend keeps the dividend scale.
+    fn expect_div(
+        a_mant: i128,
+        a_scale: u32,
+        b_mant: i128,
+        b_scale: u32,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        if b_mant == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if a_mant == 0 {
+            return Ok((0, a_scale));
+        }
+        let neg = (a_mant < 0) ^ (b_mant < 0);
+        let num = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(10).pow(b_scale);
+        let den = BigInt::from(b_mant.unsigned_abs()) * BigInt::from(10).pow(a_scale);
+        let (quot, _) = num.div_rem(&den);
+        if !fits(&quot) {
+            return Err(MoneyError::Overflow);
+        }
+        if let Some(min_scale) = terminating_scale(&num, &den) {
+            let mut scale = a_scale.max(min_scale);
+            loop {
+                let pow = BigInt::from(10).pow(scale);
+                let (mag, rem) = (&num * pow).div_rem(&den);
+                assert!(rem.is_zero(), "terminating scale {scale} was not exact");
+                if fits(&mag) {
+                    return Ok((signed(neg, &mag)?, scale));
+                }
+                if scale <= min_scale {
+                    break;
+                }
+                scale -= 1;
+            }
+        }
+        for scale in (0u32..=28).rev() {
+            let numer = &num * BigInt::from(10).pow(scale);
+            let (quot, rem) = numer.div_rem(&den);
+            if !fits(&quot) {
+                continue;
+            }
+            if rem.is_zero() {
+                return Ok((signed(neg, &quot)?, scale));
+            }
+            let signed_numer = if neg { -numer.clone() } else { numer.clone() };
+            let rounded = round_rational(signed_numer, den.clone(), round)?;
+            if fits(&rounded.abs()) {
+                return Ok((rounded.to_i128().ok_or(MoneyError::Overflow)?, scale));
+            }
+        }
+        Err(MoneyError::Overflow)
+    }
+
+    fn money(mant: i128, scale: u32) -> Money<Usd, Dec> {
+        Money::from_decimal(Decimal::try_from_i128_with_scale(mant, scale).unwrap())
+    }
+
+    fn got_mul(
+        mant: i128,
+        scale: u32,
+        scalar: Decimal,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        money(mant, scale).checked_mul(scalar, round).map(|value| {
+            let raw = value.decimal();
+            (raw.mantissa(), raw.scale())
+        })
+    }
+
+    fn got_div(
+        mant: i128,
+        scale: u32,
+        scalar: Decimal,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        money(mant, scale).checked_div(scalar, round).map(|value| {
+            let raw = value.decimal();
+            (raw.mantissa(), raw.scale())
+        })
+    }
+
+    fn dec(mant: i128, scale: u32) -> Decimal {
+        Decimal::try_from_i128_with_scale(mant, scale).unwrap()
+    }
+
+    fn assert_dec(got: Result<(i128, u32), MoneyError>, expect: Result<(i128, u32), MoneyError>) {
+        match (got, expect) {
+            (Ok(value), Ok(exact)) => assert_eq!(value, exact),
+            (Err(MoneyError::Overflow), Err(MoneyError::Overflow)) => {}
+            (Err(MoneyError::Inexact), Err(MoneyError::Inexact)) => {}
+            (Err(MoneyError::DivisionByZero), Err(MoneyError::DivisionByZero)) => {}
+            (got, expect) => panic!("got {got:?}, expect {expect:?}"),
+        }
+    }
+
+    #[test]
+    fn edges_match_exact_rational() {
+        let max = MAX_COEFF;
+        let samples = [
+            (0, 2, 0, 3),
+            (125, 2, 15, 1),
+            (-125, 2, 15, 1),
+            (125, 2, 0, 3),
+            (0, 28, 0, 28),
+            (150, 2, 200, 2),
+            (max, 0, 2, 0),
+            (max, 1, 10, 0),
+            (max, 1, 3, 0),
+            (-max, 1, 3, 0),
+            (max, 10, max, 10),
+            (1, 28, 1, 1),
+            (145, 28, 1, 2),
+            (-145, 28, 1, 2),
+            (15, 28, 1, 1),
+            (1000, 2, 4, 0),
+            (10, 0, 4, 0),
+            (1, 0, 8, 0),
+            (10, 1, 8, 0),
+            (1000, 2, 2, 0),
+            (1, 0, 3, 0),
+            (2, 0, 3, 0),
+            (-2, 0, 3, 0),
+            (1, 0, 2 * 10i128.pow(28), 0),
+            (-1, 0, 2 * 10i128.pow(28), 0),
+            (0, 4, 5, 1),
+            (0, 2, 0, 0),
+            (max, 0, 5, 1),
+            (max, 28, 1, 1),
+            (-max, 28, 1, 1),
+            (10i128.pow(28), 0, 1, 0),
+            (max, 0, i128::from(i64::MIN), 0),
+            (1, 0, i128::from(i64::MIN), 0),
+            (100, 2, i128::from(i64::MIN), 0),
+        ];
+        for (a_mant, a_scale, b_mant, b_scale) in samples {
+            for round in MODES {
+                let scalar = dec(b_mant, b_scale);
+                assert_dec(
+                    got_mul(a_mant, a_scale, scalar, round),
+                    expect_mul(a_mant, a_scale, b_mant, b_scale, round),
+                );
+                assert_dec(
+                    got_div(a_mant, a_scale, scalar, round),
+                    expect_div(a_mant, a_scale, b_mant, b_scale, round),
+                );
+                if b_scale == 0 && i64::try_from(b_mant).is_ok() {
+                    let scalar = b_mant as i64;
+                    let by_i64 = money(a_mant, a_scale)
+                        .checked_mul(scalar, round)
+                        .map(|value| {
+                            let raw = value.decimal();
+                            (raw.mantissa(), raw.scale())
+                        });
+                    assert_dec(by_i64, expect_mul(a_mant, a_scale, b_mant, 0, round));
+                    let by_i64 = money(a_mant, a_scale)
+                        .checked_div(scalar, round)
+                        .map(|value| {
+                            let raw = value.decimal();
+                            (raw.mantissa(), raw.scale())
+                        });
+                    assert_dec(by_i64, expect_div(a_mant, a_scale, b_mant, 0, round));
+                }
+            }
+        }
+    }
+
+    fn coeff96() -> impl Strategy<Value = i128> {
+        prop_oneof![
+            Just(0i128),
+            Just(1),
+            Just(-1),
+            Just(MAX_COEFF),
+            Just(-MAX_COEFF),
+            Just(10i128.pow(28)),
+            Just(-(10i128.pow(28))),
+            (0u128..=((1u128 << 96) - 1)).prop_map(|mag| mag as i128),
+            (0u128..=((1u128 << 96) - 1)).prop_map(|mag| -(mag as i128)),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(40))]
+
+        #[test]
+        fn dec_decimal_mul_div_matches_one_rounding(
+            a_mant in coeff96(),
+            b_mant in coeff96(),
+            a_scale in 0u32..=28,
+            b_scale in 0u32..=28,
+            round in mode_index(),
+        ) {
+            let scalar = dec(b_mant, b_scale);
+            assert_dec(
+                got_mul(a_mant, a_scale, scalar, round),
+                expect_mul(a_mant, a_scale, b_mant, b_scale, round),
+            );
+            assert_dec(
+                got_div(a_mant, a_scale, scalar, round),
+                expect_div(a_mant, a_scale, b_mant, b_scale, round),
+            );
+        }
+
+        #[test]
+        fn dec_i64_mul_div_matches_one_rounding(
+            mant in coeff96(),
+            scale in 0u32..=28,
+            scalar in prop_oneof![
+                Just(0i64),
+                Just(1),
+                Just(-1),
+                Just(2),
+                Just(-3),
+                Just(10),
+                Just(i64::MIN),
+                Just(i64::MAX),
+                any::<i64>(),
+            ],
+            round in mode_index(),
+        ) {
+            let by_mul = money(mant, scale).checked_mul(scalar, round).map(|value| {
+                let raw = value.decimal();
+                (raw.mantissa(), raw.scale())
+            });
+            assert_dec(by_mul, expect_mul(mant, scale, i128::from(scalar), 0, round));
+            let by_div = money(mant, scale).checked_div(scalar, round).map(|value| {
+                let raw = value.decimal();
+                (raw.mantissa(), raw.scale())
+            });
+            assert_dec(by_div, expect_div(mant, scale, i128::from(scalar), 0, round));
+        }
+    }
+}

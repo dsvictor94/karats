@@ -234,6 +234,10 @@ impl<C: CurrencyKind> Neg for Money<C, Dec> {
     }
 }
 
+// `Mul<i64>` stays, and it still demands an exact product (`Round::Unnecessary`).
+// A coefficient that does not fit in 96 bits can need rounding, so this is
+// wider than "operators only for products that never round". Removing it
+// would drop a public impl; callers who can round use `checked_mul`.
 impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
     type Output = Self;
     fn mul(self, rhs: i64) -> Self {

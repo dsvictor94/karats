@@ -337,13 +337,31 @@ Integer with an explicit scale, in powers of ten of the major unit. `Money<Usd, 
 
 `SCALE` above 18 (`i64`) or 38 (`i128`) cannot form a power of ten inside the integer. Operations that need that power return `Overflow`. The type is still well-formed so that const generics stay usable without `generic_const_exprs`.
 
-An exact rational store is not part of this crate. Rates that are not integers use a `rust_decimal::Decimal` scalar on `Minor`, `Fixed`, or `Dec`, and round once onto that store.
+An exact rational store is not part of this crate. Rates that are not integers use a `rust_decimal::Decimal` scalar on `Minor`, `Fixed`, or `Dec`, and round once onto that store. `Dec`'s lattice is every 96-bit coefficient at a scale up to 28, so a product can land on a finer scale than either operand.
 
 ### `Dec`
 
 `rust_decimal::Decimal` behind the `decimal` feature. Sixteen bytes. Scale lives inside the decimal, which is storage, not currency. This is the Joda `BigMoney` / JSR 354 `Money` path for callers who already speak `rust_decimal`.
 
 `Eq` and `Hash` for `Dec` follow `rust_decimal::Decimal`: `1.0` and `1.00` compare and hash equal, and the stored scale is left alone so serde can keep trailing zeros. `from_decimal` stores the value it is given. `Minor` and `Fixed` have no hidden scale.
+
+Scalar multiplication and division on `Dec` are exact while the result fits in a `Decimal`: at most 28 fractional digits and a 96-bit coefficient. Past that limit they round once, from the exact rational, with the caller's `Round`. `Round::Unnecessary` is `Inexact` when that rounding would drop a nonzero digit. Scale 0 still not fitting in 96 bits is `Overflow`. Division by zero is `DivisionByZero`. `rust_decimal`'s `checked_mul` / `checked_div` are not used for these paths. Past 28 digits or 96 bits they round half-even on their own, which would ignore the caller and can round twice.
+
+The exact product has scale `s_a + s_b` (`s_b = 0` for an `i64`) and coefficient `m_a * m_b`, trailing zeros included. `1.25 * 1.5 = 1.875`. A later factor keeps growing that scale (`1.875 * 1.1 = 2.0625`). A zero product keeps `s_a + s_b` when that is at most 28, and scale 28 when the sum is larger, because zero is exact at every scale. If the exact scale is above 28 or the coefficient does not fit in 96 bits, the scale shrinks to the largest scale at most 28 whose coefficient, after that one rounding, fits.
+
+Division has no target scale. A zero dividend is exact at scale 0, so the result is zero at the dividend's scale: `0.00 / 4 = 0.00`, and `0.00 / 1.500` stays `0.00`. A nonzero exact quotient uses `max(s_a, min_scale)`. `min_scale` is the smallest scale at which the reduced quotient is a finite decimal (the larger of the exponents of 2 and 5 in the reduced denominator). The scale grows past `s_a` only far enough to be exact. It is not padded out to 28.
+
+| Quotient | Result |
+|---|---|
+| `10.00 / 4` | `2.50` (scale 2, not `2.5`) |
+| `10 / 4` | `2.5` |
+| `1 / 8` | `0.125` |
+| `1.0 / 8` | `0.125` |
+| `10.00 / 2` | `5.00` |
+
+If that coefficient does not fit in 96 bits, the scale is lowered only while the quotient stays exact, to the largest scale that fits. If the quotient does not terminate by 28 digits, or the exact coefficient never fits, the result is one rounding of the exact quotient at the largest scale at most 28 that fits. `1 / 3` and `2 / 3` are that rounding at 28 decimal places.
+
+`Display` and serde write the scale the arithmetic stored. `1.25 * 1.5` displays as `USD 1.875` and serializes as `"1.875"`. `Eq` and `Hash` still ignore that scale, so `2.50` and `2.5` compare and hash equal.
 
 ### Casting
 
@@ -423,18 +441,18 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 
 | Scalar | Multiply | Divide | Notes |
 |---|---|---|---|
-| `i64` | Exact on every store, or `Overflow` | Always takes `Round` | `3 * price` and `price * 3` via `Mul`. Other integer widths are not scalars. |
-| `rust_decimal::Decimal` | Takes `Round` on `Minor` / `Fixed` / `Dec` | Takes `Round` | Feature `decimal`. `Dec` is a store marker, not a scalar. |
+| `i64` | Exact on `Minor` and `Fixed`, or `Overflow`. On `Dec`, exact at the same scale while the coefficient fits in 96 bits; otherwise one rounding (see `Dec`) | Always takes `Round` | `3 * price` and `price * 3` via `Mul`. Other integer widths are not scalars. |
+| `rust_decimal::Decimal` | Takes `Round` on `Minor` / `Fixed` / `Dec` | Takes `Round` | Feature `decimal`. `Dec` is a store marker, not a scalar. On `Dec` the product scale is the sum of the scales while that result fits. |
 
 `f64` does not implement `ScalarFor`. There is no approximate float scalar.
 
 `Percent` is not a type, and neither is a basis-point newtype. Under the `decimal` feature, `Decimal::new(875, 4)` is 8.75%. The same rate as an allocation is the weight pair `[875, 9125]`. A percent literal cannot say whether `8` means 8% or 8.5%.
 
-`std::ops::Mul` exists only for inherently exact products that need no `Round`. That is `i64` on every store, both directions. It is strict: overflow panics in every profile. There is no `Mul` for `Decimal`: that product can leave the store's lattice, and the operator must not invent a rounding mode or panic on `Inexact`. Call `checked_mul` with an explicit `Round` instead. There is no `Div` impl for scalars. `price / 2` would have to invent a rounding mode. The call is `price.checked_div(2, Round::HalfEven)` or, when a remainder is forbidden, `price.checked_div(2, Round::Unnecessary)`.
+`std::ops::Mul` exists for inherently exact products that need no `Round`. That is `i64` on `Minor` and `Fixed`, both directions, and the existing `i64` impl on `Dec`. It is strict: overflow panics in every profile. `Dec * i64` can require rounding when the coefficient exceeds 96 bits, so that impl is wider than the rule. It stays, because removing it would drop a public operator, and it panics unless `checked_mul_exact` succeeds (exact, including a scale reduction that drops only zeros, or `Inexact` / `Overflow` turned into a panic). There is no `Mul` for `Decimal`: that product can leave a fixed lattice, and on `Dec` it can round. The operator must not invent a rounding mode. Call `checked_mul` with an explicit `Round` instead. There is no `Div` impl for scalars. `price / 2` would have to invent a rounding mode. The call is `price.checked_div(2, Round::HalfEven)` or, when a remainder is forbidden, `price.checked_div(2, Round::Unnecessary)`.
 
-`Round` on an `i64` multiply is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
+`Round` on an `i64` multiply of `Minor` or `Fixed` is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. On `Dec` the same multiply can reduce the scale and round once; see above. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
-Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Decimal` uses mantissa and `10^scale`. `Dec` add/sub/rem call `rust_decimal`'s by-value `checked_add` / `checked_sub` / `checked_rem`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide` and are used only when a product does not fit in `u128`. Each rounding is one `finish_*` call. No bigint crate in the library build. Dev tests may use `num-bigint` as a rounding oracle.
+Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Decimal` on `Minor` and `Fixed` uses mantissa and `10^scale`, then one `finish_*` call onto that store's coefficient. `Dec` multiplies and divides in wide integers and rounds once from the exact rational; it does not call `rust_decimal`'s `checked_mul` / `checked_div`. `Dec` add/sub/rem still call `rust_decimal`'s by-value `checked_add` / `checked_sub` / `checked_rem`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide`. No bigint crate in the library build. Dev tests may use `num-bigint` as a rounding oracle.
 
 ## Money with money
 
@@ -659,7 +677,7 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **4. ISO, text, serde.** Checked-in ISO 4217 table as `define_currency!(Usd, "USD", 2)` lines, code and scale only, each one visible to `Currency::find`. `format_minor`, `parse` with a `Round`, `Display`. Serde writes `{ "currency", "amount" }` with the amount string padded to the store scale. `BrandedCurrency` does not implement it. `AnyMoney` of `Minor`, `Fixed`, and `Dec` does.
 
-**5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. `Mul` for `i64` on `Dec`. A `Decimal` scalar uses `checked_mul` / `checked_div` with a `Round`.
+**5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. `Mul` for `i64` on `Dec` remains and panics unless the product is exact under the `Dec` rule above. A `Decimal` scalar on `Minor` / `Fixed` rounds onto that lattice. On `Dec`, mul and div are exact up to 28 decimal places and one rounding with the caller's mode after that.
 
 **6. Rates.** `Rate<A, B>::convert` for `Minor`, using the same per-scalar multiply-then-round as `ScalarFor` (there is no shared `mul_div_round`).
 
