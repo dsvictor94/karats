@@ -43,3 +43,8 @@ trybuild = "1"
 name = "scalar_round"
 harness = false
 required-features = ["decimal"]
+
+[[bench]]
+name = "dec_vs_decimal"
+harness = false
+required-features = ["decimal"]
