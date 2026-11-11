@@ -338,11 +338,11 @@ mod decimal_scalar {
     // of the exact rational is applied at the largest scale ≤ 28 whose
     // rounded coefficient still fits.
     //
-    // `Round::HalfEven` is rust_decimal's tie rule, but its mul/div are not a
-    // substitute. A zero product there is scale 0, and a quotient's scale is
-    // `s_a - s_b` extended and then stripped (`10.00 / 4.0` is `2.5`, `10 / 4`
-    // is `2.50`). This path keeps `s_a + s_b` for a product and
-    // `max(s_a, min_scale)` for an exact quotient.
+    // `Round::HalfEven` uses the same tie test as `rust_decimal`. A product
+    // scale is `s_a + s_b`. An exact quotient starts at `s_a - s_b` and grows
+    // only until the fraction terminates, so `10.00 / 4.0` is `2.5` and
+    // `1 / 2` is `0.5`. `rust_decimal` can leave one trailing zero after a
+    // 9-digit extension (`1 / 2` is `0.50`) and stores a zero factor at scale 0.
 
     /// Largest `rust_decimal` scale.
     const DEC_SCALE_MAX: u32 = 28;
@@ -465,17 +465,23 @@ mod decimal_scalar {
         }
     }
 
+    /// Scale division starts from, symmetric with a product's `s_a + s_b`.
+    /// Negative `s_a - s_b` is an integer shift, so the stored scale is 0
+    /// until the fraction needs more places.
+    fn div_base_scale(a_scale: u32, b_scale: u32) -> u32 {
+        a_scale.saturating_sub(b_scale)
+    }
+
     /// `Dec` division.
     ///
-    /// There is no target scale. A zero dividend is exact at scale 0, so the
-    /// result is zero at the dividend's scale (`0.00 / 4 = 0.00`). A nonzero
-    /// exact quotient uses `max(s_a, min_scale)`, where `min_scale` is the
-    /// smallest scale at which the reduced quotient is a finite decimal. The
-    /// scale grows past `s_a` only far enough to be exact, and is not padded
-    /// to 28: `10.00 / 4 = 2.50`, `1 / 8 = 0.125`, `10.00 / 2 = 5.00`. If that
-    /// coefficient does not fit in 96 bits, the scale is lowered only while
-    /// the value stays exact. Otherwise the result is one rounding of the
-    /// exact quotient at the largest scale ≤ 28 that fits.
+    /// There is no target scale. The exact quotient starts at `s_a - s_b`
+    /// (`s_b = 0` for an `i64`) and grows only until the reduced fraction
+    /// terminates: `10.00 / 4 = 2.50`, `10.00 / 4.0 = 2.5`, `1.50 / 0.50 = 3`,
+    /// `1 / 8 = 0.125`. It is not padded to 28. A zero dividend is exact at
+    /// scale 0, so it keeps `max(s_a - s_b, 0)` (`0.00 / 4 = 0.00`,
+    /// `0.00 / 1.500 = 0`). If that coefficient does not fit in 96 bits, the
+    /// scale is lowered only while the value stays exact. Otherwise the result
+    /// is one rounding of the exact quotient at the largest scale ≤ 28 that fits.
     fn div_dec(
         a_mant: i128,
         a_scale: u32,
@@ -487,7 +493,7 @@ mod decimal_scalar {
             return Err(MoneyError::DivisionByZero);
         }
         if a_mant == 0 {
-            return dec_from_mag(false, 0, a_scale);
+            return dec_from_mag(false, 0, div_base_scale(a_scale, b_scale));
         }
         let neg = (a_mant < 0) ^ (b_mant < 0);
         let num = mul_u128(a_mant.unsigned_abs(), pow10_u128(b_scale)?);
@@ -496,7 +502,7 @@ mod decimal_scalar {
         if !fits_coeff(quot) {
             return Err(MoneyError::Overflow);
         }
-        if let Some((mag, scale)) = exact_quotient(quot, rem, den, a_scale)? {
+        if let Some((mag, scale)) = exact_quotient(quot, rem, den, a_scale, b_scale)? {
             return dec_from_mag(neg, mag, scale);
         }
         for scale in (0u32..=DEC_SCALE_MAX).rev() {
@@ -558,18 +564,20 @@ mod decimal_scalar {
         Ok((coeff, leftover))
     }
 
-    /// Exact quotient at `max(a_scale, min_scale)`, or the largest lower scale
-    /// that is still exact and fits in 96 bits. `None` when no such scale exists.
+    /// Exact quotient at `max(s_a - s_b, min_scale)`, or the largest lower
+    /// scale that is still exact and fits in 96 bits. `None` when no such
+    /// scale exists.
     fn exact_quotient(
         quot: U256,
         rem: U256,
         den: U256,
         a_scale: u32,
+        b_scale: u32,
     ) -> Result<Option<(u128, u32)>, MoneyError> {
         let Some(min_scale) = min_terminating_scale(rem, den)? else {
             return Ok(None);
         };
-        let preferred = a_scale.max(min_scale);
+        let preferred = div_base_scale(a_scale, b_scale).max(min_scale);
         let (mut coeff, leftover) = coeff_at_scale(quot, rem, den, preferred)?;
         if !leftover.is_zero() {
             return Ok(None);
@@ -1024,22 +1032,28 @@ mod dec_scalar_tests {
     }
 
     #[test]
-    fn div_exact_scale_is_at_least_the_dividend_and_only_as_long_as_needed() {
-        // 10.00 / 4 = 2.50. Not 2.5, and not 28 digits of padding.
+    fn div_exact_scale_starts_at_sa_minus_sb() {
+        // 10.00 / 4 starts at scale 2, which is enough for 2.5, so the zero stays.
         assert_eq!(div_i64(1000, 2, 4, Round::Unnecessary).unwrap(), (250, 2));
         assert_eq!(
             div_dec(1000, 2, dec(4, 0), Round::HalfEven).unwrap(),
             (250, 2)
         );
-        assert_eq!(div_dec(1000, 2, dec(40, 1), Round::Up).unwrap(), (250, 2));
-        // 10 / 4 = 2.5. Dividend scale 0, so the result grows to the one place it needs.
+        // 10.00 / 4.0 starts at scale 2 - 1 = 1: 2.5.
+        assert_eq!(div_dec(1000, 2, dec(40, 1), Round::Up).unwrap(), (25, 1));
+        // 1.50 / 0.50 starts at scale 0: 3.
+        assert_eq!(
+            div_dec(150, 2, dec(50, 2), Round::Unnecessary).unwrap(),
+            (3, 0)
+        );
+        // 10 / 4 starts at scale 0 and grows by the one place 2.5 needs.
         assert_eq!(div_i64(10, 0, 4, Round::Down).unwrap(), (25, 1));
-        // 1 / 8 = 0.125. 1.0 / 8 grows from scale 1 to 3.
+        // 1 / 8 and 1.0 / 8 both need scale 3. The dividend's scale 1 is not enough.
         assert_eq!(div_i64(1, 0, 8, Round::Unnecessary).unwrap(), (125, 3));
         assert_eq!(div_i64(10, 1, 8, Round::HalfUp).unwrap(), (125, 3));
-        // 10.00 / 2 = 5.00. Exact at scale 0, but the dividend scale is kept.
+        // 10.00 / 2 = 5.00. Exact at scale 0, and the starting scale is 2.
         assert_eq!(div_i64(1000, 2, 2, Round::Floor).unwrap(), (500, 2));
-        // 1.000 / 1 = 1.000. Divisor scale does not pad the quotient.
+        // 1.000 / 1 starts at scale 3: 1.000. 5 / 1.000 starts below 0, so scale 0.
         assert_eq!(
             div_dec(1000, 3, dec(1, 0), Round::Unnecessary).unwrap(),
             (1000, 3)
@@ -1048,6 +1062,8 @@ mod dec_scalar_tests {
             div_dec(5, 0, dec(1000, 3), Round::Unnecessary).unwrap(),
             (5, 0)
         );
+        // 1 / 0.01 starts at scale -2 and lands on the integer 100.
+        assert_eq!(div_dec(1, 0, dec(1, 2), Round::HalfEven).unwrap(), (100, 0));
         // Signs follow the quotient. Scales do not.
         assert_eq!(div_i64(-1000, 2, 4, Round::Unnecessary).unwrap(), (-250, 2));
         assert_eq!(div_i64(1000, 2, -4, Round::HalfEven).unwrap(), (-250, 2));
@@ -1055,9 +1071,11 @@ mod dec_scalar_tests {
     }
 
     #[test]
-    fn div_zero_keeps_the_dividend_scale_and_zero_divisor_is_rejected() {
+    fn div_zero_uses_sa_minus_sb_and_zero_divisor_is_rejected() {
         assert_eq!(div_i64(0, 2, 4, Round::Up).unwrap(), (0, 2));
-        assert_eq!(div_dec(0, 2, dec(1500, 3), Round::Down).unwrap(), (0, 2));
+        // 0.00 / 1.500 starts at scale 2 - 3, which is below 0.
+        assert_eq!(div_dec(0, 2, dec(1500, 3), Round::Down).unwrap(), (0, 0));
+        assert_eq!(div_dec(0, 4, dec(10, 1), Round::HalfEven).unwrap(), (0, 3));
         assert_eq!(div_i64(0, 0, i64::MIN, Round::HalfEven).unwrap(), (0, 0));
         for round in MODES {
             assert_eq!(div_i64(0, 2, 0, round), Err(MoneyError::DivisionByZero));

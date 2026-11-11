@@ -421,9 +421,9 @@ mod dec_store_oracle {
         Some(twos.max(fives))
     }
 
-    /// Exact quotients use `max(dividend scale, terminating scale)`, lowered
-    /// only while they stay exact. Otherwise one rounding at the largest scale
-    /// ≤ 28 that fits. A zero dividend keeps the dividend scale.
+    /// Exact quotients use `max(s_a - s_b, terminating scale)`, lowered only
+    /// while they stay exact. Otherwise one rounding at the largest scale
+    /// ≤ 28 that fits. A zero dividend keeps `max(s_a - s_b, 0)`.
     fn expect_div(
         a_mant: i128,
         a_scale: u32,
@@ -435,7 +435,7 @@ mod dec_store_oracle {
             return Err(MoneyError::DivisionByZero);
         }
         if a_mant == 0 {
-            return Ok((0, a_scale));
+            return Ok((0, a_scale.saturating_sub(b_scale)));
         }
         let neg = (a_mant < 0) ^ (b_mant < 0);
         let num = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(10).pow(b_scale);
@@ -445,7 +445,7 @@ mod dec_store_oracle {
             return Err(MoneyError::Overflow);
         }
         if let Some(min_scale) = terminating_scale(&num, &den) {
-            let mut scale = a_scale.max(min_scale);
+            let mut scale = a_scale.saturating_sub(b_scale).max(min_scale);
             loop {
                 let pow = BigInt::from(10).pow(scale);
                 let (mag, rem) = (&num * pow).div_rem(&den);

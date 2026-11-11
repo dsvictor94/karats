@@ -349,21 +349,24 @@ Scalar multiplication and division on `Dec` are exact while the result fits in a
 
 The exact product has scale `s_a + s_b` (`s_b = 0` for an `i64`) and coefficient `m_a * m_b`, trailing zeros included. `1.25 * 1.5 = 1.875`. A later factor keeps growing that scale (`1.875 * 1.1 = 2.0625`). A zero product keeps `s_a + s_b` when that is at most 28, and scale 28 when the sum is larger, because zero is exact at every scale. If the exact scale is above 28 or the coefficient does not fit in 96 bits, the scale shrinks to the largest scale at most 28 whose coefficient, after that one rounding, fits.
 
-Division has no target scale. A zero dividend is exact at scale 0, so the result is zero at the dividend's scale: `0.00 / 4 = 0.00`, and `0.00 / 1.500` stays `0.00`. A nonzero exact quotient uses `max(s_a, min_scale)`. `min_scale` is the smallest scale at which the reduced quotient is a finite decimal (the larger of the exponents of 2 and 5 in the reduced denominator). The scale grows past `s_a` only far enough to be exact. It is not padded out to 28.
+Division has no target scale. It starts at `s_a - s_b`, the mirror of a product's `s_a + s_b` (`s_b = 0` for an `i64`). A negative start is an integer shift, so the stored scale is 0 until the fraction needs places. `min_scale` is the smallest scale at which the reduced quotient is a finite decimal (the larger of the exponents of 2 and 5 in the reduced denominator). An exact quotient uses `max(s_a - s_b, min_scale, 0)` and is not padded to 28. A zero dividend is exact at every scale, so it keeps that same start: `0.00 / 4 = 0.00`, and `0.00 / 1.500 = 0`.
 
-| Quotient | Result |
-|---|---|
-| `10.00 / 4` | `2.50` (scale 2, not `2.5`) |
-| `10 / 4` | `2.5` |
-| `1 / 8` | `0.125` |
-| `1.0 / 8` | `0.125` |
-| `10.00 / 2` | `5.00` |
+| Quotient | Start | Result |
+|---|---:|---|
+| `10.00 / 4` | 2 | `2.50` |
+| `10.00 / 4.0` | 1 | `2.5` |
+| `1.50 / 0.50` | 0 | `3` |
+| `10 / 4` | 0 | `2.5` |
+| `1 / 8` | 0 | `0.125` |
+| `1.0 / 8` | 1 | `0.125` |
+| `10.00 / 2` | 2 | `5.00` |
+| `1 / 0.01` | −2 | `100` |
 
 If that coefficient does not fit in 96 bits, the scale is lowered only while the quotient stays exact, to the largest scale that fits. If the quotient does not terminate by 28 digits, or the exact coefficient never fits, the result is one rounding of the exact quotient at the largest scale at most 28 that fits. `1 / 3` and `2 / 3` are that rounding at 28 decimal places.
 
 `Display` and serde write the scale the arithmetic stored. `1.25 * 1.5` displays as `USD 1.875` and serializes as `"1.875"`. `Eq` and `Hash` still ignore that scale, so `2.50` and `2.5` compare and hash equal.
 
-`Round::HalfEven` is the tie rule `rust_decimal` uses inside its own mul and div. Those functions are not called. A zero product there is stored at scale 0 (`1.25 * 0.000` would be `0`, not `0.00000`). A quotient starts at scale `s_a - s_b`, then gains digits and sheds trailing zeros (`10.00 / 4.0` would be `2.5`; `10 / 4` would be `2.50`). The scales in the table above are the ones `Dec` stores.
+`Round::HalfEven` uses the same tie test as `rust_decimal`: twice the remainder against the divisor, and a tie keeps the even digit. The rounded number matches. The scale above is the one `Dec` stores. `rust_decimal` agrees on an exact quotient whose scale is already `s_a - s_b` (`10.00 / 4.0` is `2.5` in both). When it has to generate more digits it does so in chunks of nine and can leave one trailing zero (`1 / 2` is `0.5` here and `0.50` there). A zero factor there is scale 0; a zero product here keeps `s_a + s_b`. `Eq` treats those as the same amount.
 
 ### Casting
 
