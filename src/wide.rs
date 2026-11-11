@@ -168,13 +168,6 @@ pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
     }
 }
 
-pub(crate) fn fit_i128(neg: bool, mag: U256) -> Result<i128, MoneyError> {
-    if mag.hi != 0 {
-        return Err(MoneyError::Overflow);
-    }
-    fit_i128_u128(neg, mag.lo)
-}
-
 /// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`. Used when an `i64` magnitude
 /// times a `u128` factor may exceed 128 bits but not 192.
 pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
