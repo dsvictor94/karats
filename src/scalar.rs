@@ -1395,6 +1395,52 @@ mod dec_scalar_tests {
     }
 
     #[test]
+    fn fast_paths_keep_magnitude_sign_and_scale() {
+        // 2^40 * 2^40 = 2^80. Both inputs fit in 64 bits; the product needs the high limb.
+        let two40 = 1i128 << 40;
+        assert_eq!(
+            mul_dec(two40, 0, dec(two40, 0), Round::HalfEven).unwrap(),
+            (1i128 << 80, 0)
+        );
+        assert_eq!(
+            mul_dec(-two40, 1, dec(two40, 2), Round::Unnecessary).unwrap(),
+            (-(1i128 << 80), 3)
+        );
+        // 2^50 * 2^50 = 2^100, which does not fit in 96 bits at scale 0.
+        let two50 = 1i128 << 50;
+        assert_eq!(
+            mul_dec(two50, 0, dec(two50, 0), Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        // Exact limb division: 2.50 / 0.5 = 5.0, and 0.25 / 0.5 = 0.5.
+        assert_eq!(
+            div_dec(250, 2, dec(5, 1), Round::Unnecessary).unwrap(),
+            (50, 1)
+        );
+        assert_eq!(div_dec(25, 2, dec(5, 1), Round::HalfEven).unwrap(), (5, 1));
+        // Signs on the limb path.
+        assert_eq!(
+            mul_dec(-125, 2, dec(15, 1), Round::Unnecessary).unwrap(),
+            (-1875, 3)
+        );
+        assert_eq!(
+            div_dec(-250, 2, dec(5, 1), Round::Unnecessary).unwrap(),
+            (-50, 1)
+        );
+        assert_eq!(
+            div_dec(-250, 2, dec(-5, 1), Round::Unnecessary).unwrap(),
+            (50, 1)
+        );
+        // 1.00 * i64::MIN stays exact at scale 2. 4.00 / 2 stays 2.00.
+        assert_eq!(
+            mul_i64(100, 2, i64::MIN, Round::Unnecessary).unwrap(),
+            (-100 * (1i128 << 63), 2)
+        );
+        assert_eq!(div_i64(400, 2, 2, Round::HalfEven).unwrap(), (200, 2));
+        assert_eq!(div_i64(-400, 2, -2, Round::Up).unwrap(), (200, 2));
+    }
+
+    #[test]
     fn div_exact_scale_starts_at_sa_minus_sb() {
         // 10.00 / 4 starts at scale 2, which is enough for 2.5, so the zero stays.
         assert_eq!(div_i64(1000, 2, 4, Round::Unnecessary).unwrap(), (250, 2));

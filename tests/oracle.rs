@@ -557,6 +557,20 @@ mod dec_store_oracle {
             (max, 0, i128::from(i64::MIN), 0),
             (1, 0, i128::from(i64::MIN), 0),
             (100, 2, i128::from(i64::MIN), 0),
+            // Fast limb product whose result needs the high 32 bits.
+            (1i128 << 40, 0, 1i128 << 40, 0),
+            (1i128 << 40, 1, -(1i128 << 40), 2),
+            (1i128 << 50, 0, 1i128 << 50, 0),
+            // Exact limb division, including a divisor scale and both signs.
+            (250, 2, 5, 1),
+            (-250, 2, 5, 1),
+            (-250, 2, -5, 1),
+            (25, 2, 5, 1),
+            (1000, 3, 8, 0),
+            (16, 0, 10, 1),
+            (1, 0, 6, 0),
+            (-1, 2, 6, 1),
+            (10, 1, 4, 1),
         ];
         for (a_mant, a_scale, b_mant, b_scale) in samples {
             for round in MODES {
