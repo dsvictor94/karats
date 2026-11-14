@@ -843,7 +843,11 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         Ok(Money::from_raw(raw))
     }
 
-    /// `round` is ignored.
+    /// Identity on [`Dec`](crate::Dec); `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Never fails for the same store; kept for signature symmetry with other guards.
     pub fn to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Dec>,
