@@ -104,6 +104,62 @@ impl U256 {
         }
         Ok((q, r))
     }
+
+    fn bit_len(self) -> u32 {
+        if self.hi != 0 {
+            256 - self.hi.leading_zeros()
+        } else {
+            128 - self.lo.leading_zeros()
+        }
+    }
+
+    /// Shift left by one and set the low bit. `None` when the high bit was set.
+    pub(crate) fn shl1_add(self, bit: u128) -> Option<Self> {
+        if self.hi >> 127 != 0 {
+            return None;
+        }
+        Some(Self {
+            hi: (self.hi << 1) | (self.lo >> 127),
+            lo: (self.lo << 1) | bit,
+        })
+    }
+
+    /// `self - rhs`. `self` must be at least `rhs`.
+    pub(crate) fn sub(self, rhs: Self) -> Self {
+        let (lo, borrow) = self.lo.overflowing_sub(rhs.lo);
+        let (hi, b2) = self.hi.overflowing_sub(rhs.hi);
+        let (hi, b3) = hi.overflowing_sub(u128::from(borrow));
+        debug_assert!(!b2 && !b3, "U256 subtraction underflow");
+        Self { hi, lo }
+    }
+
+    /// Truncating division. The remainder is always `< d`.
+    pub(crate) fn div_rem(self, d: Self) -> Result<(Self, Self), MoneyError> {
+        if d.is_zero() {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if self < d {
+            return Ok((Self::ZERO, self));
+        }
+        if d.hi == 0 {
+            let (quot, rem) = self.div_rem_u128(d.lo)?;
+            return Ok((quot, Self::from_u128(rem)));
+        }
+        let mut q = Self::ZERO;
+        let mut r = Self::ZERO;
+        for i in (0..self.bit_len()).rev() {
+            // Remainder stays `< d`. Callers in this crate keep `d` under
+            // 2^200, so the shifted remainder fits in 256 bits.
+            r = r
+                .shl1_add(u128::from(self.bit(i)))
+                .ok_or(MoneyError::Overflow)?;
+            if r >= d {
+                r = r.sub(d);
+                q.set_bit(i);
+            }
+        }
+        Ok((q, r))
+    }
 }
 
 pub(crate) fn mul_u128(a: u128, b: u128) -> U256 {
@@ -265,5 +321,23 @@ mod tests {
         let (q, r) = U256 { hi: 1, lo: 0 }.div_rem_u128(2).unwrap();
         assert_eq!(q, U256::from_u128(1 << 127));
         assert_eq!(r, 0);
+    }
+
+    #[test]
+    fn div_rem_wide_divisor() {
+        let n = mul_u128(10u128.pow(30), 10u128.pow(20));
+        let d = mul_u128(10u128.pow(30), 10u128.pow(10));
+        let (q, r) = n.div_rem(d).unwrap();
+        assert_eq!(q, U256::from_u128(10u128.pow(10)));
+        assert!(r.is_zero());
+
+        let n7 = n.checked_add_u128(7).unwrap();
+        let (q, r) = n7.div_rem(d).unwrap();
+        assert_eq!(q, U256::from_u128(10u128.pow(10)));
+        assert_eq!(r, U256::from_u128(7));
+
+        let (q, r) = n.div_rem(U256::from_u128(3)).unwrap();
+        assert!(r.hi == 0 && r.lo < 3);
+        assert_eq!(q.mul_u128(3).unwrap().checked_add_u128(r.lo).unwrap(), n);
     }
 }

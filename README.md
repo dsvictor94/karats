@@ -15,7 +15,7 @@ assert_eq!(line.minor(), 5_997);
 assert_eq!(price.to_string(), "USD 19.99");
 ```
 
-`Money` implements `Mul` for `i64` on every store. Those products are exact without a rounding mode. An unsuffixed literal such as `3` therefore resolves as `i64`. A `Decimal` scalar takes `checked_mul` with an explicit `Round`.
+`Money` implements `Mul` for `i64` on every store. Those products are exact without a rounding mode. An unsuffixed literal such as `3` therefore resolves as `i64`. On `Dec`, `Mul` is also implemented for `rust_decimal::Decimal` and panics when the exact coefficient or scale does not fit. On `Minor` and `Fixed`, a `Decimal` scalar takes `checked_mul` with an explicit `Round`.
 
 ## Runtime currencies
 

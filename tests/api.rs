@@ -276,18 +276,84 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
             .mantissa(),
         400
     );
-    // Finite decimal product at a fixed store scale still needs Round.
-    assert_eq!(
-        dec.checked_mul(half, Round::Unnecessary)
-            .unwrap()
-            .decimal()
-            .mantissa(),
-        100
-    );
+    // 200 * 0.5 is exact at scale 1 (coefficient 1000), not rounded back to scale 0.
+    let halved = dec.checked_mul(half, Round::Unnecessary).unwrap().decimal();
+    assert_eq!(halved.mantissa(), 1_000);
+    assert_eq!(halved.scale(), 1);
     assert_eq!((dec * 3i64).decimal().mantissa(), 600);
+    assert_eq!((dec * 3i64).decimal().scale(), 0);
     assert_eq!((3i64 * dec).decimal().mantissa(), 600);
     let any_dec = dec.as_any().checked_mul(two, Round::Unnecessary).unwrap();
     assert_eq!(any_dec.container().mantissa(), 400);
+
+    let exact = dec * half;
+    assert_eq!(exact.decimal().mantissa(), 1_000);
+    assert_eq!(exact.decimal().scale(), 1);
+    let from_left = half * dec;
+    assert_eq!(from_left.decimal().scale(), 1);
+    assert_eq!(from_left.decimal().mantissa(), 1_000);
+    let max = Decimal::MAX;
+    assert!(catch_unwind(AssertUnwindSafe(|| dec * max)).is_err());
+    let tiny = Money::<Usd, Dec>::from_decimal(Decimal::new(1, 28));
+    assert!(catch_unwind(AssertUnwindSafe(|| tiny * Decimal::new(1, 1))).is_err());
+    let zero = Money::<Usd, Dec>::from_decimal(Decimal::new(0, 4));
+    assert_eq!(
+        zero.as_any()
+            .checked_div(Decimal::new(2, 0), Round::Unnecessary)
+            .unwrap()
+            .container()
+            .scale(),
+        4
+    );
+}
+
+#[cfg(feature = "decimal")]
+#[test]
+fn dec_scale_grows_and_equality_ignores_it() {
+    use karats::Dec;
+    use rust_decimal::Decimal;
+    use std::hash::{Hash, Hasher};
+
+    let price = Money::<Usd, Dec>::from_decimal(Decimal::new(125, 2));
+    let product = price
+        .checked_mul(Decimal::new(15, 1), Round::Unnecessary)
+        .unwrap();
+    assert_eq!(product.decimal().mantissa(), 1875);
+    assert_eq!(product.decimal().scale(), 3);
+    assert_eq!(product.to_string(), "USD 1.875");
+    let chained = product
+        .checked_mul(Decimal::new(11, 1), Round::Unnecessary)
+        .unwrap();
+    assert_eq!(chained.to_string(), "USD 2.0625");
+    assert_eq!(chained.decimal().scale(), 4);
+
+    let ten = Money::<Usd, Dec>::from_decimal(Decimal::new(1000, 2));
+    let quot = ten.checked_div(4i64, Round::Unnecessary).unwrap();
+    assert_eq!(quot.to_string(), "USD 2.50");
+    assert_eq!(quot.decimal().scale(), 2);
+    let shorter = Money::<Usd, Dec>::from_decimal(Decimal::new(25, 1));
+    assert_eq!(quot, shorter);
+    let mut left = DefaultHasher::new();
+    let mut right = DefaultHasher::new();
+    quot.hash(&mut left);
+    shorter.hash(&mut right);
+    assert_eq!(left.finish(), right.finish());
+
+    #[cfg(feature = "serde")]
+    {
+        assert_eq!(
+            serde_json::to_string(&product).unwrap(),
+            r#"{"currency":"USD","amount":"1.875"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&quot).unwrap(),
+            r#"{"currency":"USD","amount":"2.50"}"#
+        );
+        let parsed: Money<Usd, Dec> =
+            serde_json::from_str(r#"{"currency":"USD","amount":"1.875"}"#).unwrap();
+        assert_eq!(parsed.decimal().scale(), 3);
+        assert_eq!(parsed, product);
+    }
 }
 
 #[test]

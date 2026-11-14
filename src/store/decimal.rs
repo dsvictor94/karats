@@ -95,12 +95,14 @@ impl<C: CurrencyKind> Money<C, Dec> {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
     }
+    #[inline]
     pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
     {
         S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
+    #[inline]
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
@@ -234,6 +236,9 @@ impl<C: CurrencyKind> Neg for Money<C, Dec> {
     }
 }
 
+// `*` is the exact product. It panics when that product's coefficient does not
+// fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
+// digit. Callers who want a rounded result use `checked_mul`.
 impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
     type Output = Self;
     fn mul(self, rhs: i64) -> Self {
@@ -243,6 +248,22 @@ impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
 }
 
 impl<C: CurrencyKind> Mul<Money<C, Dec>> for i64 {
+    type Output = Money<C, Dec>;
+    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
+        rhs.checked_mul_exact(self)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec> {
+    type Output = Self;
+    fn mul(self, rhs: Decimal) -> Self {
+        self.checked_mul_exact(rhs)
+            .expect("money multiplication overflowed")
+    }
+}
+
+impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal {
     type Output = Money<C, Dec>;
     fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
         rhs.checked_mul_exact(self)
