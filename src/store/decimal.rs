@@ -55,6 +55,7 @@ impl<C: CurrencyKind> Money<C, Dec> {
             .map(Self::from_raw)
             .ok_or(MoneyError::Overflow)
     }
+    /// Negation never fails for [`Dec`](crate::Dec): the coefficient is negated in place.
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         Ok(Self::from_raw(-self.raw))
     }
@@ -320,7 +321,10 @@ impl<C: CurrencyKind> MulAssign<i64> for Money<C, Dec> {
     }
 }
 
-impl<C: CurrencyKind> Sum for Money<C, Dec> {
+impl<C: StaticCurrency> Sum for Money<C, Dec> {
+    /// # Panics
+    ///
+    /// Panics when any addition in the fold overflows (same as the `+` operator).
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::from_raw(Decimal::ZERO), |acc, item| acc + item)
     }
@@ -428,20 +432,10 @@ impl<C: StaticCurrency> FromStr for Money<C, Dec> {
 impl FromStr for AnyMoney<'_, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let (code, amount) = split_code_amount(text)?;
+        let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
         parse_decimal_amount(amount).map(|raw| Self::from_decimal(currency, raw))
     }
-}
-
-fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
-    let Some((code, rest)) = text.split_once(' ') else {
-        return Err(MoneyError::InvalidAmount);
-    };
-    if code.is_empty() || rest.is_empty() {
-        return Err(MoneyError::InvalidAmount);
-    }
-    Ok((code, rest))
 }
 
 fn parse_decimal_amount(text: &str) -> Result<Decimal, MoneyError> {

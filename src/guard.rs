@@ -99,6 +99,10 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     /// Sum of branded minor amounts at this guard's currency. An empty iterator is zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
     pub fn try_sum_minor_i64(
         &self,
         iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i64>>>,
@@ -110,6 +114,19 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(acc)
     }
 
+    /// # Panics
+    ///
+    /// Panics when [`Self::try_sum_minor_i64`] would return [`MoneyError::Overflow`].
+    pub fn sum_minor_i64(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i64>>>,
+    ) -> Money<BrandedCurrency<'id>, Minor<i64>> {
+        self.try_sum_minor_i64(iter).expect("money sum overflowed")
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
     pub fn try_sum_minor_i128(
         &self,
         iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i128>>>,
@@ -121,6 +138,96 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(acc)
     }
 
+    /// # Panics
+    ///
+    /// Panics when [`Self::try_sum_minor_i128`] would return [`MoneyError::Overflow`].
+    pub fn sum_minor_i128(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i128>>>,
+    ) -> Money<BrandedCurrency<'id>, Minor<i128>> {
+        self.try_sum_minor_i128(iter).expect("money sum overflowed")
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
+    pub fn try_sum_fixed_i64<const SCALE: u8>(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>>,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let mut acc = Money::<BrandedCurrency<'id>, Fixed<i64, SCALE>>::from_raw(0i64);
+        for item in iter {
+            acc = Money::<BrandedCurrency<'id>, Fixed<i64, SCALE>>::checked_add(acc, item)?;
+        }
+        Ok(acc)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when [`Self::try_sum_fixed_i64`] would return [`MoneyError::Overflow`].
+    pub fn sum_fixed_i64<const SCALE: u8>(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>>,
+    ) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
+        self.try_sum_fixed_i64(iter).expect("money sum overflowed")
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
+    pub fn try_sum_fixed_i128<const SCALE: u8>(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>>,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let mut acc = Money::<BrandedCurrency<'id>, Fixed<i128, SCALE>>::from_raw(0i128);
+        for item in iter {
+            acc = Money::<BrandedCurrency<'id>, Fixed<i128, SCALE>>::checked_add(acc, item)?;
+        }
+        Ok(acc)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when [`Self::try_sum_fixed_i128`] would return [`MoneyError::Overflow`].
+    pub fn sum_fixed_i128<const SCALE: u8>(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>>,
+    ) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
+        self.try_sum_fixed_i128(iter).expect("money sum overflowed")
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
+    pub fn try_sum_dec(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, crate::store::Dec>>,
+    ) -> Result<Money<BrandedCurrency<'id>, crate::store::Dec>, MoneyError> {
+        let mut acc =
+            Money::<BrandedCurrency<'id>, crate::store::Dec>::from_raw(rust_decimal::Decimal::ZERO);
+        for item in iter {
+            acc = Money::<BrandedCurrency<'id>, crate::store::Dec>::checked_add(acc, item)?;
+        }
+        Ok(acc)
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// # Panics
+    ///
+    /// Panics when [`Self::try_sum_dec`] would return [`MoneyError::Overflow`].
+    pub fn sum_dec(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, crate::store::Dec>>,
+    ) -> Money<BrandedCurrency<'id>, crate::store::Dec> {
+        self.try_sum_dec(iter).expect("money sum overflowed")
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
     pub fn from_major(&self, major: i64) -> Result<Money<BrandedCurrency<'id>>, MoneyError> {
         let minor = self
             .currency
@@ -129,6 +236,11 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(self.from_minor(minor))
     }
 
+    /// Parse at this currency's scale into the default [`Minor<i64>`](crate::Minor) store.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse`](crate::Currency::parse).
     pub fn parse(
         &self,
         amount: &str,
@@ -139,7 +251,61 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
             .map(|minor| self.from_minor(minor))
     }
 
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_minor_i128`](crate::Currency::parse_minor_i128).
+    pub fn parse_minor_i128(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        self.currency
+            .parse_minor_i128(amount, round)
+            .map(|minor| self.from_minor(minor))
+    }
+
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
+    pub fn parse_fixed_i64<const SCALE: u8>(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        self.currency
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(|raw| self.from_fixed::<SCALE>(raw))
+    }
+
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
+    pub fn parse_fixed_i128<const SCALE: u8>(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        self.currency
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(|raw| self.from_fixed_i128::<SCALE>(raw))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_dec`](crate::Currency::parse_dec).
+    pub fn parse_dec(
+        &self,
+        amount: &str,
+    ) -> Result<Money<BrandedCurrency<'id>, crate::store::Dec>, MoneyError> {
+        self.currency
+            .parse_dec(amount)
+            .map(|raw| self.from_decimal(raw))
+    }
+
     #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format_minor(
         &self,
         money: &Money<BrandedCurrency<'id>, Minor<i64>>,
@@ -148,6 +314,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format_minor_i128(
         &self,
         money: &Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -156,6 +323,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format_fixed_i64<const SCALE: u8>(
         &self,
         money: &Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
@@ -165,6 +333,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format_fixed_i128<const SCALE: u8>(
         &self,
         money: &Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
@@ -174,6 +343,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(all(feature = "alloc", feature = "decimal"))]
+    #[cfg_attr(docsrs, doc(cfg(all(feature = "alloc", feature = "decimal"))))]
     pub fn format_dec(
         &self,
         money: &Money<BrandedCurrency<'id>, crate::store::Dec>,
@@ -183,6 +353,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         crate::format::format_scaled(dec.mantissa(), dec.scale())
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when `C::INFO` differs from this guard's currency.
     pub fn try_from_static<C: StaticCurrency, R: Store>(
         &self,
         money: Money<C, R>,
@@ -220,6 +393,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         AnyMoney::new(self.currency, money.raw())
     }
 
+    /// Widens to [`Minor<i128>`](crate::Minor); `round` is ignored.
     pub fn cast_minor_i64_to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
@@ -243,6 +417,20 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(Money::from_raw(wide))
     }
 
+    pub fn cast_minor_i64_to_fixed_i128<const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i64>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = crate::cast::rescale_i64_to_i128(
+            money.raw(),
+            u32::from(self.currency.scale()),
+            u32::from(SCALE),
+            round,
+        )?;
+        Ok(Money::from_raw(raw))
+    }
+
     pub fn cast_minor_i128_to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -252,6 +440,45 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(Money::from_raw(
             i64::try_from(money.raw()).map_err(|_| MoneyError::Overflow)?,
         ))
+    }
+
+    /// Widens to [`Minor<i128>`](crate::Minor); `round` is ignored.
+    pub fn cast_minor_i128_to_minor_i128(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i128>>,
+        _round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let _ = self;
+        Ok(money)
+    }
+
+    pub fn cast_minor_i128_to_fixed_i64<const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i128>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = i64::try_from(crate::cast::rescale_i128(
+            money.raw(),
+            u32::from(self.currency.scale()),
+            u32::from(SCALE),
+            round,
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(wide))
+    }
+
+    pub fn cast_minor_i128_to_fixed_i128<const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i128>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = crate::cast::rescale_i128(
+            money.raw(),
+            u32::from(self.currency.scale()),
+            u32::from(SCALE),
+            round,
+        )?;
+        Ok(Money::from_raw(raw))
     }
 
     pub fn cast_fixed_i64_to_minor_i64<const SRC: u8>(
@@ -268,7 +495,94 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(Money::from_raw(wide))
     }
 
+    pub fn cast_fixed_i64_to_minor_i128<const SRC: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let raw = crate::cast::rescale_i64_to_i128(
+            money.raw(),
+            u32::from(SRC),
+            u32::from(self.currency.scale()),
+            round,
+        )?;
+        Ok(Money::from_raw(raw))
+    }
+
+    pub fn cast_fixed_i64_to_fixed_i64<const SRC: u8, const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = crate::cast::rescale_i64(money.raw(), u32::from(SRC), u32::from(SCALE), round)?;
+        Ok(Money::from_raw(wide))
+    }
+
+    pub fn cast_fixed_i64_to_fixed_i128<const SRC: u8, const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let raw =
+            crate::cast::rescale_i64_to_i128(money.raw(), u32::from(SRC), u32::from(SCALE), round)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    pub fn cast_fixed_i128_to_minor_i64<const SRC: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i128, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
+        let wide = i64::try_from(crate::cast::rescale_i128(
+            money.raw(),
+            u32::from(SRC),
+            u32::from(self.currency.scale()),
+            round,
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(wide))
+    }
+
+    pub fn cast_fixed_i128_to_minor_i128<const SRC: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i128, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let raw = crate::cast::rescale_i128(
+            money.raw(),
+            u32::from(SRC),
+            u32::from(self.currency.scale()),
+            round,
+        )?;
+        Ok(Money::from_raw(raw))
+    }
+
+    pub fn cast_fixed_i128_to_fixed_i64<const SRC: u8, const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i128, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = i64::try_from(crate::cast::rescale_i128(
+            money.raw(),
+            u32::from(SRC),
+            u32::from(SCALE),
+            round,
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(wide))
+    }
+
+    pub fn cast_fixed_i128_to_fixed_i128<const SRC: u8, const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i128, SRC>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = crate::cast::rescale_i128(money.raw(), u32::from(SRC), u32::from(SCALE), round)?;
+        Ok(Money::from_raw(raw))
+    }
+
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     pub fn cast_minor_i64_to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
@@ -282,6 +596,46 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_minor_i128_to_dec(
+        &self,
+        money: Money<BrandedCurrency<'id>, Minor<i128>>,
+    ) -> Result<Money<BrandedCurrency<'id>, crate::store::Dec>, MoneyError> {
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(
+            money.raw(),
+            u32::from(self.currency.scale()),
+        )
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_fixed_i64_to_dec<const SRC: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i64, SRC>>,
+    ) -> Result<Money<BrandedCurrency<'id>, crate::store::Dec>, MoneyError> {
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(
+            i128::from(money.raw()),
+            u32::from(SRC),
+        )
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_fixed_i128_to_dec<const SRC: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i128, SRC>>,
+    ) -> Result<Money<BrandedCurrency<'id>, crate::store::Dec>, MoneyError> {
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(money.raw(), u32::from(SRC))
+            .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     pub fn cast_dec_to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, crate::store::Dec>,
@@ -292,6 +646,55 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
         Ok(Money::from_raw(
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
         ))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_dec_to_minor_i128(
+        &self,
+        money: Money<BrandedCurrency<'id>, crate::store::Dec>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let raw =
+            crate::store::decimal::decimal_to_int(money.decimal(), self.currency.scale(), round)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_dec_to_fixed_i64<const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, crate::store::Dec>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let wide = i64::try_from(crate::store::decimal::decimal_to_int(
+            money.decimal(),
+            SCALE,
+            round,
+        )?)
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(Money::from_raw(wide))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_dec_to_fixed_i128<const SCALE: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, crate::store::Dec>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let raw = crate::store::decimal::decimal_to_int(money.decimal(), SCALE, round)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    pub fn cast_dec_to_dec(
+        &self,
+        money: Money<BrandedCurrency<'id>, crate::store::Dec>,
+    ) -> Result<Money<BrandedCurrency<'id>, crate::store::Dec>, MoneyError> {
+        let _ = self;
+        Ok(money)
     }
 
     fn matches(&self, other: Currency<'_>) -> Result<(), MoneyError> {

@@ -350,7 +350,10 @@ impl<C: CurrencyKind, const SCALE: u8> MulAssign<i64> for Money<C, Fixed<i64, SC
     }
 }
 
-impl<C: CurrencyKind, const SCALE: u8> Sum for Money<C, Fixed<i64, SCALE>> {
+impl<C: StaticCurrency, const SCALE: u8> Sum for Money<C, Fixed<i64, SCALE>> {
+    /// # Panics
+    ///
+    /// Panics when any addition in the fold overflows (same as the `+` operator).
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::from_raw(0), |acc, item| acc + item)
     }
@@ -558,7 +561,7 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i128, S
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
-    pub const fn from_fixed(currency: crate::currency::Currency<'a>, raw: i128) -> Self {
+    pub const fn from_fixed_i128(currency: crate::currency::Currency<'a>, raw: i128) -> Self {
         Self::new(currency, raw)
     }
 
@@ -754,7 +757,10 @@ impl<C: CurrencyKind, const SCALE: u8> MulAssign<i64> for Money<C, Fixed<i128, S
     }
 }
 
-impl<C: CurrencyKind, const SCALE: u8> Sum for Money<C, Fixed<i128, SCALE>> {
+impl<C: StaticCurrency, const SCALE: u8> Sum for Money<C, Fixed<i128, SCALE>> {
+    /// # Panics
+    ///
+    /// Panics when any addition in the fold overflows (same as the `+` operator).
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::from_raw(0), |acc, item| acc + item)
     }
@@ -925,5 +931,25 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let amount = format::strip_code_prefix(text, C::INFO.code());
         format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
+    }
+}
+
+impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        let (code, amount) = format::split_code_amount(text)?;
+        let currency = *crate::currency::Currency::find(code)?;
+        let raw = format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary)?;
+        Ok(Self::from_fixed(currency, raw))
+    }
+}
+
+impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        let (code, amount) = format::split_code_amount(text)?;
+        let currency = *crate::currency::Currency::find(code)?;
+        let raw = format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary)?;
+        Ok(Self::from_fixed_i128(currency, raw))
     }
 }

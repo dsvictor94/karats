@@ -381,7 +381,10 @@ impl<C: CurrencyKind> MulAssign<i64> for Money<C, Minor<i64>> {
     }
 }
 
-impl<C: CurrencyKind> Sum for Money<C, Minor<i64>> {
+impl<C: StaticCurrency> Sum for Money<C, Minor<i64>> {
+    /// # Panics
+    ///
+    /// Panics when any addition in the fold overflows (same as the `+` operator).
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::from_raw(0), |acc, item| acc + item)
     }
@@ -453,6 +456,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(*self)
     }
 
+    /// Widens to [`Minor<i128>`](crate::Minor); `round` is ignored.
     pub fn to_minor_i128(&self, _round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
         Ok(AnyMoney::new(self.currency, i128::from(self.raw)))
     }
@@ -579,6 +583,7 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i128(self.raw, raw_slice_mut(out))
     }
+    /// On error, `out` may hold a partial or unspecified split.
     pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         split::allocate_i128(self.raw, weights, raw_slice_mut(out))
     }
@@ -605,7 +610,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
-    pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i128) -> Self {
+    pub const fn from_minor_i128(currency: crate::currency::Currency<'a>, minor: i128) -> Self {
         Self::new(currency, minor)
     }
 
@@ -696,6 +701,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             Ok(())
         })
     }
+    /// On error, `out` may hold a partial or unspecified split.
     pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
         let ptr = out.as_mut_ptr();
@@ -806,7 +812,10 @@ impl<C: CurrencyKind> MulAssign<i64> for Money<C, Minor<i128>> {
     }
 }
 
-impl<C: CurrencyKind> Sum for Money<C, Minor<i128>> {
+impl<C: StaticCurrency> Sum for Money<C, Minor<i128>> {
+    /// # Panics
+    ///
+    /// Panics when any addition in the fold overflows (same as the `+` operator).
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::from_raw(0), |acc, item| acc + item)
     }
@@ -1007,5 +1016,25 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
         let amount = format::strip_code_prefix(text, C::INFO.code());
         format::parse_i128(amount, u32::from(C::INFO.scale()), Round::Unnecessary)
             .map(Self::from_minor)
+    }
+}
+
+impl FromStr for AnyMoney<'_, Minor<i64>> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        let (code, amount) = format::split_code_amount(text)?;
+        let currency = *crate::currency::Currency::find(code)?;
+        let minor = currency.parse(amount, Round::Unnecessary)?;
+        Ok(Self::from_minor(currency, minor))
+    }
+}
+
+impl FromStr for AnyMoney<'_, Minor<i128>> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        let (code, amount) = format::split_code_amount(text)?;
+        let currency = *crate::currency::Currency::find(code)?;
+        let minor = format::parse_i128(amount, u32::from(currency.scale()), Round::Unnecessary)?;
+        Ok(Self::from_minor_i128(currency, minor))
     }
 }

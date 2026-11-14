@@ -45,7 +45,9 @@ impl fmt::Display for MoneyError {
             Self::EmptyAllocation => "allocation has no parts",
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
-            Self::ConflictingCurrency => "currency code is registered at two scales",
+            Self::ConflictingCurrency => {
+                "currency code is registered at conflicting scales or spellings"
+            }
             Self::CurrencyMismatch => "currency code or scale does not match",
         })
     }

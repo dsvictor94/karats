@@ -224,7 +224,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a> {
 
 `make_guard!` is the only safe way to obtain a `Guard`. Its `'id` is invariant, unique among trusted brands, and does not unify with `'static` or with the next `make_guard!`. `Id` is a zero-sized phantom. `CurrencyGuard` stores that `Id` and a copy of `Currency<'a>`. A branded `Money` stores neither. `size_of::<Money<BrandedCurrency<'id>, Minor<i64>>>()` is 8.
 
-`from_minor`, `zero`, `from_major`, `from_fixed`, and `from_decimal` for a brand exist only on the guard. They are not implemented for `BrandedCurrency` as a `StaticCurrency`, and `BrandedCurrency` has no public constructor, so `Money::<BrandedCurrency<'static>>::from_minor(...)` or `from_fixed` is not a value anyone can build. `try_sum` is the same: only `Money<C: StaticCurrency, R>`. A forged `'static` brand would otherwise add to itself with no currency behind it.
+`from_minor`, `zero`, `from_major`, `from_fixed`, and `from_decimal` for a brand exist only on the guard. They are not implemented for `BrandedCurrency` as a `StaticCurrency`, and `BrandedCurrency` has no public constructor, so `Money::<BrandedCurrency<'static>>::from_minor(...)` or `from_fixed` is not a value anyone can build. `try_sum`, `Iterator::sum`, and `Money::try_sum` are the same: only `Money<C: StaticCurrency, R>`. An empty iterator yields zero in `C`. On a brand, `CurrencyGuard::try_sum_*` and `sum_*` fold with `checked_add` at the guard's currency; an empty iterator is the guard's zero. A forged `'static` brand would otherwise add to itself with no currency behind it.
+
+`Currency` also exposes `parse_minor_i128`, `parse_fixed_i64`, `parse_fixed_i128`, and (feature `decimal`) `parse_dec`. The guard mirrors those as `parse_minor_i128`, `parse_fixed_*`, and `parse_dec`, plus `cast_*` between every store pair that static `Money` can reach with `to_*`.
 
 Arithmetic on `Money<BrandedCurrency<'id>, R>` does not consult the guard. Two amounts of the same `'id` were minted or adopted by the same brand, so they share a code and a scale. `+` is a compile error across two brands. The check that two runtime currencies are the same currency happens once, in `try_adopt`, `try_brand`, `try_from_static`, or `try_into_static`, and compares code and scale. A mismatch is `CurrencyMismatch`. After `Ok`, the compiler carries the proof.
 
@@ -476,6 +478,10 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 
 impl<C: StaticCurrency, R: Store> Money<C, R> {
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError>;
+}
+
+impl<C: StaticCurrency, R: Store> Sum for Money<C, R> {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self; // panics like `+`
 }
 ```
 

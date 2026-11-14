@@ -88,7 +88,8 @@ mod serde_impl;
 /// a major bump of `karats`.
 pub mod generativity {
     pub use ::generativity::Guard;
-    #[doc(hidden)]
+    /// Safe way to mint a unique [`generativity::Guard`](::generativity::Guard) for
+    /// [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).
     pub use ::generativity::make_guard;
 }
 

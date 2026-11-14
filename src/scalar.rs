@@ -22,6 +22,9 @@ pub(crate) mod sealed {
 ///
 /// Callers do not implement this trait. Prefer UFCS at the call site:
 /// `<S as ScalarFor<R>>::mul(raw, scalar, round)`.
+///
+/// For [`i64`] on [`Minor`](crate::Minor) and [`Fixed`](crate::Fixed), `round` is
+/// ignored when the product is exact (native checked multiplication).
 pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
     /// Multiply amount `a` by scalar `b`.
     fn mul(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;

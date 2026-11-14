@@ -156,6 +156,19 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
     assert_eq!(any.currency().code(), "USD");
     let rebound = any.try_bind::<Usd>().unwrap();
     assert_eq!(rebound.minor(), 7);
+
+    assert_eq!(guard.try_sum_minor_i64([]).unwrap().raw(), 0);
+    assert_eq!(guard.sum_minor_i64([]).raw(), 0);
+    let items = [guard.from_minor(10i64), guard.from_minor(20i64)];
+    assert_eq!(guard.try_sum_minor_i64(items).unwrap().raw(), 30);
+    assert_eq!(guard.sum_minor_i64(items).raw(), 30);
+}
+
+#[test]
+fn anymoney_from_str_matches_display() {
+    let row = usd(1_999).as_any();
+    let parsed: AnyMoney<Minor<i64>> = row.to_string().parse().unwrap();
+    assert_eq!(parsed.raw(), row.raw());
 }
 
 #[test]

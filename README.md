@@ -19,7 +19,7 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 ## Runtime currencies
 
-[`Currency::find`] resolves a registered code, case-insensitively, including its scale. Two registrations of one code at different scales are [`MoneyError::ConflictingCurrency`].
+[`Currency::find`] resolves a registered code, case-insensitively, including its scale. Two registrations that disagree on scale, or spellings that match case-insensitively but are not equal, are [`MoneyError::ConflictingCurrency`].
 
 ```rust
 use karats::{Currency, CurrencyGuard, Round};
@@ -31,7 +31,9 @@ let price = guard.parse("19.99", Round::Unnecessary).unwrap();
 assert_eq!(guard.format_minor(&price), "19.99");
 ```
 
-Two `make_guard!` calls are two types, even when both codes are USD. [`CurrencyGuard::try_adopt`] compares code and scale once. A branded amount is not a serde type; persist it with `to_any` or `try_into_static`.
+Two `make_guard!` calls are two types, even when both codes are USD. [`CurrencyGuard::try_adopt`] compares code and scale once. Branded folds use [`CurrencyGuard::try_sum_minor_i64`] / [`sum_minor_i64`] (and the matching fixed / wide minor helpers), not `Iterator::sum`. A branded amount is not a serde type; persist it with `to_any` or `try_into_static`.
+
+[`AnyMoney`] for [`Minor<i128>`](karats::Minor) and [`Fixed<i128, SCALE>`](karats::Fixed) uses [`from_minor_i128`](karats::AnyMoney::from_minor_i128) and [`from_fixed_i128`](karats::AnyMoney::from_fixed_i128); the default-store `from_minor` / `from_fixed` constructors remain on `Minor<i64>` and `Fixed<i64, _>`. `FromStr` on every `AnyMoney` store parses `CODE amount` like [`Display`](core::fmt::Display).
 
 ## Serde
 
