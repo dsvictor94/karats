@@ -185,7 +185,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         Ok(self.from_raw(minor))
     }
 
-    /// Parse at this currency's scale.
+    /// Parse at this currency's scale into [`Minor<i64>`](crate::Minor) (the default store).
     ///
     /// # Errors
     ///
@@ -206,6 +206,12 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         crate::format::format_scaled(i128::from(money.raw()), u32::from(self.currency.scale()))
     }
 
+    /// Identity on [`Minor<i64>`](crate::Minor); `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
@@ -216,6 +222,11 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     }
 
     /// Widens to [`Minor<i128>`](crate::Minor); `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
@@ -255,9 +266,15 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
 
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the decimal does not fit.
     pub fn to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
+        _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw = rust_decimal::Decimal::try_from_i128_with_scale(
             i128::from(money.raw()),
@@ -298,6 +315,28 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
+    pub fn from_major(
+        &self,
+        major: i64,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let Some(factor) = crate::pow10::pow10_i128(self.currency.scale() as u32) else {
+            return if major == 0 {
+                Ok(self.zero())
+            } else {
+                Err(MoneyError::Overflow)
+            };
+        };
+        match (major as i128).checked_mul(factor) {
+            Some(minor) => Ok(self.from_raw(minor)),
+            None => Err(MoneyError::Overflow),
+        }
+    }
+
+    /// Parse at this currency's scale into [`Minor<i128>`](crate::Minor).
+    ///
     /// # Errors
     ///
     /// Same as [`Currency::parse_minor_i128`](crate::Currency::parse_minor_i128).
@@ -372,9 +411,15 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
 
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the decimal does not fit.
     pub fn to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
+        _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw = rust_decimal::Decimal::try_from_i128_with_scale(
             money.raw(),
@@ -415,6 +460,31 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
+    /// Whole major units at this currency's scale, stored at fixed scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact at [`Round::Unnecessary`].
+    pub fn from_major(
+        &self,
+        major: i64,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let minor = self
+            .currency
+            .major_to_minor(major)
+            .ok_or(MoneyError::Overflow)?;
+        let wide = crate::cast::rescale_i64(
+            minor,
+            u32::from(self.currency.scale()),
+            u32::from(SCALE),
+            Round::Unnecessary,
+        )?;
+        Ok(self.from_raw(wide))
+    }
+
+    /// Parse at fixed scale `SCALE`.
+    ///
     /// # Errors
     ///
     /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
@@ -487,9 +557,15 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
 
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the decimal does not fit.
     pub fn to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
+        _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw = rust_decimal::Decimal::try_from_i128_with_scale(
             i128::from(money.raw()),
@@ -530,6 +606,31 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
+    /// Whole major units at this currency's scale, stored at fixed scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact at [`Round::Unnecessary`].
+    pub fn from_major(
+        &self,
+        major: i64,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let minor = self
+            .currency
+            .major_to_minor(major)
+            .ok_or(MoneyError::Overflow)?;
+        let raw = crate::cast::rescale_i64_to_i128(
+            minor,
+            u32::from(self.currency.scale()),
+            u32::from(SCALE),
+            Round::Unnecessary,
+        )?;
+        Ok(self.from_raw(raw))
+    }
+
+    /// Parse at fixed scale `SCALE`.
+    ///
     /// # Errors
     ///
     /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
@@ -608,9 +709,15 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
 
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the decimal does not fit.
     pub fn to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
+        _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw = rust_decimal::Decimal::try_from_i128_with_scale(money.raw(), u32::from(SCALE))
             .map_err(|_| MoneyError::Overflow)?;
@@ -650,10 +757,34 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
+    /// Whole major units at this currency's scale, stored as [`Dec`](crate::Dec).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when major units do not fit.
+    pub fn from_major(&self, major: i64) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
+        let minor = self
+            .currency
+            .major_to_minor(major)
+            .ok_or(MoneyError::Overflow)?;
+        let raw = rust_decimal::Decimal::try_from_i128_with_scale(
+            i128::from(minor),
+            u32::from(self.currency.scale()),
+        )
+        .map_err(|_| MoneyError::Overflow)?;
+        Ok(self.from_raw(raw))
+    }
+
+    /// Parse into [`Dec`](crate::Dec). `round` is ignored (same as [`Currency::parse_dec`]).
+    ///
     /// # Errors
     ///
     /// Same as [`Currency::parse_dec`](crate::Currency::parse_dec).
-    pub fn parse(&self, amount: &str) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
+    pub fn parse(
+        &self,
+        amount: &str,
+        _round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         self.currency
             .parse_dec(amount)
             .map(|raw| self.from_raw(raw))
@@ -712,9 +843,11 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         Ok(Money::from_raw(raw))
     }
 
+    /// `round` is ignored.
     pub fn to_dec(
         &self,
         money: Money<BrandedCurrency<'id>, Dec>,
+        _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let _ = self;
         Ok(money)

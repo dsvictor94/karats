@@ -175,6 +175,82 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 }
 
 #[test]
+fn guard_per_store_api_is_symmetric() {
+    let currency = *Currency::find("usd").unwrap();
+    karats::generativity::make_guard!(g);
+    let guard = CurrencyGuard::bind(g, currency);
+
+    let minor_i128 = guard.with_store::<Minor<i128>>();
+    let wide = minor_i128.from_major(1).unwrap();
+    assert_eq!(wide.raw(), 100);
+    assert_eq!(
+        minor_i128.parse("19.99", Round::Unnecessary).unwrap().raw(),
+        1_999
+    );
+    assert_eq!(minor_i128.try_sum([]).unwrap().raw(), 0i128);
+    assert_eq!(
+        minor_i128
+            .to_minor_i64(
+                minor_i128.parse("1.00", Round::Unnecessary).unwrap(),
+                Round::Unnecessary
+            )
+            .unwrap()
+            .raw(),
+        100
+    );
+
+    let fixed = guard.with_store::<Fixed<i64, 4>>();
+    let via_major = fixed.from_major(1).unwrap();
+    assert_eq!(via_major.raw(), 10_000);
+    assert_eq!(
+        fixed.parse("19.9900", Round::Unnecessary).unwrap().raw(),
+        19_9900
+    );
+    assert_eq!(fixed.sum([]).raw(), 0);
+    assert_eq!(
+        fixed
+            .to_minor_i64(
+                fixed.parse("1.0000", Round::Unnecessary).unwrap(),
+                Round::Unnecessary
+            )
+            .unwrap()
+            .raw(),
+        100
+    );
+
+    let fixed_wide = guard.with_store::<Fixed<i128, 4>>();
+    assert_eq!(fixed_wide.from_major(1).unwrap().raw(), 10_000i128);
+    assert_eq!(
+        fixed_wide
+            .to_fixed_i64::<4>(
+                fixed_wide.parse("1.0000", Round::Unnecessary).unwrap(),
+                Round::Unnecessary
+            )
+            .unwrap()
+            .raw(),
+        10_000
+    );
+
+    #[cfg(feature = "decimal")]
+    {
+        use karats::Dec;
+        let dec = guard.with_store::<Dec>();
+        let major_dec = dec.from_major(2).unwrap();
+        assert_eq!(major_dec.decimal().mantissa(), 200);
+        let parsed = dec.parse("19.99", Round::Unnecessary).unwrap();
+        assert_eq!(parsed.decimal().mantissa(), 1_999);
+        assert_eq!(
+            dec.to_dec(parsed, Round::Unnecessary).unwrap().raw(),
+            parsed.raw()
+        );
+        assert_eq!(
+            dec.to_minor_i64(parsed, Round::Unnecessary).unwrap().raw(),
+            1_999
+        );
+    }
+}
+
+#[test]
 fn anymoney_from_str_matches_display() {
     let row = usd(1_999).as_any();
     let parsed: AnyMoney<Minor<i64>> = row.to_string().parse().unwrap();
