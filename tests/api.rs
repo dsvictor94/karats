@@ -137,31 +137,41 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
     let price = guard.parse("19.99", Round::Unnecessary).unwrap();
-    let fee = guard.from_minor(50i64);
+    let fee = guard.from_raw(50i64);
     let total = price.checked_add(fee).unwrap();
-    assert_eq!(guard.format_minor(&total), "20.49");
+    assert_eq!(guard.format(&total), "20.49");
 
     karats::generativity::make_guard!(other);
     let eur = CurrencyGuard::bind(other, *Eur::INFO);
-    let foreign = eur.from_minor(1i64);
+    let foreign = eur.from_raw(1i64);
     assert_eq!(
         guard.try_adopt(&eur, foreign),
         Err(MoneyError::CurrencyMismatch)
     );
 
     let typed = guard.try_from_static(usd(199)).unwrap();
-    let back = guard.try_into_static::<Usd, _>(typed).unwrap();
+    let back = guard.try_into_static::<Usd>(typed).unwrap();
     assert_eq!(back.minor(), 199);
-    let any = guard.to_any(guard.from_minor(7i64));
+    let any = guard.to_any(guard.from_raw(7i64));
     assert_eq!(any.currency().code(), "USD");
     let rebound = any.try_bind::<Usd>().unwrap();
     assert_eq!(rebound.minor(), 7);
 
-    assert_eq!(guard.try_sum_minor_i64([]).unwrap().raw(), 0);
-    assert_eq!(guard.sum_minor_i64([]).raw(), 0);
-    let items = [guard.from_minor(10i64), guard.from_minor(20i64)];
-    assert_eq!(guard.try_sum_minor_i64(items).unwrap().raw(), 30);
-    assert_eq!(guard.sum_minor_i64(items).raw(), 30);
+    assert_eq!(guard.try_sum([]).unwrap().raw(), 0);
+    assert_eq!(guard.sum([]).raw(), 0);
+    let items = [guard.from_raw(10i64), guard.from_raw(20i64)];
+    assert_eq!(guard.try_sum(items).unwrap().raw(), 30);
+    assert_eq!(guard.sum(items).raw(), 30);
+
+    let quote = guard
+        .with_store::<Fixed<i64, 4>>()
+        .parse("19.9900", Round::Unnecessary)
+        .unwrap();
+    let back = guard
+        .with_store::<Fixed<i64, 4>>()
+        .to_minor_i64(quote, Round::HalfEven)
+        .unwrap();
+    assert_eq!(back.minor(), 1_999);
 }
 
 #[test]

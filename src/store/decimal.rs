@@ -43,12 +43,18 @@ impl<C: CurrencyKind> Money<C, Dec> {
     pub fn decimal(self) -> Decimal {
         self.raw
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         self.raw
             .checked_add(rhs.raw)
             .map(Self::from_raw)
             .ok_or(MoneyError::Overflow)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
         self.raw
             .checked_sub(rhs.raw)
@@ -56,9 +62,15 @@ impl<C: CurrencyKind> Money<C, Dec> {
             .ok_or(MoneyError::Overflow)
     }
     /// Negation never fails for [`Dec`](crate::Dec): the coefficient is negated in place.
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the negation does not fit.
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         Ok(Self::from_raw(-self.raw))
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero.
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         rem_dec(self.raw, rhs.raw).map(Self::from_raw)
     }
@@ -99,6 +111,9 @@ impl<C: CurrencyKind> Money<C, Dec> {
         self.max(min).min(max)
     }
     #[inline]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
@@ -106,6 +121,9 @@ impl<C: CurrencyKind> Money<C, Dec> {
         S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
     #[inline]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero, [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`], and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
@@ -113,6 +131,9 @@ impl<C: CurrencyKind> Money<C, Dec> {
         S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product is not exact.
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
@@ -141,12 +162,18 @@ impl<'a> AnyMoney<'a, Dec> {
             Err(MoneyError::CurrencyMismatch)
         }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the negation does not fit.
     pub fn checked_neg(&self) -> Result<Self, MoneyError> {
         Ok(Self {
             currency: self.currency,
             raw: -self.raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_add(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         self.raw
@@ -157,6 +184,9 @@ impl<'a> AnyMoney<'a, Dec> {
             })
             .ok_or(MoneyError::Overflow)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_sub(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         self.raw
@@ -187,9 +217,15 @@ impl<'a> AnyMoney<'a, Dec> {
             raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product is not exact.
     pub fn checked_mul_exact<S: ScalarFor<Dec>>(&self, scalar: S) -> Result<Self, MoneyError> {
         self.checked_mul(scalar, Round::Unnecessary)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero.
     pub fn checked_rem(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         rem_dec(self.raw, rhs.raw).map(|raw| Self {
@@ -337,6 +373,9 @@ impl<C: StaticCurrency> Money<C, Dec> {
 
     /// Empty input is zero in `C`.
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs and [`MoneyError::Overflow`] when the sum does not fit.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
         let mut acc = Self::from_raw(Decimal::ZERO);
         for item in iter {
@@ -344,6 +383,9 @@ impl<C: StaticCurrency> Money<C, Dec> {
         }
         Ok(acc)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
         let wide = decimal_to_int(self.raw, C::INFO.scale(), round)?;
         Ok(Money::from_raw(
@@ -351,6 +393,9 @@ impl<C: StaticCurrency> Money<C, Dec> {
         ))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(self, round: Round) -> Result<Money<C, Minor<i128>>, MoneyError> {
         let raw = decimal_to_int(self.raw, C::INFO.scale(), round)?;
         Ok(Money::from_raw(raw))
@@ -374,12 +419,18 @@ impl<C: StaticCurrency> Money<C, Dec> {
         Ok(Money::from_raw(raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     pub fn to_dec(self) -> Result<Money<C, Dec>, MoneyError> {
         Ok(self)
     }
 }
 
 impl<'a> AnyMoney<'a, Dec> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
         let wide = decimal_to_int(self.raw, self.currency.scale(), round)?;
         Ok(AnyMoney::new(
@@ -388,6 +439,9 @@ impl<'a> AnyMoney<'a, Dec> {
         ))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
         let raw = decimal_to_int(self.raw, self.currency.scale(), round)?;
         Ok(AnyMoney::new(self.currency, raw))
@@ -412,6 +466,9 @@ impl<'a> AnyMoney<'a, Dec> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     pub fn to_dec(&self) -> Result<AnyMoney<'a, Dec>, MoneyError> {
         Ok(*self)
     }

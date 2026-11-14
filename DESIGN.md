@@ -170,63 +170,36 @@ pub struct BrandedCurrency<'id> {
 
 impl<'id> CurrencyKind for BrandedCurrency<'id> {}
 
-pub struct CurrencyGuard<'id, 'a> {
+pub struct CurrencyGuard<'id, 'a, R: Store = Minor<i64>> {
     id: Id<'id>,
     currency: Currency<'a>,
+    _store: PhantomData<fn(R) -> R>,
 }
 
-impl<'id, 'a> CurrencyGuard<'id, 'a> {
-    /// Consumes the unique guard. The `Currency` is code and scale only.
-    pub fn bind(guard: karats::generativity::Guard<'id>, currency: Currency<'a>) -> Self;
-
+impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
+    pub fn with_store<S: Store>(&self) -> CurrencyGuard<'id, 'a, S>;
     pub fn currency(&self) -> Currency<'a>;
-    pub fn from_minor<I>(&self, minor: I) -> Money<BrandedCurrency<'id>, Minor<I>>;
-    pub fn zero<I>(&self) -> Money<BrandedCurrency<'id>, Minor<I>>;
-    pub fn from_fixed<const SCALE: u8>(&self, raw: i64) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>;
-    #[cfg(feature = "decimal")]
-    pub fn from_decimal(&self, raw: rust_decimal::Decimal) -> Money<BrandedCurrency<'id>, Dec>;
-    pub fn from_major(&self, major: i64) -> Result<Money<BrandedCurrency<'id>>, MoneyError>;
-    pub fn parse(
-        &self,
-        amount: &str,
-        round: Round,
-    ) -> Result<Money<BrandedCurrency<'id>>, MoneyError>;
-    pub fn format_minor<R: Store>(&self, money: &Money<BrandedCurrency<'id>, R>) -> String;
-
-    pub fn try_from_static<C: StaticCurrency, R: Store>(
-        &self,
-        money: Money<C, R>,
-    ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError>;
-
-    pub fn try_into_static<C: StaticCurrency, R: Store>(
-        &self,
-        money: Money<BrandedCurrency<'id>, R>,
-    ) -> Result<Money<C, R>, MoneyError>;
-
-    /// One runtime check of code and scale, then the amount wears this brand.
-    pub fn try_adopt<'other, R: Store>(
-        &self,
-        other: &CurrencyGuard<'other, '_>,
-        money: Money<BrandedCurrency<'other>, R>,
-    ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError>;
-
-    pub fn try_brand<R: Store>(
-        &self,
-        any: &AnyMoney<'_, R>,
-    ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError>;
-
-    pub fn to_any<R: Store>(
-        &self,
-        money: Money<BrandedCurrency<'id>, R>,
-    ) -> AnyMoney<'a, R>;
+    pub fn from_raw(&self, raw: R::Raw) -> Money<BrandedCurrency<'id>, R>;
+    pub fn try_from_static<C: StaticCurrency>(&self, money: Money<C, R>) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError>;
+    pub fn try_into_static<C: StaticCurrency>(&self, money: Money<BrandedCurrency<'id>, R>) -> Result<Money<C, R>, MoneyError>;
+    pub fn try_adopt<'other>(&self, other: &CurrencyGuard<'other, '_, R>, money: Money<BrandedCurrency<'other>, R>) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError>;
+    pub fn try_brand(&self, any: &AnyMoney<'_, R>) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError>;
+    pub fn to_any(&self, money: Money<BrandedCurrency<'id>, R>) -> AnyMoney<'a, R>;
 }
+
+impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
+    pub fn bind(guard: karats::generativity::Guard<'id>, currency: Currency<'a>) -> Self;
+}
+
+// Per store `R`: `zero`, `parse`, `format` (feature alloc), `try_sum`, `sum`, and `to_*` casts.
+// `Minor<i64>` also has `from_major`. Default store after `bind` is `Minor<i64>`.
 ```
 
 `make_guard!` is the only safe way to obtain a `Guard`. Its `'id` is invariant, unique among trusted brands, and does not unify with `'static` or with the next `make_guard!`. `Id` is a zero-sized phantom. `CurrencyGuard` stores that `Id` and a copy of `Currency<'a>`. A branded `Money` stores neither. `size_of::<Money<BrandedCurrency<'id>, Minor<i64>>>()` is 8.
 
-`from_minor`, `zero`, `from_major`, `from_fixed`, and `from_decimal` for a brand exist only on the guard. They are not implemented for `BrandedCurrency` as a `StaticCurrency`, and `BrandedCurrency` has no public constructor, so `Money::<BrandedCurrency<'static>>::from_minor(...)` or `from_fixed` is not a value anyone can build. `try_sum`, `Iterator::sum`, and `Money::try_sum` are the same: only `Money<C: StaticCurrency, R>`. An empty iterator yields zero in `C`. On a brand, `CurrencyGuard::try_sum_*` and `sum_*` fold with `checked_add` at the guard's currency; an empty iterator is the guard's zero. A forged `'static` brand would otherwise add to itself with no currency behind it.
+`from_raw`, `zero`, and `from_major` (on the default `Minor<i64>` guard) mint branded amounts. They are not on `BrandedCurrency` as `StaticCurrency`, and `BrandedCurrency` has no public constructor, so `Money::<BrandedCurrency<'static>>::from_minor(...)` is not a value anyone can build. `Money::try_sum` and `Iterator::sum` remain only for `Money<C: StaticCurrency, R>`. On a brand, each store's `CurrencyGuard<'_, '_, R>` exposes `try_sum` and `sum` that fold with `checked_add`; an empty iterator is that guard's `zero`. A forged `'static` brand would otherwise add with no currency behind it.
 
-`Currency` also exposes `parse_minor_i128`, `parse_fixed_i64`, `parse_fixed_i128`, and (feature `decimal`) `parse_dec`. The guard mirrors those as `parse_minor_i128`, `parse_fixed_*`, and `parse_dec`, plus `cast_*` between every store pair that static `Money` can reach with `to_*`.
+Each store has its own guard impl: `parse` and `to_*` mirror static `Money`, using the guard's `Currency` for scale where `C::INFO` would sit on a marker. Switch stores with `with_store`.
 
 Arithmetic on `Money<BrandedCurrency<'id>, R>` does not consult the guard. Two amounts of the same `'id` were minted or adopted by the same brand, so they share a code and a scale. `+` is a compile error across two brands. The check that two runtime currencies are the same currency happens once, in `try_adopt`, `try_brand`, `try_from_static`, or `try_into_static`, and compares code and scale. A mismatch is `CurrencyMismatch`. After `Ok`, the compiler carries the proof.
 
@@ -238,13 +211,13 @@ let currency = *Currency::find(request.currency())?;
 karats::generativity::make_guard!(g);
 let guard = CurrencyGuard::bind(g, currency);
 let price = guard.parse("19.99", Round::Unnecessary)?;
-let fee = guard.from_minor(50i64);
+let fee = guard.from_raw(50i64);
 let total = price.checked_add(fee)?; // same 'id, no runtime currency check
-assert_eq!(guard.format_minor(&total), "20.49");
+assert_eq!(guard.format(&total), "20.49");
 
 karats::generativity::make_guard!(other);
 let eur = CurrencyGuard::bind(other, *Currency::find("EUR")?);
-let foreign = eur.from_minor(1i64);
+let foreign = eur.from_raw(1i64);
 // total + foreign does not compile
 assert!(matches!(
     guard.try_adopt(&eur, foreign),
@@ -254,7 +227,7 @@ assert!(matches!(
 
 The brand dies with the scope that called `make_guard!`. A function cannot return `Money<BrandedCurrency<'id>>` unless its caller owns that `'id`. What leaves the scope is the raw minor count, a static `Money<Usd, _>` via `try_into_static`, or an `AnyMoney` via `to_any`.
 
-`parse` and `format_minor` on a branded amount go through the guard, because `BrandedCurrency` has no `INFO`. A static `Money<Usd, _>` does not need a guard. Its marker holds the `Currency`. A branded amount is not a serde type: the brand is a lifetime, and the code lives on the guard. Persist it by `try_into_static` or `to_any` first.
+`parse` and `format` on a branded amount go through the guard for that store, because `BrandedCurrency` has no `INFO`. A static `Money<Usd, _>` does not need a guard. Its marker holds the `Currency`. A branded amount is not a serde type: the brand is a lifetime, and the code lives on the guard. Persist it by `try_into_static` or `to_any` first.
 
 ### `AnyMoney`
 
@@ -463,7 +436,7 @@ Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native 
 
 ## Money with money
 
-Same marker, same store. Different stores are a compile error until the caller casts. The bound is `CurrencyKind`, so a branded amount adds, subtracts, and divides by a scalar the same way `Money<Usd, _>` does. `from_major`, `from_fixed`, `from_decimal`, `try_sum`, and `cast` into `Minor` read the scale or need `C::INFO`, so those stay on `StaticCurrency`. On a brand they are methods of `CurrencyGuard`.
+Same marker, same store. Different stores are a compile error until the caller casts. The bound is `CurrencyKind`, so a branded amount adds, subtracts, and divides by a scalar the same way `Money<Usd, _>` does. `from_major`, `try_sum`, and `to_*` that need the currency scale stay on `StaticCurrency` for markers, and on `CurrencyGuard` per store for brands.
 
 ```rust
 impl<C: CurrencyKind, R: Store> Money<C, R> {
