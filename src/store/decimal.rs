@@ -95,12 +95,14 @@ impl<C: CurrencyKind> Money<C, Dec> {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
     }
+    #[inline]
     pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,
     {
         S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
+    #[inline]
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Dec>,

@@ -348,19 +348,47 @@ mod decimal_scalar {
     const DEC_SCALE_MAX: u32 = 28;
     /// `2^96 - 1`, the largest coefficient `Decimal` accepts.
     const DEC_COEFF_MAX: u128 = (1u128 << 96) - 1;
+    /// `10^0` ..= `10^38`. `10^38` is the largest power of ten in `u128`.
+    const POW10: [u128; 39] = pow10_table();
+
+    const fn pow10_table() -> [u128; 39] {
+        let mut table = [0u128; 39];
+        table[0] = 1;
+        let mut i = 1;
+        while i < table.len() {
+            table[i] = table[i - 1] * 10;
+            i += 1;
+        }
+        table
+    }
 
     fn fits_coeff(mag: U256) -> bool {
         mag.hi == 0 && mag.lo <= DEC_COEFF_MAX
     }
 
+    /// Coefficient already checked to fit in 96 bits, scale already `<= 28`.
+    #[inline]
+    fn from_mag(neg: bool, mag: u128, scale: u32) -> Decimal {
+        Decimal::from_parts(
+            mag as u32,
+            (mag >> 32) as u32,
+            (mag >> 64) as u32,
+            neg,
+            scale,
+        )
+    }
+
+    #[inline]
     fn dec_from_mag(neg: bool, mag: u128, scale: u32) -> Result<Decimal, MoneyError> {
-        let signed = if mag == 0 {
-            0
-        } else if neg {
-            i128::try_from(mag)
-                .map_err(|_| MoneyError::Overflow)?
-                .checked_neg()
-                .ok_or(MoneyError::Overflow)?
+        if mag <= i64::MAX as u128 {
+            let signed = if neg { -(mag as i64) } else { mag as i64 };
+            return Decimal::try_new(signed, scale).map_err(|_| MoneyError::Overflow);
+        }
+        if mag > DEC_COEFF_MAX || scale > DEC_SCALE_MAX {
+            return Err(MoneyError::Overflow);
+        }
+        let signed = if neg {
+            -i128::try_from(mag).map_err(|_| MoneyError::Overflow)?
         } else {
             i128::try_from(mag).map_err(|_| MoneyError::Overflow)?
         };
@@ -425,6 +453,9 @@ mod decimal_scalar {
         if a_mag == 0 || b_mag == 0 {
             return dec_from_mag(false, 0, scale_exact.min(DEC_SCALE_MAX));
         }
+        if let Some(prod) = a_mag.checked_mul(b_mag) {
+            return mul_fit_u128(neg, prod, scale_exact, round);
+        }
         let prod = mul_u128(a_mag, b_mag);
         if scale_exact <= DEC_SCALE_MAX && fits_coeff(prod) {
             return dec_from_mag(neg, prod.lo, scale_exact);
@@ -472,6 +503,213 @@ mod decimal_scalar {
         a_scale.saturating_sub(b_scale)
     }
 
+    /// One rounding of a `u128` product after dropping the fewest digits that fit.
+    #[inline]
+    fn mul_fit_u128(
+        neg: bool,
+        prod: u128,
+        scale_exact: u32,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        if scale_exact <= DEC_SCALE_MAX && prod <= DEC_COEFF_MAX {
+            return dec_from_mag(neg, prod, scale_exact);
+        }
+        let mut drop_digits = scale_exact.saturating_sub(DEC_SCALE_MAX);
+        loop {
+            if drop_digits > scale_exact {
+                return Err(MoneyError::Overflow);
+            }
+            let (quot, rem, den) = div_pow10_u128(prod, drop_digits);
+            if quot > DEC_COEFF_MAX {
+                if drop_digits == scale_exact {
+                    return Err(MoneyError::Overflow);
+                }
+                drop_digits += 1;
+                continue;
+            }
+            let scale = scale_exact - drop_digits;
+            if rem == 0 {
+                return dec_from_mag(neg, quot, scale);
+            }
+            let bump = round::should_bump((quot & 1) == 1, neg, round, round::half_u128(rem, den))?;
+            if !bump {
+                return dec_from_mag(neg, quot, scale);
+            }
+            if quot < DEC_COEFF_MAX {
+                return dec_from_mag(neg, quot + 1, scale);
+            }
+            if drop_digits == scale_exact {
+                return Err(MoneyError::Overflow);
+            }
+            drop_digits += 1;
+        }
+    }
+
+    /// `prod / 10^drop`. Every `u128` is strictly below half of `10^39` or more.
+    #[inline]
+    fn div_pow10_u128(prod: u128, drop_digits: u32) -> (u128, u128, u128) {
+        if drop_digits == 0 {
+            return (prod, 0, 1);
+        }
+        if drop_digits > 38 {
+            return (0, 1, 3);
+        }
+        let den = POW10[drop_digits as usize];
+        (prod / den, prod % den, den)
+    }
+
+    #[inline]
+    fn scaled_u128(mag: u128, exp: u32) -> Option<u128> {
+        if exp == 0 {
+            Some(mag)
+        } else {
+            mag.checked_mul(POW10[exp as usize])
+        }
+    }
+
+    /// Quotient with both sides in `u128`. Chunks of digits, one rounding at the end.
+    #[inline]
+    fn div_u128(
+        neg: bool,
+        num: u128,
+        den: u128,
+        a_scale: u32,
+        b_scale: u32,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        let base = div_base_scale(a_scale, b_scale);
+        if num % den == 0 {
+            return scale_integer(neg, num / den, base);
+        }
+        if let Some(min_scale) = terminating_scale_u128(num, den) {
+            let preferred = base.max(min_scale);
+            if let Some((mag, scale)) = exact_fit_u128(num, den, preferred, min_scale) {
+                return dec_from_mag(neg, mag, scale);
+            }
+            return round_u128(neg, num, den, min_scale.saturating_sub(1), round);
+        }
+        round_u128(neg, num, den, DEC_SCALE_MAX, round)
+    }
+
+    #[inline]
+    fn scale_integer(neg: bool, quot: u128, mut scale: u32) -> Result<Decimal, MoneyError> {
+        if quot > DEC_COEFF_MAX {
+            return Err(MoneyError::Overflow);
+        }
+        while scale > 0 {
+            match quot.checked_mul(POW10[scale as usize]) {
+                Some(mag) if mag <= DEC_COEFF_MAX => return dec_from_mag(neg, mag, scale),
+                _ => scale -= 1,
+            }
+        }
+        dec_from_mag(neg, quot, 0)
+    }
+
+    fn terminating_scale_u128(num: u128, den: u128) -> Option<u32> {
+        let mut den = den / gcd_u128(num, den);
+        let mut twos = 0u32;
+        while den % 2 == 0 {
+            den /= 2;
+            twos += 1;
+            if twos > DEC_SCALE_MAX {
+                return None;
+            }
+        }
+        let mut fives = 0u32;
+        while den % 5 == 0 {
+            den /= 5;
+            fives += 1;
+            if fives > DEC_SCALE_MAX {
+                return None;
+            }
+        }
+        if den != 1 {
+            return None;
+        }
+        Some(twos.max(fives))
+    }
+
+    fn exact_fit_u128(num: u128, den: u128, preferred: u32, min_scale: u32) -> Option<(u128, u32)> {
+        let mut scale = preferred;
+        loop {
+            if let Some((quot, rem)) = coeff_rem_u128(num, den, scale) {
+                if rem == 0 && quot <= DEC_COEFF_MAX {
+                    return Some((quot, scale));
+                }
+            }
+            if scale <= min_scale {
+                return None;
+            }
+            scale -= 1;
+        }
+    }
+
+    fn round_u128(
+        neg: bool,
+        num: u128,
+        den: u128,
+        max_scale: u32,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        for scale in (0..=max_scale).rev() {
+            let Some((quot, rem)) = coeff_rem_u128(num, den, scale) else {
+                continue;
+            };
+            if quot > DEC_COEFF_MAX {
+                continue;
+            }
+            if rem == 0 {
+                return dec_from_mag(neg, quot, scale);
+            }
+            let bump = round::should_bump((quot & 1) == 1, neg, round, round::half_u128(rem, den))?;
+            if !bump {
+                return dec_from_mag(neg, quot, scale);
+            }
+            if quot < DEC_COEFF_MAX {
+                return dec_from_mag(neg, quot + 1, scale);
+            }
+        }
+        Err(MoneyError::Overflow)
+    }
+
+    /// `(num * 10^scale) = quot * den + rem`, `rem < den`.
+    /// `None` when `quot` does not fit in `u128`.
+    fn coeff_rem_u128(num: u128, den: u128, mut scale: u32) -> Option<(u128, u128)> {
+        let mut quot = num / den;
+        let mut rem = num % den;
+        while scale > 0 {
+            let chunk = chunk_digits(rem, scale);
+            let pow = POW10[chunk as usize];
+            let (digit, next) = mul_div_rem(rem, pow, den)?;
+            quot = quot.checked_mul(pow)?.checked_add(digit)?;
+            rem = next;
+            scale -= chunk;
+        }
+        Some((quot, rem))
+    }
+
+    fn chunk_digits(rem: u128, left: u32) -> u32 {
+        let mut chunk = left.min(18);
+        if rem == 0 {
+            return chunk;
+        }
+        while chunk > 1 && rem > u128::MAX / POW10[chunk as usize] {
+            chunk -= 1;
+        }
+        chunk
+    }
+
+    fn mul_div_rem(rem: u128, pow: u128, den: u128) -> Option<(u128, u128)> {
+        if let Some(prod) = rem.checked_mul(pow) {
+            return Some((prod / den, prod % den));
+        }
+        let (quot, rem) = mul_u128(rem, pow).div_rem_u128(den).ok()?;
+        if quot.hi != 0 {
+            return None;
+        }
+        Some((quot.lo, rem))
+    }
+
     /// `Dec` division.
     ///
     /// There is no target scale. The exact quotient starts at `s_a - s_b`
@@ -496,8 +734,13 @@ mod decimal_scalar {
             return dec_from_mag(false, 0, div_base_scale(a_scale, b_scale));
         }
         let neg = (a_mant < 0) ^ (b_mant < 0);
-        let num = mul_u128(a_mant.unsigned_abs(), pow10_u128(b_scale)?);
-        let den = mul_u128(b_mant.unsigned_abs(), pow10_u128(a_scale)?);
+        let a_mag = a_mant.unsigned_abs();
+        let b_mag = b_mant.unsigned_abs();
+        if let (Some(num), Some(den)) = (scaled_u128(a_mag, b_scale), scaled_u128(b_mag, a_scale)) {
+            return div_u128(neg, num, den, a_scale, b_scale, round);
+        }
+        let num = mul_u128(a_mag, pow10_u128(b_scale)?);
+        let den = mul_u128(b_mag, pow10_u128(a_scale)?);
         let (quot, rem) = num.div_rem(den)?;
         if !fits_coeff(quot) {
             return Err(MoneyError::Overflow);
@@ -598,20 +841,140 @@ mod decimal_scalar {
     }
 
     impl ScalarFor<Dec> for i64 {
+        #[inline]
         fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
+            if let Some(done) = mul_i64_fast(&a, b, round) {
+                return done;
+            }
             mul_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
         }
+        #[inline]
         fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
+            if let Some(done) = div_i64_fast(&a, b) {
+                return done;
+            }
             div_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
         }
     }
     impl ScalarFor<Dec> for Decimal {
+        #[inline]
         fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
+            if let Some(done) = mul_decimal_fast(&a, &b, round) {
+                return done;
+            }
             mul_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
         }
+        #[inline]
         fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
+            if let Some(done) = div_decimal_fast(&a, &b) {
+                return done;
+            }
             div_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
         }
+    }
+
+    #[inline]
+    fn limb64(value: &Decimal) -> Option<u64> {
+        let parts = value.unpack();
+        if parts.hi != 0 {
+            None
+        } else {
+            Some(u64::from(parts.lo) | (u64::from(parts.mid) << 32))
+        }
+    }
+
+    /// 64-bit × 64-bit product. `None` when a coefficient needs the wide path.
+    #[inline]
+    fn mul_decimal_fast(
+        a: &Decimal,
+        b: &Decimal,
+        round: Round,
+    ) -> Option<Result<Decimal, MoneyError>> {
+        let au = a.unpack();
+        let bu = b.unpack();
+        if au.hi != 0 || bu.hi != 0 {
+            return None;
+        }
+        let a_mag = u64::from(au.lo) | (u64::from(au.mid) << 32);
+        let b_mag = u64::from(bu.lo) | (u64::from(bu.mid) << 32);
+        let scale = au.scale + bu.scale;
+        if a_mag == 0 || b_mag == 0 {
+            return Some(Ok(from_mag(false, 0, scale.min(DEC_SCALE_MAX))));
+        }
+        let prod = u128::from(a_mag).checked_mul(u128::from(b_mag))?;
+        let neg = au.negative ^ bu.negative;
+        if scale <= DEC_SCALE_MAX && prod <= DEC_COEFF_MAX {
+            return Some(Ok(from_mag(neg, prod, scale)));
+        }
+        Some(mul_fit_u128(neg, prod, scale, round))
+    }
+
+    #[inline]
+    fn mul_i64_fast(a: &Decimal, b: i64, round: Round) -> Option<Result<Decimal, MoneyError>> {
+        let a_mag = limb64(a)?;
+        let parts = a.unpack();
+        let scale = parts.scale;
+        let b_mag = u128::from(b.unsigned_abs());
+        if a_mag == 0 || b_mag == 0 {
+            return Some(Ok(from_mag(false, 0, scale)));
+        }
+        let prod = u128::from(a_mag).checked_mul(b_mag)?;
+        let neg = parts.negative ^ (b < 0);
+        if scale <= DEC_SCALE_MAX && prod <= DEC_COEFF_MAX {
+            return Some(Ok(from_mag(neg, prod, scale)));
+        }
+        Some(mul_fit_u128(neg, prod, scale, round))
+    }
+
+    /// Mantissas divide evenly and `s_a >= s_b`, so the quotient scale is `s_a - s_b`.
+    #[inline]
+    fn div_decimal_fast(a: &Decimal, b: &Decimal) -> Option<Result<Decimal, MoneyError>> {
+        let au = a.unpack();
+        let bu = b.unpack();
+        if au.hi != 0 || bu.hi != 0 {
+            return None;
+        }
+        let b_mag = u64::from(bu.lo) | (u64::from(bu.mid) << 32);
+        if b_mag == 0 {
+            return Some(Err(MoneyError::DivisionByZero));
+        }
+        let a_mag = u64::from(au.lo) | (u64::from(au.mid) << 32);
+        if au.scale < bu.scale {
+            return None;
+        }
+        let scale = au.scale - bu.scale;
+        if a_mag == 0 {
+            return Some(Ok(from_mag(false, 0, scale)));
+        }
+        if a_mag % b_mag != 0 {
+            return None;
+        }
+        Some(Ok(from_mag(
+            au.negative ^ bu.negative,
+            u128::from(a_mag / b_mag),
+            scale,
+        )))
+    }
+
+    #[inline]
+    fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
+        if b == 0 {
+            return Some(Err(MoneyError::DivisionByZero));
+        }
+        let a_mag = limb64(a)?;
+        let b_mag = b.unsigned_abs();
+        let scale = a.scale();
+        if a_mag == 0 {
+            return Some(Ok(from_mag(false, 0, scale)));
+        }
+        if a_mag % b_mag != 0 {
+            return None;
+        }
+        Some(Ok(from_mag(
+            a.is_sign_negative() ^ (b < 0),
+            u128::from(a_mag / b_mag),
+            scale,
+        )))
     }
 }
 
