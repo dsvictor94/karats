@@ -57,12 +57,14 @@ Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this cra
 
 ## Features
 
+Default features are `std` and `iso`. `std` enables `alloc`. `serde` implies `alloc` and needs `std` or `alloc` for string amounts. `decimal` is independent; it adds the `Dec` store and `Decimal` scalars only when enabled.
+
 | Feature | Default | Effect |
 |---|---|---|
 | `std` | yes | Pulls in `alloc` |
 | `alloc` | via `std` | `String` formatting, `split_vec`, `allocate` |
 | `iso` | yes | Built-in ISO 4217 markers |
-| `serde` | no | `{ currency, amount }` |
+| `serde` | no | `{ currency, amount }` (requires `alloc`) |
 | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars |
 
 ```bash

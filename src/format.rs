@@ -156,10 +156,20 @@ impl Digits for u128 {
     }
 }
 
+/// If `text` starts with `code` (case-sensitive) then ASCII space, returns the amount suffix.
+pub(crate) fn strip_code_prefix<'t>(text: &'t str, code: &str) -> &'t str {
+    if let Some(rest) = text.strip_prefix(code) {
+        if let Some(amount) = rest.strip_prefix(' ') {
+            return amount;
+        }
+    }
+    text
+}
+
 fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Out, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut i = 0;
     let mut neg = false;
@@ -172,7 +182,7 @@ fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Ou
         _ => {}
     }
     if i >= bytes.len() {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut acc = A::ZERO;
     let mut frac_placed = 0u32;
@@ -184,13 +194,13 @@ fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Ou
         i += 1;
         if b == b'.' {
             if seen_dot {
-                return Err(MoneyError::Inexact);
+                return Err(MoneyError::InvalidAmount);
             }
             seen_dot = true;
             continue;
         }
         if !b.is_ascii_digit() {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         }
         saw_digit = true;
         let digit = b - b'0';
@@ -208,7 +218,7 @@ fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Ou
         }
     }
     if !saw_digit {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     if frac_placed < scale {
         acc = acc.mul_pow10(scale - frac_placed)?;
@@ -235,7 +245,7 @@ pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, M
 fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut i = 0;
     let mut neg = false;
@@ -248,7 +258,7 @@ fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, Mone
         _ => {}
     }
     if i >= bytes.len() {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let rest = &text[i..];
     let (int_part, frac_part) = if scale == 0 {
@@ -487,7 +497,7 @@ mod tests {
         for text in ["", "USD 1", "1,00", "1 00", "1.2.3", "-", ".", "1e2"] {
             assert_eq!(
                 parse_i128(text, 2, Round::Down),
-                Err(MoneyError::Inexact),
+                Err(MoneyError::InvalidAmount),
                 "{text}"
             );
         }

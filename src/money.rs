@@ -1,6 +1,9 @@
 //! Amounts. [`Money`] stores only the raw value. [`AnyMoney`] also stores a [`Currency`].
 //!
 //! Arithmetic, casts, and splitting are inherent methods in each store module.
+//!
+//! [`Money`]'s [`Display`](core::fmt::Display) is stable (`USD 19.99`). [`Debug`] is
+//! unstable and names the currency marker type.
 
 use core::cmp::Ordering;
 use core::fmt;
@@ -30,8 +33,10 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
         }
     }
 
-    /// Stored amount. For [`Minor`] this is the subunit count, not the scale.
-    pub const fn minor_units(self) -> R::Raw {
+    /// Stored raw amount for store `R` (subunit count for [`Minor`], scaled
+    /// integer for [`Fixed`](crate::Fixed), [`Decimal`](rust_decimal::Decimal)
+    /// for [`Dec`](crate::Dec)).
+    pub const fn raw(self) -> R::Raw {
         self.raw
     }
 }
@@ -119,6 +124,11 @@ where
         C::INFO
     }
 
+    /// Same as [`as_any`](Self::as_any).
+    pub fn to_any(&self) -> AnyMoney<'static, R> {
+        self.as_any()
+    }
+
     pub fn as_any(&self) -> AnyMoney<'static, R> {
         AnyMoney {
             currency: *C::INFO,
@@ -155,7 +165,7 @@ impl<'a, R: Store> AnyMoney<'a, R> {
         self.currency
     }
 
-    pub const fn container(self) -> R::Raw {
+    pub const fn raw(self) -> R::Raw {
         self.raw
     }
 

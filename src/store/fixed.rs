@@ -1,8 +1,11 @@
 //! Integer with an explicit decimal scale, in powers of ten of the major unit.
 
+#![allow(clippy::double_must_use)]
+
 use core::fmt;
+use core::iter::Sum;
 use core::marker::PhantomData;
-use core::ops::{Add, Mul, Neg, Sub};
+use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 use core::str::FromStr;
 
 use super::minor;
@@ -33,9 +36,6 @@ impl<const SCALE: u8> Store for Fixed<i128, SCALE> {
 }
 
 impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
-    pub const fn from_fixed(raw: i64) -> Self {
-        Self::from_raw(raw)
-    }
     pub const fn fixed(self) -> i64 {
         self.raw
     }
@@ -60,14 +60,6 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         minor::rem_i64(self.raw, rhs.raw).map(Self::from_raw)
     }
-    /// Empty input is zero in `C`.
-    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
-        let mut acc = Self::from_raw(0);
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
     pub fn is_zero(self) -> bool {
         self.raw == 0
     }
@@ -77,9 +69,11 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     pub fn is_negative(self) -> bool {
         self.raw < 0
     }
+    /// Returns `-1`, `0`, or `1` according to the sign of the fixed count.
     pub fn signum(self) -> i8 {
         self.raw.signum() as i8
     }
+    #[must_use]
     pub fn abs(self) -> Result<Self, MoneyError> {
         self.raw
             .checked_abs()
@@ -92,16 +86,21 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     pub fn max(self, other: Self) -> Self {
         if self.raw >= other.raw { self } else { other }
     }
+    /// # Panics
+    ///
+    /// Panics when `min` is greater than `max`.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
     }
+    #[must_use]
     pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Fixed<i64, SCALE>>,
     {
         S::mul(self.raw, scalar, round).map(Self::from_raw)
     }
+    #[must_use]
     pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Fixed<i64, SCALE>>,
@@ -109,12 +108,14 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         S::div(self.raw, scalar, round).map(Self::from_raw)
     }
     /// [`Self::checked_mul`] with [`Round::Unnecessary`].
+    #[must_use]
     pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
     where
         S: ScalarFor<Fixed<i64, SCALE>>,
     {
         self.checked_mul(scalar, Round::Unnecessary)
     }
+    #[must_use]
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
         let mut raw = [0; N];
         split::split_i64(self.raw, &mut raw)?;
@@ -123,8 +124,24 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i64(self.raw, raw_slice_mut(out))
     }
+    /// On error, `out` may hold a partial or unspecified allocation.
+    #[must_use]
     pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         split::allocate_i64(self.raw, weights, raw_slice_mut(out))
+    }
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; n];
+        split::split_i64(self.raw, &mut raw)?;
+        Ok(raw.into_iter().map(Self::from_raw).collect())
+    }
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn allocate(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; weights.len()];
+        split::allocate_i64(self.raw, weights, &mut raw)?;
+        Ok(raw.into_iter().map(Self::from_raw).collect())
     }
 }
 
@@ -137,6 +154,10 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i64, SC
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
+    pub const fn from_fixed(currency: crate::currency::Currency<'a>, raw: i64) -> Self {
+        Self::new(currency, raw)
+    }
+
     fn same(&self, other: &AnyMoney<'_, Fixed<i64, SCALE>>) -> Result<(), MoneyError> {
         if self.currency == other.currency {
             Ok(())
@@ -243,6 +264,14 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
         }
         Ok(Self { currency, raw: acc })
     }
+
+    #[must_use]
+    pub fn try_sum<'b>(
+        currency: crate::currency::Currency<'a>,
+        iter: impl IntoIterator<Item = AnyMoney<'b, Fixed<i64, SCALE>>>,
+    ) -> Result<Self, MoneyError> {
+        Self::checked_sum(currency, iter)
+    }
 }
 
 impl<const SCALE: u8> fmt::Display for AnyMoney<'_, Fixed<i64, SCALE>> {
@@ -255,6 +284,9 @@ impl<const SCALE: u8> fmt::Display for AnyMoney<'_, Fixed<i64, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Add for Money<C, Fixed<i64, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_add`).
     fn add(self, rhs: Self) -> Self {
         self.checked_add(rhs).expect("money addition overflowed")
     }
@@ -262,6 +294,9 @@ impl<C: CurrencyKind, const SCALE: u8> Add for Money<C, Fixed<i64, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Sub for Money<C, Fixed<i64, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_sub`).
     fn sub(self, rhs: Self) -> Self {
         self.checked_sub(rhs).expect("money subtraction overflowed")
     }
@@ -269,6 +304,9 @@ impl<C: CurrencyKind, const SCALE: u8> Sub for Money<C, Fixed<i64, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Neg for Money<C, Fixed<i64, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
     fn neg(self) -> Self {
         self.checked_neg().expect("money negation overflowed")
     }
@@ -276,17 +314,45 @@ impl<C: CurrencyKind, const SCALE: u8> Neg for Money<C, Fixed<i64, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Mul<i64> for Money<C, Fixed<i64, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: i64) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(self.checked_mul_exact(rhs))
     }
 }
 
 impl<C: CurrencyKind, const SCALE: u8> Mul<Money<C, Fixed<i64, SCALE>>> for i64 {
     type Output = Money<C, Fixed<i64, SCALE>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Money<C, Fixed<i64, SCALE>>) -> Money<C, Fixed<i64, SCALE>> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(rhs.checked_mul_exact(self))
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> AddAssign for Money<C, Fixed<i64, SCALE>> {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> SubAssign for Money<C, Fixed<i64, SCALE>> {
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = *self - rhs;
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> MulAssign<i64> for Money<C, Fixed<i64, SCALE>> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> Sum for Money<C, Fixed<i64, SCALE>> {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::from_raw(0), |acc, item| acc + item)
     }
 }
 
@@ -381,9 +447,6 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
 }
 
 impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
-    pub const fn from_fixed(raw: i128) -> Self {
-        Self::from_raw(raw)
-    }
     pub const fn fixed(self) -> i128 {
         self.raw
     }
@@ -408,14 +471,6 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         minor::rem_i128(self.raw, rhs.raw).map(Self::from_raw)
     }
-    /// Empty input is zero in `C`.
-    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
-        let mut acc = Self::from_raw(0);
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
     pub fn is_zero(self) -> bool {
         self.raw == 0
     }
@@ -425,9 +480,11 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     pub fn is_negative(self) -> bool {
         self.raw < 0
     }
+    /// Returns `-1`, `0`, or `1` according to the sign of the fixed count.
     pub fn signum(self) -> i8 {
         self.raw.signum() as i8
     }
+    #[must_use]
     pub fn abs(self) -> Result<Self, MoneyError> {
         self.raw
             .checked_abs()
@@ -471,8 +528,24 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i128(self.raw, raw_slice_mut(out))
     }
+    /// On error, `out` may hold a partial or unspecified allocation.
+    #[must_use]
     pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
         split::allocate_i128(self.raw, weights, raw_slice_mut(out))
+    }
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; n];
+        split::split_i128(self.raw, &mut raw)?;
+        Ok(raw.into_iter().map(Self::from_raw).collect())
+    }
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    pub fn allocate(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; weights.len()];
+        split::allocate_i128(self.raw, weights, &mut raw)?;
+        Ok(raw.into_iter().map(Self::from_raw).collect())
     }
 }
 
@@ -485,6 +558,10 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i128, S
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
+    pub const fn from_fixed(currency: crate::currency::Currency<'a>, raw: i128) -> Self {
+        Self::new(currency, raw)
+    }
+
     fn same(&self, other: &AnyMoney<'_, Fixed<i128, SCALE>>) -> Result<(), MoneyError> {
         if self.currency == other.currency {
             Ok(())
@@ -591,6 +668,14 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
         }
         Ok(Self { currency, raw: acc })
     }
+
+    #[must_use]
+    pub fn try_sum<'b>(
+        currency: crate::currency::Currency<'a>,
+        iter: impl IntoIterator<Item = AnyMoney<'b, Fixed<i128, SCALE>>>,
+    ) -> Result<Self, MoneyError> {
+        Self::checked_sum(currency, iter)
+    }
 }
 
 impl<const SCALE: u8> fmt::Display for AnyMoney<'_, Fixed<i128, SCALE>> {
@@ -603,6 +688,9 @@ impl<const SCALE: u8> fmt::Display for AnyMoney<'_, Fixed<i128, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Add for Money<C, Fixed<i128, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_add`).
     fn add(self, rhs: Self) -> Self {
         self.checked_add(rhs).expect("money addition overflowed")
     }
@@ -610,6 +698,9 @@ impl<C: CurrencyKind, const SCALE: u8> Add for Money<C, Fixed<i128, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Sub for Money<C, Fixed<i128, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_sub`).
     fn sub(self, rhs: Self) -> Self {
         self.checked_sub(rhs).expect("money subtraction overflowed")
     }
@@ -617,6 +708,9 @@ impl<C: CurrencyKind, const SCALE: u8> Sub for Money<C, Fixed<i128, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Neg for Money<C, Fixed<i128, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
     fn neg(self) -> Self {
         self.checked_neg().expect("money negation overflowed")
     }
@@ -624,17 +718,45 @@ impl<C: CurrencyKind, const SCALE: u8> Neg for Money<C, Fixed<i128, SCALE>> {
 
 impl<C: CurrencyKind, const SCALE: u8> Mul<i64> for Money<C, Fixed<i128, SCALE>> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: i64) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(self.checked_mul_exact(rhs))
     }
 }
 
 impl<C: CurrencyKind, const SCALE: u8> Mul<Money<C, Fixed<i128, SCALE>>> for i64 {
     type Output = Money<C, Fixed<i128, SCALE>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Money<C, Fixed<i128, SCALE>>) -> Money<C, Fixed<i128, SCALE>> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(rhs.checked_mul_exact(self))
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> AddAssign for Money<C, Fixed<i128, SCALE>> {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> SubAssign for Money<C, Fixed<i128, SCALE>> {
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = *self - rhs;
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> MulAssign<i64> for Money<C, Fixed<i128, SCALE>> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
+    }
+}
+
+impl<C: CurrencyKind, const SCALE: u8> Sum for Money<C, Fixed<i128, SCALE>> {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::from_raw(0), |acc, item| acc + item)
     }
 }
 
@@ -758,16 +880,50 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     }
 }
 
+impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
+    pub const fn from_fixed(raw: i64) -> Self {
+        Self::from_raw(raw)
+    }
+
+    /// Empty input is zero in `C`.
+    #[must_use]
+    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+        let mut acc = Self::from_raw(0);
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
+}
+
+impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
+    pub const fn from_fixed(raw: i128) -> Self {
+        Self::from_raw(raw)
+    }
+
+    /// Empty input is zero in `C`.
+    #[must_use]
+    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+        let mut acc = Self::from_raw(0);
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
+}
+
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        format::parse_i64(text, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
+        let amount = format::strip_code_prefix(text, C::INFO.code());
+        format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
     }
 }
 
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        format::parse_i128(text, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
+        let amount = format::strip_code_prefix(text, C::INFO.code());
+        format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
     }
 }

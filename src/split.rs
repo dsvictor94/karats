@@ -166,7 +166,12 @@ pub(crate) fn allocate_i128_each(
 }
 
 fn weight_total(weights: &[u32], n: usize) -> Result<u128, MoneyError> {
-    if weights.len() != n || weights.is_empty() {
+    assert_eq!(
+        weights.len(),
+        n,
+        "allocate output length must match weight slice length"
+    );
+    if weights.is_empty() {
         return Err(MoneyError::EmptyAllocation);
     }
     let mut total: u128 = 0;

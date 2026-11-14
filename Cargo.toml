@@ -1,3 +1,7 @@
+[workspace]
+members = [".", "tests/define_currency_no_linkme"]
+resolver = "2"
+
 [package]
 name = "karats"
 version = "0.1.0"
@@ -6,6 +10,12 @@ rust-version = "1.85"
 description = "Typed money: the currency is a zero-sized type and the value is only the amount"
 license = "MIT OR Apache-2.0"
 readme = "README.md"
+repository = "https://github.com/victor-duarte-da-silva/karats"
+keywords = ["money", "currency", "finance", "decimal"]
+categories = ["finance", "data-structures"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [dependencies]
 generativity = "1.2"
@@ -48,3 +58,23 @@ required-features = ["decimal"]
 name = "dec_vs_decimal"
 harness = false
 required-features = ["decimal"]
+
+[[test]]
+name = "api"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "conflict"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "oracle"
+required-features = ["std", "iso", "decimal"]
+
+[[test]]
+name = "prop"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "ui"
+required-features = ["std", "iso"]

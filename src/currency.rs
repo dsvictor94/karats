@@ -15,12 +15,24 @@ pub struct Currency<'a> {
     scale: u8,
 }
 
+const fn code_char_valid(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+}
+
 impl<'a> Currency<'a> {
-    /// Rejects an empty code, a code longer than 16 bytes, a non-ASCII code,
-    /// and a scale above 38.
+    /// Rejects codes that are not ASCII letters or digits, length outside `1..=16`,
+    /// and scales above 38.
     pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError> {
         if code.is_empty() || code.len() > 16 || scale > 38 || !code.is_ascii() {
             return Err(MoneyError::InvalidCurrency);
+        }
+        let bytes = code.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if !code_char_valid(bytes[i]) {
+                return Err(MoneyError::InvalidCurrency);
+            }
+            i += 1;
         }
         Ok(Self { code, scale })
     }
@@ -31,11 +43,6 @@ impl<'a> Currency<'a> {
 
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
     pub const fn scale(self) -> u8 {
-        self.scale
-    }
-
-    /// Forwarding alias of [`Self::scale`].
-    pub const fn minor_units(self) -> u8 {
         self.scale
     }
 
@@ -85,8 +92,9 @@ impl<'a> Currency<'a> {
 impl Currency<'static> {
     /// ASCII case-insensitive lookup of a [`define_currency!`](crate::define_currency) entry.
     ///
-    /// `"usd"` and `"USD"` both return the registered spelling. Two entries
-    /// with the same code and different scales are [`MoneyError::ConflictingCurrency`].
+    /// Two entries with the same spelling at different scales, or two different
+    /// spellings that match case-insensitively, are
+    /// [`MoneyError::ConflictingCurrency`].
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError> {
         if code.is_empty() {
             return Err(MoneyError::InvalidCurrency);
@@ -98,7 +106,7 @@ impl Currency<'static> {
             }
             match found {
                 None => found = Some(entry),
-                Some(prev) if prev.scale() != entry.scale() => {
+                Some(prev) if prev.scale() != entry.scale() || prev.code() != entry.code() => {
                     return Err(MoneyError::ConflictingCurrency);
                 }
                 Some(_) => {}
@@ -125,6 +133,9 @@ pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
 
 /// Defines a static currency marker and publishes it for [`Currency::find`].
 ///
+/// Downstream crates need only depend on `karats`; they must not add a direct
+/// `linkme` dependency.
+///
 /// ```
 /// use karats::{define_currency, Currency, StaticCurrency};
 ///
@@ -135,26 +146,43 @@ pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
 #[macro_export]
 macro_rules! define_currency {
     ($name:ident, $code:literal, $scale:expr) => {
+        $crate::define_currency!(pub $name, $code, $scale);
+    };
+    ($vis:vis $name:ident, $code:literal, $scale:expr) => {
         $crate::paste::paste! {
+            #[doc = concat!($code, ", scale ", stringify!($scale))]
             #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-            pub struct $name;
+            $vis struct $name;
 
             impl $crate::CurrencyKind for $name {}
 
-            #[allow(non_upper_case_globals)]
-            static [<$name _INFO>]: $crate::Currency<'static> =
-                match $crate::Currency::new($code, $scale) {
-                    Ok(currency) => currency,
-                    Err(_) => panic!("define_currency received an invalid code or scale"),
-                };
+            #[allow(non_snake_case)]
+            mod [<$name _karats_priv>] {
+                #[allow(non_upper_case_globals)]
+                pub(super) static [<$name _INFO>]: $crate::Currency<'static> =
+                    match $crate::Currency::new($code, $scale) {
+                        ::core::result::Result::Ok(currency) => currency,
+                        ::core::result::Result::Err(_) => {
+                            ::core::panic!("define_currency received an invalid code or scale");
+                        }
+                    };
 
-            impl $crate::StaticCurrency for $name {
-                const INFO: &'static $crate::Currency<'static> = &[<$name _INFO>];
+                #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
+                #[linkme(crate = $crate::linkme)]
+                #[allow(non_upper_case_globals)]
+                static [<$name _REG>]: &'static $crate::Currency<'static> = &[<$name _INFO>];
             }
 
-            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
-            #[allow(non_upper_case_globals)]
-            static [<$name _REG>]: &'static $crate::Currency<'static> = &[<$name _INFO>];
+            impl $crate::StaticCurrency for $name {
+                const INFO: &'static $crate::Currency<'static> =
+                    &[<$name _karats_priv>]::[<$name _INFO>];
+            }
+
+            impl $name {
+                /// This marker's [`Currency`]($crate::Currency) description.
+                pub const INFO: &'static $crate::Currency<'static> =
+                    <Self as $crate::StaticCurrency>::INFO;
+            }
         }
     };
 }
@@ -168,8 +196,10 @@ mod tests {
         assert!(Currency::new("", 2).is_err());
         assert!(Currency::new("ABCDEFGHIJKLMNOPQ", 2).is_err());
         assert!(Currency::new("US€", 2).is_err());
+        assert!(Currency::new("US D", 2).is_err());
+        assert!(Currency::new("US$", 2).is_err());
         assert!(Currency::new("USD", 39).is_err());
-        assert_eq!(Currency::new("USD", 2).unwrap().minor_units(), 2);
+        assert_eq!(Currency::new("USD", 2).unwrap().scale(), 2);
     }
 
     #[test]

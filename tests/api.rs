@@ -6,8 +6,8 @@ use std::mem::{align_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use karats::{
-    AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round,
-    StaticCurrency, Usd, define_currency,
+    AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round, Usd,
+    define_currency,
 };
 
 define_currency!(Fine19, "FN19", 19);
@@ -64,6 +64,7 @@ fn parse_uses_one_function_and_a_round() {
         Err(MoneyError::Inexact)
     );
     assert!("19.99".parse::<Money<Usd>>().unwrap().minor() == 1_999);
+    assert_eq!("USD 19.99".parse::<Money<Usd>>().unwrap().minor(), 1_999);
 }
 
 #[test]
@@ -133,14 +134,14 @@ fn split_and_allocate_conserve_the_total() {
 #[test]
 fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
     let currency = *Currency::find("usd").unwrap();
-    generativity::make_guard!(g);
+    karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
     let price = guard.parse("19.99", Round::Unnecessary).unwrap();
     let fee = guard.from_minor(50i64);
     let total = price.checked_add(fee).unwrap();
     assert_eq!(guard.format_minor(&total), "20.49");
 
-    generativity::make_guard!(other);
+    karats::generativity::make_guard!(other);
     let eur = CurrencyGuard::bind(other, *Eur::INFO);
     let foreign = eur.from_minor(1i64);
     assert_eq!(
@@ -160,16 +161,16 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 #[test]
 fn anymoney_checked_arithmetic_checks_currency() {
     let row = usd(1_999).as_any();
-    assert_eq!(row.checked_mul_exact(2i64).unwrap().container(), 3_998);
+    assert_eq!(row.checked_mul_exact(2i64).unwrap().raw(), 3_998);
     let eur = Money::<Eur>::from_minor(1).as_any();
     assert_eq!(row.checked_add(&eur), Err(MoneyError::CurrencyMismatch));
     let sum = AnyMoney::<Minor<i64>>::checked_sum(*Usd::INFO, [row, usd(1).as_any()]).unwrap();
-    assert_eq!(sum.container(), 2_000);
+    assert_eq!(sum.raw(), 2_000);
     let zero = AnyMoney::<Minor<i64>>::checked_sum(*Usd::INFO, []).unwrap();
-    assert_eq!(zero.container(), 0);
+    assert_eq!(zero.raw(), 0);
     let mut parts = [row, row];
     row.allocate_into(&[70, 30], &mut parts).unwrap();
-    assert_eq!(parts[0].container() + parts[1].container(), 1_999);
+    assert_eq!(parts[0].raw() + parts[1].raw(), 1_999);
     assert_eq!(parts[0].currency(), *Usd::INFO);
 
     let mut hasher = DefaultHasher::new();
@@ -203,6 +204,9 @@ fn serde_preserves_scale_and_does_not_round() {
     let text = serde_json::to_string(&any).unwrap();
     let parsed: AnyMoney<Minor<i64>> = serde_json::from_str(&text).unwrap();
     assert_eq!(parsed, any);
+    let direct: AnyMoney<'static, Minor<i64>> =
+        serde_json::from_str::<AnyMoney<'static, Minor<i64>>>(&text).unwrap();
+    assert_eq!(direct, any);
 }
 
 #[cfg(feature = "decimal")]
@@ -258,7 +262,7 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
             .as_any()
             .checked_mul(half, Round::Unnecessary)
             .unwrap()
-            .container(),
+            .raw(),
         100
     );
 
@@ -284,7 +288,7 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
     assert_eq!((dec * 3i64).decimal().scale(), 0);
     assert_eq!((3i64 * dec).decimal().mantissa(), 600);
     let any_dec = dec.as_any().checked_mul(two, Round::Unnecessary).unwrap();
-    assert_eq!(any_dec.container().mantissa(), 400);
+    assert_eq!(any_dec.raw().mantissa(), 400);
 
     let exact = dec * half;
     assert_eq!(exact.decimal().mantissa(), 1_000);
@@ -301,7 +305,7 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
         zero.as_any()
             .checked_div(Decimal::new(2, 0), Round::Unnecessary)
             .unwrap()
-            .container()
+            .raw()
             .scale(),
         4
     );
@@ -360,8 +364,8 @@ fn dec_scale_grows_and_equality_ignores_it() {
 fn parse_keeps_sign_when_truncated_magnitude_is_zero() {
     let jpy = *Jpy::INFO;
     let usd = *Usd::INFO;
-    generativity::make_guard!(gj);
-    generativity::make_guard!(gu);
+    karats::generativity::make_guard!(gj);
+    karats::generativity::make_guard!(gu);
     let jpy_guard = CurrencyGuard::bind(gj, jpy);
     let usd_guard = CurrencyGuard::bind(gu, usd);
 

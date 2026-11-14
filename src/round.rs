@@ -8,6 +8,9 @@
 use crate::error::MoneyError;
 
 /// How to turn an exact rational into an integer.
+///
+/// The ten variants are the closed set for 1.x. A new rounding mode is a major
+/// API change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Round {
     /// Nearest, ties to even.

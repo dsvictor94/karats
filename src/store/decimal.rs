@@ -1,13 +1,20 @@
 //! `rust_decimal::Decimal` store. Scale lives in the decimal, not in the currency.
+//!
+//! `Eq`, `Hash`, and `Ord` use the decimal's coefficient and scale. [`Display`](core::fmt::Display)
+//! formats with that scale, so `1.50` and `1.5` compare equal but may display differently.
+
+#![allow(clippy::double_must_use)]
 
 use core::fmt;
-use core::ops::{Add, Mul, Neg, Sub};
+use core::iter::Sum;
+use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
+use core::str::FromStr;
 
 use super::Store;
 use super::sealed::Sealed;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
-use crate::format::write_scaled;
+use crate::format::{self, write_scaled};
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -15,6 +22,7 @@ use crate::store::{Fixed, Minor};
 use rust_decimal::Decimal;
 
 /// Optional decimal store. Sixteen bytes. Enable the `decimal` feature.
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct Dec;
 
@@ -32,9 +40,6 @@ fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
 }
 
 impl<C: CurrencyKind> Money<C, Dec> {
-    pub fn from_decimal(raw: Decimal) -> Self {
-        Self::from_raw(raw)
-    }
     pub fn decimal(self) -> Decimal {
         self.raw
     }
@@ -56,14 +61,6 @@ impl<C: CurrencyKind> Money<C, Dec> {
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         rem_dec(self.raw, rhs.raw).map(Self::from_raw)
     }
-    /// Empty input is zero in `C`.
-    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
-        let mut acc = Self::from_raw(Decimal::ZERO);
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
     pub fn is_zero(self) -> bool {
         self.raw.is_zero()
     }
@@ -73,6 +70,7 @@ impl<C: CurrencyKind> Money<C, Dec> {
     pub fn is_negative(self) -> bool {
         !self.raw.is_zero() && self.raw.is_sign_negative()
     }
+    /// Returns `-1`, `0`, or `1`.
     pub fn signum(self) -> i8 {
         if self.raw.is_zero() {
             0
@@ -82,6 +80,7 @@ impl<C: CurrencyKind> Money<C, Dec> {
             1
         }
     }
+    #[must_use]
     pub fn abs(self) -> Result<Self, MoneyError> {
         Ok(Self::from_raw(self.raw.abs()))
     }
@@ -91,6 +90,9 @@ impl<C: CurrencyKind> Money<C, Dec> {
     pub fn max(self, other: Self) -> Self {
         if self.raw >= other.raw { self } else { other }
     }
+    /// # Panics
+    ///
+    /// Panics when `min` is greater than `max`.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
@@ -127,6 +129,10 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
+    pub const fn from_decimal(currency: crate::currency::Currency<'a>, raw: Decimal) -> Self {
+        Self::new(currency, raw)
+    }
+
     fn same(&self, other: &AnyMoney<'_, Dec>) -> Result<(), MoneyError> {
         if self.currency == other.currency {
             Ok(())
@@ -205,6 +211,14 @@ impl<'a> AnyMoney<'a, Dec> {
         }
         Ok(Self { currency, raw: acc })
     }
+
+    #[must_use]
+    pub fn try_sum<'b>(
+        currency: crate::currency::Currency<'a>,
+        iter: impl IntoIterator<Item = AnyMoney<'b, Dec>>,
+    ) -> Result<Self, MoneyError> {
+        Self::checked_sum(currency, iter)
+    }
 }
 
 impl fmt::Display for AnyMoney<'_, Dec> {
@@ -217,6 +231,9 @@ impl fmt::Display for AnyMoney<'_, Dec> {
 
 impl<C: CurrencyKind> Add for Money<C, Dec> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_add`).
     fn add(self, rhs: Self) -> Self {
         self.checked_add(rhs).expect("money addition overflowed")
     }
@@ -224,6 +241,9 @@ impl<C: CurrencyKind> Add for Money<C, Dec> {
 
 impl<C: CurrencyKind> Sub for Money<C, Dec> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_sub`).
     fn sub(self, rhs: Self) -> Self {
         self.checked_sub(rhs).expect("money subtraction overflowed")
     }
@@ -231,6 +251,9 @@ impl<C: CurrencyKind> Sub for Money<C, Dec> {
 
 impl<C: CurrencyKind> Neg for Money<C, Dec> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
     fn neg(self) -> Self {
         self.checked_neg().expect("money negation overflowed")
     }
@@ -241,37 +264,82 @@ impl<C: CurrencyKind> Neg for Money<C, Dec> {
 // digit. Callers who want a rounded result use `checked_mul`.
 impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: i64) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(self.checked_mul_exact(rhs))
     }
 }
 
 impl<C: CurrencyKind> Mul<Money<C, Dec>> for i64 {
     type Output = Money<C, Dec>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(rhs.checked_mul_exact(self))
     }
 }
 
 impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec> {
     type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Decimal) -> Self {
-        self.checked_mul_exact(rhs)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(self.checked_mul_exact(rhs))
     }
 }
 
 impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal {
     type Output = Money<C, Dec>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        rhs.checked_mul_exact(self)
-            .expect("money multiplication overflowed")
+        crate::error::expect_mul_exact(rhs.checked_mul_exact(self))
+    }
+}
+
+impl<C: CurrencyKind> AddAssign for Money<C, Dec> {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = *self + rhs;
+    }
+}
+
+impl<C: CurrencyKind> SubAssign for Money<C, Dec> {
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = *self - rhs;
+    }
+}
+
+impl<C: CurrencyKind> MulAssign<i64> for Money<C, Dec> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
+    }
+}
+
+impl<C: CurrencyKind> Sum for Money<C, Dec> {
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::from_raw(Decimal::ZERO), |acc, item| acc + item)
     }
 }
 
 impl<C: StaticCurrency> Money<C, Dec> {
+    pub fn from_decimal(raw: Decimal) -> Self {
+        Self::from_raw(raw)
+    }
+
+    /// Empty input is zero in `C`.
+    #[must_use]
+    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+        let mut acc = Self::from_raw(Decimal::ZERO);
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
     pub fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError> {
         let wide = decimal_to_int(self.raw, C::INFO.scale(), round)?;
         Ok(Money::from_raw(
@@ -347,4 +415,35 @@ impl<'a> AnyMoney<'a, Dec> {
 
 pub(crate) fn decimal_to_int(raw: Decimal, to_scale: u8, round: Round) -> Result<i128, MoneyError> {
     crate::cast::rescale_i128(raw.mantissa(), raw.scale(), u32::from(to_scale), round)
+}
+
+impl<C: StaticCurrency> FromStr for Money<C, Dec> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        let amount = format::strip_code_prefix(text, C::INFO.code());
+        parse_decimal_amount(amount).map(Self::from_decimal)
+    }
+}
+
+impl FromStr for AnyMoney<'_, Dec> {
+    type Err = MoneyError;
+    fn from_str(text: &str) -> Result<Self, MoneyError> {
+        let (code, amount) = split_code_amount(text)?;
+        let currency = *crate::currency::Currency::find(code)?;
+        parse_decimal_amount(amount).map(|raw| Self::from_decimal(currency, raw))
+    }
+}
+
+fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
+    let Some((code, rest)) = text.split_once(' ') else {
+        return Err(MoneyError::InvalidAmount);
+    };
+    if code.is_empty() || rest.is_empty() {
+        return Err(MoneyError::InvalidAmount);
+    }
+    Ok((code, rest))
+}
+
+fn parse_decimal_amount(text: &str) -> Result<Decimal, MoneyError> {
+    Decimal::from_str(text).map_err(|_| MoneyError::InvalidAmount)
 }

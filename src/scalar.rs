@@ -1066,7 +1066,7 @@ mod dec_scalar_tests {
     }
 
     fn amount(mant: i128, scale: u32) -> Money<Marker, Dec> {
-        Money::from_decimal(dec(mant, scale))
+        Money::from_raw(dec(mant, scale))
     }
 
     fn coeff(value: Decimal) -> (i128, u32) {

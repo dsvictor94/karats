@@ -6,26 +6,29 @@
 use core::fmt;
 
 /// A recoverable money operation failed.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MoneyError {
     /// The result does not fit in the destination integer or decimal.
     Overflow,
     /// A divisor or a split count was zero.
     DivisionByZero,
-    /// [`crate::Round::Unnecessary`] would discard a nonzero digit, or the
-    /// amount text is not a plain decimal number.
+    /// [`crate::Round::Unnecessary`] would discard a nonzero digit.
     Inexact,
+    /// Malformed amount text or illegal arguments to a constructor such as
+    /// [`Money::from_units`](crate::Money::from_units).
+    InvalidAmount,
     /// `split` was asked for zero parts.
     SplitByZero,
-    /// `allocate` was given no weights, or the output slice length does not
-    /// match the weight slice.
+    /// `allocate` was given no weights.
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
     /// [`crate::Currency::new`] rejected the code or scale, or
     /// [`crate::Currency::find`] does not know the code.
     InvalidCurrency,
-    /// The same alphabetic code is registered at two different scales.
+    /// The same alphabetic code is registered at two different scales, or two
+    /// spellings that match case-insensitively but are not equal.
     ConflictingCurrency,
     /// Two runtime amounts differ in code or scale.
     CurrencyMismatch,
@@ -37,6 +40,7 @@ impl fmt::Display for MoneyError {
             Self::Overflow => "money value overflowed",
             Self::DivisionByZero => "division by zero",
             Self::Inexact => "money value is not exact",
+            Self::InvalidAmount => "money amount is invalid",
             Self::SplitByZero => "cannot split into zero parts",
             Self::EmptyAllocation => "allocation has no parts",
             Self::ZeroWeightSum => "allocation weights sum to zero",
@@ -47,5 +51,13 @@ impl fmt::Display for MoneyError {
     }
 }
 
-#[cfg(feature = "std")]
-impl std::error::Error for MoneyError {}
+impl core::error::Error for MoneyError {}
+
+/// Panic text for exact scalar multiply operators on money.
+pub(crate) fn expect_mul_exact<T>(result: Result<T, MoneyError>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(MoneyError::Inexact) => panic!("money multiplication was not exact"),
+        Err(_) => panic!("money multiplication overflowed"),
+    }
+}

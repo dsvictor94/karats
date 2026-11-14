@@ -5,7 +5,7 @@
 
 use std::str::FromStr;
 
-use karats::{Currency, Fixed, Minor, Money, MoneyError, Round, StaticCurrency, Usd};
+use karats::{Currency, Fixed, Minor, Money, MoneyError, Round, Usd};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive, Zero};

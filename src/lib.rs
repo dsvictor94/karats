@@ -5,6 +5,16 @@
 //! [`define_currency`] or a [`BrandedCurrency`] minted by [`CurrencyGuard`].
 //! [`AnyMoney`] is the same amount plus a borrowed [`Currency`].
 //!
+//! # Features
+//!
+//! `default = ["std", "iso"]`. `iso` registers every ISO marker in one
+//! process-wide registry, so a dependency that defines the same code at another
+//! scale makes [`Currency::find`] fail with [`MoneyError::ConflictingCurrency`]
+//! for the whole binary. `decimal` adds the [`Dec`] store (`rust_decimal` is a
+//! public dependency for `Decimal` in signatures). `serde` implies `alloc` and
+//! serializes `{ "currency", "amount" }`; unregistered codes deserialize as
+//! [`MoneyError::InvalidCurrency`] for [`AnyMoney`].
+//!
 //! # Example
 //!
 //! ```
@@ -22,24 +32,28 @@
 //! Two amounts do not multiply or divide. `*` is scalar multiplication by `i64`.
 //!
 //! ```compile_fail
-//! use karats::{Money, Usd};
+//! use karats::{Money, define_currency};
+//! define_currency!(Usd, "USD", 2);
 //! let price = Money::<Usd>::from_minor(10);
 //! let _ = price * price;
 //! ```
 //!
 //! ```compile_fail
-//! use karats::{Money, Usd};
+//! use karats::{Money, define_currency};
+//! define_currency!(Usd, "USD", 2);
 //! let price = Money::<Usd>::from_minor(10);
 //! let _ = price / price;
 //! ```
 //!
 //! ```compile_fail
-//! use karats::{Money, Usd};
+//! use karats::{Money, define_currency};
+//! define_currency!(Usd, "USD", 2);
 //! let price = Money::<Usd>::from_minor(10);
 //! let _ = price / 2;
 //! ```
 
 #![no_std]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(feature = "alloc")]
 extern crate alloc;
@@ -61,17 +75,27 @@ mod store;
 mod wide;
 
 #[cfg(feature = "iso")]
-mod iso;
+pub mod iso;
 
 #[cfg(feature = "serde")]
 mod serde_impl;
+
+/// Supported [`generativity`](https://docs.rs/generativity) surface.
+///
+/// `Dec` uses [`rust_decimal::Decimal`] as its raw value; `Eq`, `Hash`, and
+/// `Ord` follow numerical equality (so `1.50` and `1.500` compare equal).
+/// `Display` keeps each value's own scale. A major bump of either dependency is
+/// a major bump of `karats`.
+pub mod generativity {
+    pub use ::generativity::Guard;
+    #[doc(hidden)]
+    pub use ::generativity::make_guard;
+}
 
 #[doc(hidden)]
 pub use linkme;
 #[doc(hidden)]
 pub use paste;
-
-pub use generativity;
 
 #[doc(hidden)]
 pub use currency::CURRENCY_REGISTRY;
@@ -84,6 +108,7 @@ pub use scalar::ScalarFor;
 pub use store::{Fixed, Minor, Store};
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 pub use store::Dec;
 
 #[cfg(feature = "iso")]

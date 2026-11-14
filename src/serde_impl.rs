@@ -1,8 +1,14 @@
 //! `{ "currency": "USD", "amount": "123.50" }`.
 //!
+//! Requires the `serde` feature (`alloc` is enabled).
+//!
 //! The amount string keeps the store's scale, including trailing zeros.
 //! Deserialization does not round: the fractional length must already match.
 //! [`crate::BrandedCurrency`] is not a serde type.
+//!
+//! An unregistered `currency` field fails with [`MoneyError::InvalidCurrency`].
+//! A known code at the wrong scale for a typed [`Money`] fails with
+//! [`MoneyError::CurrencyMismatch`].
 
 use alloc::string::String;
 
@@ -122,14 +128,12 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
 
 impl Serialize for AnyMoney<'_, Minor<i64>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(
-            i128::from(self.container()),
-            u32::from(self.currency().scale()),
-        );
+        let amount = format_scaled(i128::from(self.raw()), u32::from(self.currency().scale()));
         emit(serializer, self.currency().code(), &amount)
     }
 }
-impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i64>> {
+#[allow(clippy::needless_lifetimes)]
+impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i64>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
@@ -139,11 +143,12 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i64>> {
 }
 impl Serialize for AnyMoney<'_, Minor<i128>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(self.container(), u32::from(self.currency().scale()));
+        let amount = format_scaled(self.raw(), u32::from(self.currency().scale()));
         emit(serializer, self.currency().code(), &amount)
     }
 }
-impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i128>> {
+#[allow(clippy::needless_lifetimes)]
+impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i128>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
@@ -154,11 +159,12 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Minor<i128>> {
 
 impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i64, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(i128::from(self.container()), u32::from(SCALE));
+        let amount = format_scaled(i128::from(self.raw()), u32::from(SCALE));
         emit(serializer, self.currency().code(), &amount)
     }
 }
-impl<'de, const SCALE: u8> Deserialize<'de> for AnyMoney<'de, Fixed<i64, SCALE>> {
+#[allow(clippy::needless_lifetimes)]
+impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i64, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
@@ -168,11 +174,12 @@ impl<'de, const SCALE: u8> Deserialize<'de> for AnyMoney<'de, Fixed<i64, SCALE>>
 }
 impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i128, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(self.container(), u32::from(SCALE));
+        let amount = format_scaled(self.raw(), u32::from(SCALE));
         emit(serializer, self.currency().code(), &amount)
     }
 }
-impl<'de, const SCALE: u8> Deserialize<'de> for AnyMoney<'de, Fixed<i128, SCALE>> {
+#[allow(clippy::needless_lifetimes)]
+impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i128, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
@@ -202,13 +209,14 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
 #[cfg(feature = "decimal")]
 impl Serialize for AnyMoney<'_, Dec> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let dec = self.container();
+        let dec = self.raw();
         let amount = format_scaled(dec.mantissa(), dec.scale());
         emit(serializer, self.currency().code(), &amount)
     }
 }
 #[cfg(feature = "decimal")]
-impl<'de> Deserialize<'de> for AnyMoney<'de, Dec> {
+#[allow(clippy::needless_lifetimes)]
+impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
         let found = Currency::find(&wire.currency).map_err(money_error)?;
@@ -221,7 +229,7 @@ impl<'de> Deserialize<'de> for AnyMoney<'de, Dec> {
 fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut i = 0;
     let mut neg = false;
@@ -243,7 +251,7 @@ fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
         || !int_part.bytes().all(|b| b.is_ascii_digit())
         || !frac_part.bytes().all(|b| b.is_ascii_digit())
     {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut digits: u128 = 0;
     for b in int_part.bytes().chain(frac_part.bytes()) {
