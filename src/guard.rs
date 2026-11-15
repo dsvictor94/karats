@@ -68,7 +68,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
     #[must_use]
     pub fn from_raw(&self, raw: R::Raw) -> Money<BrandedCurrency<'id>, R> {
         let _ = self;
-        Money::from_raw(raw)
+        Money::new_raw(raw)
     }
 
     /// # Errors
@@ -79,7 +79,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
         any: &AnyMoney<'_, R>,
     ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError> {
         self.matches(any.currency())?;
-        Ok(Money::from_raw(any.raw()))
+        Ok(Money::new_raw(any.raw()))
     }
 
     pub fn to_any(&self, money: Money<BrandedCurrency<'id>, R>) -> AnyMoney<'a, R> {
@@ -94,7 +94,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
         money: Money<C, R>,
     ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError> {
         self.matches(*C::INFO)?;
-        Ok(Money::from_raw(money.raw()))
+        Ok(Money::new_raw(money.raw()))
     }
 
     /// # Errors
@@ -105,7 +105,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
         money: Money<BrandedCurrency<'id>, R>,
     ) -> Result<Money<C, R>, MoneyError> {
         self.matches(*C::INFO)?;
-        Ok(Money::from_raw(money.raw()))
+        Ok(Money::new_raw(money.raw()))
     }
 
     /// # Errors
@@ -117,7 +117,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
         money: Money<BrandedCurrency<'other>, R>,
     ) -> Result<Money<BrandedCurrency<'id>, R>, MoneyError> {
         self.matches(other.currency)?;
-        Ok(Money::from_raw(money.raw()))
+        Ok(Money::new_raw(money.raw()))
     }
 
     fn matches(&self, other: Currency<'_>) -> Result<(), MoneyError> {
@@ -146,7 +146,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
 impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     #[must_use]
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Minor<i64>> {
-        Money::from_raw(0i64)
+        Money::new_raw(0i64)
     }
 
     /// # Errors
@@ -185,10 +185,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     }
 
     /// Minor units at this currency's scale.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the amount is not representable in this store.
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i64>> {
         self.from_raw(minor)
     }
@@ -221,7 +217,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
     ) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let _ = self;
-        Money::from_raw(i128::from(money.raw()))
+        Money::new_raw(i128::from(money.raw()))
     }
 
     /// # Errors
@@ -239,7 +235,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
             u32::from(SCALE),
             round,
         )?;
-        Ok(Money::from_raw(wide))
+        Ok(Money::new_raw(wide))
     }
 
     /// # Errors
@@ -257,7 +253,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
             u32::from(SCALE),
             round,
         )?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     #[cfg(feature = "decimal")]
@@ -277,14 +273,14 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
             u32::from(self.currency.scale()),
             round,
         )?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 }
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     #[must_use]
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Minor<i128>> {
-        Money::from_raw(0i128)
+        Money::new_raw(0i128)
     }
 
     /// # Errors
@@ -327,11 +323,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         self.from_raw(minor)
     }
 
-    /// Minor units at this currency's scale.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the amount is not representable in this store.
+    /// Minor units at this currency's scale (sign-extended to `i128`).
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         self.from_raw(i128::from(minor))
     }
@@ -370,7 +362,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let _ = self;
-        Ok(Money::from_raw(
+        Ok(Money::new_raw(
             i64::try_from(money.raw()).map_err(|_| MoneyError::Overflow)?,
         ))
     }
@@ -391,7 +383,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
             round,
         )?)
         .map_err(|_| MoneyError::Overflow)?;
-        Ok(Money::from_raw(wide))
+        Ok(Money::new_raw(wide))
     }
 
     /// # Errors
@@ -409,7 +401,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
             u32::from(SCALE),
             round,
         )?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     #[cfg(feature = "decimal")]
@@ -426,14 +418,14 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw =
             crate::scalar::decimal_from_i128(money.raw(), u32::from(self.currency.scale()), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 }
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     #[must_use]
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
-        Money::from_raw(0i64)
+        Money::new_raw(0i64)
     }
 
     /// # Errors
@@ -536,7 +528,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
             u32::from(self.currency.scale()),
             round,
         )?;
-        Ok(Money::from_raw(wide))
+        Ok(Money::new_raw(wide))
     }
 
     /// # Errors
@@ -554,7 +546,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
             u32::from(self.currency.scale()),
             round,
         )?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     /// # Errors
@@ -568,7 +560,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, TO>>, MoneyError> {
         let _ = self;
         let raw = crate::cast::rescale_i64(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     /// # Errors
@@ -583,7 +575,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         let _ = self;
         let raw =
             crate::cast::rescale_i64_to_i128(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     #[cfg(feature = "decimal")]
@@ -600,14 +592,14 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw =
             crate::scalar::decimal_from_i128(i128::from(money.raw()), u32::from(SCALE), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 }
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     #[must_use]
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
-        Money::from_raw(0i128)
+        Money::new_raw(0i128)
     }
 
     /// # Errors
@@ -711,7 +703,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
             round,
         )?)
         .map_err(|_| MoneyError::Overflow)?;
-        Ok(Money::from_raw(wide))
+        Ok(Money::new_raw(wide))
     }
 
     /// # Errors
@@ -729,7 +721,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
             u32::from(self.currency.scale()),
             round,
         )?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     /// # Errors
@@ -743,7 +735,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
         let _ = self;
         let raw = crate::cast::rescale_i128(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     /// # Errors
@@ -763,7 +755,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
             round,
         )?)
         .map_err(|_| MoneyError::Overflow)?;
-        Ok(Money::from_raw(wide))
+        Ok(Money::new_raw(wide))
     }
 
     #[cfg(feature = "decimal")]
@@ -779,7 +771,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw = crate::scalar::decimal_from_i128(money.raw(), u32::from(SCALE), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 }
 
@@ -788,7 +780,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
 impl<'id> CurrencyGuard<'id, '_, Dec> {
     #[must_use]
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Dec> {
-        Money::from_raw(rust_decimal::Decimal::ZERO)
+        Money::new_raw(rust_decimal::Decimal::ZERO)
     }
 
     /// # Errors
@@ -823,10 +815,6 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     }
 
     /// Minor units at this currency's scale, stored as [`Dec`](crate::Dec).
-    ///
-    /// # Panics
-    ///
-    /// Panics when the conversion is not exact.
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Dec> {
         let raw = match crate::scalar::decimal_from_i128(
             i128::from(minor),
@@ -873,7 +861,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let wide =
             crate::store::decimal::decimal_to_int(money.decimal(), self.currency.scale(), round)?;
-        Ok(Money::from_raw(
+        Ok(Money::new_raw(
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
         ))
     }
@@ -889,7 +877,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
         let raw =
             crate::store::decimal::decimal_to_int(money.decimal(), self.currency.scale(), round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 
     /// # Errors
@@ -907,7 +895,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
             round,
         )?)
         .map_err(|_| MoneyError::Overflow)?;
-        Ok(Money::from_raw(wide))
+        Ok(Money::new_raw(wide))
     }
 
     /// # Errors
@@ -920,6 +908,6 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
         let raw = crate::store::decimal::decimal_to_int(money.decimal(), TO, round)?;
-        Ok(Money::from_raw(raw))
+        Ok(Money::new_raw(raw))
     }
 }

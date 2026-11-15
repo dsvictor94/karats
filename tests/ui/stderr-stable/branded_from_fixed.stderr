@@ -9,10 +9,5 @@ error[E0599]: the associated function or constant `from_major` exists for struct
   | pub struct BrandedCurrency<'id> {
   | ------------------------------- doesn't satisfy `BrandedCurrency<'static>: StaticCurrency`
   |
-note: if you're trying to build a new `Money<BrandedCurrency<'static>, Fixed<i64, 2>>`, consider using `Money::<C, R>::from_raw` which returns `Money<_, _>`
- --> src/money.rs
-  |
-  |     pub const fn from_raw(raw: R::Raw) -> Self {
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = note: the following trait bounds were not satisfied:
           `BrandedCurrency<'static>: StaticCurrency`

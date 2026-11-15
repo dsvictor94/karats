@@ -26,8 +26,7 @@ pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
 }
 
 impl<C: CurrencyKind, R: Store> Money<C, R> {
-    /// Infallible constructor from the store's raw representation.
-    pub const fn from_raw(raw: R::Raw) -> Self {
+    pub(crate) const fn new_raw(raw: R::Raw) -> Self {
         Self {
             raw,
             _currency: PhantomData,
@@ -39,6 +38,15 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
     /// `rust_decimal::Decimal`.
     pub const fn raw(self) -> R::Raw {
         self.raw
+    }
+}
+
+impl<C: StaticCurrency, R: Store> Money<C, R> {
+    /// Infallible constructor from the store's raw representation.
+    ///
+    /// Branded amounts use [`CurrencyGuard::from_raw`](crate::CurrencyGuard::from_raw).
+    pub const fn from_raw(raw: R::Raw) -> Self {
+        Self::new_raw(raw)
     }
 }
 

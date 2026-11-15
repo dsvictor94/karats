@@ -486,12 +486,12 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     pub const fn zero() -> Self;
     pub const fn from_minor(minor: i64) -> Self;
     pub const fn minor(self) -> i64;
-    pub const fn from_major(major: i64) -> Result<Self, MoneyError>;
+    pub const fn from_major(major: i64) -> Self;
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError>;
 }
 ```
 
-`from_major(1)` for `Usd` is `100` minor units. `Overflow` is only when the scaled major does not fit the store: `Minor<i64>` refuses `from_major(i64::MAX)` for USD, and `Minor<i128>` accepts it. `from_units(negative, major, minor_part)` takes a minor part strictly less than `10^scale`.
+`from_major(1)` for `Usd` is `100` minor units. It panics when the scaled major does not fit the store: `Minor<i64>` refuses `from_major(i64::MAX)` for USD, and `Minor<i128>` accepts it when the product fits in `i128`. Currency scale is `0..=15` ([`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)); `define_currency!` with scale `16` fails at compile time.
 
 ## Split and allocate
 
@@ -527,7 +527,7 @@ impl<C: CurrencyKind, I> Money<C, Minor<I>> {
     #[cfg(feature = "alloc")]
     pub fn split_vec(self, n: usize) -> Result<Vec<Self>, MoneyError>;
     #[cfg(feature = "alloc")]
-    pub fn allocate(self, weights: &[u32]) -> Result<Vec<Self>, MoneyError>;
+    pub fn allocate_vec(self, weights: &[u32]) -> Result<Vec<Self>, MoneyError>;
 }
 ```
 
@@ -683,7 +683,7 @@ Each phase is independently testable and does not add a type that a later phase 
 - `checked_mul_exact` then `checked_div` with `Round::Unnecessary` is the identity when the amount is divisible.
 - Split and allocate sum to the input, including negatives and a zero weight.
 - `size_of` and `align_of` match `Raw` for every store.
-- Compile-fail: cross-currency add, add across two `make_guard!` brands, cross-store add, `money * money`, `money / money`, scalar `Div`, a branded `from_minor` or `from_major` that does not go through the guard, `define_currency!` with scale 16, `Serialize` on `BrandedCurrency`.
+- Compile-fail: cross-currency add, add across two `make_guard!` brands, cross-store add, `money * money`, `money / money`, scalar `Div`, a branded `from_minor`, `from_major`, or `from_raw` that does not go through the guard, `define_currency!` with scale 16, `Serialize` on `BrandedCurrency`.
 - Division by zero, empty allocate, `i64::MIN` absolute value, BHD scale 3, JPY scale 0.
 
 `proptest` is a dev-dependency. It is not required to understand the library.

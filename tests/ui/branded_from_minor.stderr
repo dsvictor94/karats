@@ -1,18 +1,13 @@
-error[E0599]: the function or associated item `from_minor` exists for struct `Money<BrandedCurrency<'static>>`, but its trait bounds were not satisfied
+error[E0599]: the associated function or constant `from_minor` exists for struct `Money<BrandedCurrency<'static>>`, but its trait bounds were not satisfied
  --> tests/ui/branded_from_minor.rs:4:60
   |
 4 |     let _ = Money::<BrandedCurrency<'static>, Minor<i64>>::from_minor(1);
-  |                                                            ^^^^^^^^^^ function or associated item cannot be called on `Money<BrandedCurrency<'static>>` due to unsatisfied trait bounds
+  |                                                            ^^^^^^^^^^ associated function or constant cannot be called on `Money<BrandedCurrency<'static>>` due to unsatisfied trait bounds
   |
  ::: src/guard.rs
   |
   | pub struct BrandedCurrency<'id> {
   | ------------------------------- doesn't satisfy `BrandedCurrency<'static>: StaticCurrency`
   |
-note: if you're trying to build a new `Money<BrandedCurrency<'static>>`, consider using `Money::<C, R>::from_raw` which returns `Money<_, _>`
- --> src/money.rs
-  |
-  |     pub const fn from_raw(raw: R::Raw) -> Self {
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   = note: the following trait bounds were not satisfied:
           `BrandedCurrency<'static>: StaticCurrency`
