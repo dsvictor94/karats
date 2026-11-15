@@ -346,6 +346,82 @@ fn anymoney_sign_split_and_rescale() {
     }
 }
 
+#[test]
+fn anymoney_store_parity() {
+    use core::cmp::Ordering;
+
+    let currency = *Usd::INFO;
+    let same = usd(42).to_any();
+    let again = usd(42).to_any();
+    assert_eq!(same.partial_cmp(&again), Some(Ordering::Equal));
+
+    let min_row = AnyMoney::<Minor<i64>>::from_raw(currency, i64::MIN);
+    assert_eq!(min_row.checked_abs(), Err(MoneyError::Overflow));
+
+    let wide_pos = AnyMoney::<Minor<i128>>::from_raw(currency, 1_000i128);
+    let wide_neg = AnyMoney::<Minor<i128>>::from_raw(currency, -250i128);
+    assert!(wide_pos.is_positive());
+    assert!(wide_neg.is_negative());
+    assert_eq!(
+        wide_pos.checked_add(&wide_neg).unwrap().raw(),
+        750i128
+    );
+    let wide_zero = AnyMoney::<Minor<i128>>::zero(currency);
+    assert!(wide_zero.is_zero());
+
+    let fixed_wide = AnyMoney::<Fixed<i128, 2>>::from_minor(currency, 199);
+    assert!(fixed_wide.is_positive());
+    assert_eq!((-fixed_wide).raw(), -199i128);
+    let mut via_assign = fixed_wide;
+    via_assign *= 2i64;
+    assert_eq!(via_assign.raw(), 398i128);
+
+    let finer = AnyMoney::<Fixed<i64, 4>>::from_raw(currency, 12_345);
+    assert_eq!(
+        finer.rescale::<2>(Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+
+    let mut minor_scaled = usd(50).to_any();
+    minor_scaled *= 2i64;
+    assert_eq!(minor_scaled.raw(), 100);
+
+    assert!(catch_unwind(AssertUnwindSafe(|| usd(i64::MAX).to_any() * 2i64)).is_err());
+
+    #[cfg(feature = "decimal")]
+    {
+        use karats::Dec;
+        use rust_decimal::Decimal;
+
+        let dec_currency = currency;
+        let dec_zero = AnyMoney::<Dec>::zero(dec_currency);
+        assert!(dec_zero.is_zero());
+        let dec_row = Money::<Usd, Dec>::from_minor(1_999).to_any();
+        assert!(dec_row.is_positive());
+        assert!(!dec_row.is_negative());
+        assert_eq!(dec_row.checked_abs().unwrap().raw(), dec_row.raw());
+        assert_eq!((-dec_row).raw(), -dec_row.raw());
+
+        let two = Decimal::new(2, 0);
+        assert_eq!((dec_row * two).raw().mantissa(), 3_998);
+        assert_eq!((two * dec_row).raw().mantissa(), 3_998);
+
+        let mut dec_scaled = dec_row;
+        dec_scaled *= 2i64;
+        assert_eq!(dec_scaled.raw().mantissa(), 3_998);
+
+        let mut dec_mul = dec_row;
+        dec_mul *= two;
+        assert_eq!(dec_mul.raw().mantissa(), 3_998);
+
+        assert!(catch_unwind(AssertUnwindSafe(|| {
+            let tiny = AnyMoney::<Dec>::from_raw(dec_currency, Decimal::new(1, 28));
+            let _ = tiny * Decimal::new(1, 1);
+        }))
+        .is_err());
+    }
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn serde_preserves_scale_and_does_not_round() {
