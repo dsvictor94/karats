@@ -84,6 +84,7 @@ impl<'a> Currency<'a> {
     }
 
     /// Truncating division into major units and a remainder minor part.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) const fn split_minor(self, minor: i64) -> (i64, i64) {
         let factor = self.scale_factor().expect("currency scale fits in i64");
         (minor / factor, minor % factor)
@@ -199,10 +200,7 @@ impl Currency<'static> {
 }
 
 fn eq_ignore_case(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes().zip(b.bytes()).all(|(x, y)| {
-            x.to_ascii_lowercase() == y.to_ascii_lowercase()
-        })
+    a.eq_ignore_ascii_case(b)
 }
 
 pub(crate) mod sealed {
