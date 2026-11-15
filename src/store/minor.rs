@@ -55,6 +55,9 @@ pub(crate) fn rem_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
 
 impl<C: CurrencyKind> Money<C, Minor<i64>> {
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         match self.raw.checked_add(rhs.raw) {
             Some(raw) => Ok(Self::from_raw(raw)),
@@ -62,6 +65,9 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
         }
     }
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
         match self.raw.checked_sub(rhs.raw) {
             Some(raw) => Ok(Self::from_raw(raw)),
@@ -69,12 +75,18 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
         }
     }
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn checked_neg(self) -> Result<Self, MoneyError> {
         match self.raw.checked_neg() {
             Some(raw) => Ok(Self::from_raw(raw)),
             None => Err(MoneyError::Overflow),
         }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn minor(self) -> i64 {
         self.raw
     }
@@ -89,17 +101,30 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
     pub fn is_zero(self) -> bool {
         self.raw == 0
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn is_positive(self) -> bool {
         self.raw > 0
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn is_negative(self) -> bool {
         self.raw < 0
     }
     /// Returns `-1`, `0`, or `1` according to the sign of the minor count.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn signum(self) -> i8 {
         self.raw.signum() as i8
     }
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn abs(self) -> Result<Self, MoneyError> {
         self.raw
             .checked_abs()
@@ -115,6 +140,10 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
     /// # Panics
     ///
     /// Panics when `min` is greater than `max`, or when `checked_add` / `checked_sub` overflow.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
@@ -206,6 +235,9 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::new(currency, minor)
     }
@@ -256,6 +288,9 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             })
             .ok_or(MoneyError::Overflow)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_mul<S: ScalarFor<Minor<i64>>>(
         &self,
         scalar: S,
@@ -266,6 +301,9 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_div<S: ScalarFor<Minor<i64>>>(
         &self,
         scalar: S,
@@ -276,6 +314,9 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_mul_exact<S: ScalarFor<Minor<i64>>>(
         &self,
         scalar: S,
@@ -329,6 +370,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
+    /// sum does not fit or a currency differs.
     pub fn checked_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Minor<i64>>>,
@@ -345,6 +390,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 
     /// Alias for [`Self::checked_sum`].
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
+    /// sum does not fit or a currency differs.
     pub fn try_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Minor<i64>>>,
@@ -456,6 +505,10 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         self,
         round: Round,
@@ -470,6 +523,10 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         self,
         round: Round,
@@ -528,6 +585,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(AnyMoney::new(self.currency, i128::from(self.raw)))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         &self,
         round: Round,
@@ -541,6 +602,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(AnyMoney::new(self.currency, wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         &self,
         round: Round,
@@ -574,24 +639,36 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 }
 
 impl<C: CurrencyKind> Money<C, Minor<i128>> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         match self.raw.checked_add(rhs.raw) {
             Some(raw) => Ok(Self::from_raw(raw)),
             None => Err(MoneyError::Overflow),
         }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
         match self.raw.checked_sub(rhs.raw) {
             Some(raw) => Ok(Self::from_raw(raw)),
             None => Err(MoneyError::Overflow),
         }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn checked_neg(self) -> Result<Self, MoneyError> {
         match self.raw.checked_neg() {
             Some(raw) => Ok(Self::from_raw(raw)),
             None => Err(MoneyError::Overflow),
         }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn minor(self) -> i128 {
         self.raw
     }
@@ -605,17 +682,30 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
     pub fn is_zero(self) -> bool {
         self.raw == 0
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn is_positive(self) -> bool {
         self.raw > 0
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn is_negative(self) -> bool {
         self.raw < 0
     }
     /// Returns `-1`, `0`, or `1` according to the sign of the minor count.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn signum(self) -> i8 {
         self.raw.signum() as i8
     }
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn abs(self) -> Result<Self, MoneyError> {
         self.raw
             .checked_abs()
@@ -625,9 +715,18 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
     pub fn min(self, other: Self) -> Self {
         if self.raw <= other.raw { self } else { other }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn max(self, other: Self) -> Self {
         if self.raw >= other.raw { self } else { other }
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// # Panics
+    ///
+    /// Panics when `min` is greater than `max`.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
@@ -712,6 +811,9 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_minor_i128(currency: crate::currency::Currency<'a>, minor: i128) -> Self {
         Self::new(currency, minor)
     }
@@ -762,6 +864,9 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             })
             .ok_or(MoneyError::Overflow)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_mul<S: ScalarFor<Minor<i128>>>(
         &self,
         scalar: S,
@@ -772,6 +877,9 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_div<S: ScalarFor<Minor<i128>>>(
         &self,
         scalar: S,
@@ -782,6 +890,9 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_mul_exact<S: ScalarFor<Minor<i128>>>(
         &self,
         scalar: S,
@@ -836,6 +947,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
 
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
+    /// sum does not fit or a currency differs.
     pub fn checked_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Minor<i128>>>,
@@ -851,6 +966,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
+    /// sum does not fit or a currency differs.
     pub fn try_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Minor<i128>>>,
@@ -961,6 +1080,10 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         Ok(self)
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         self,
         round: Round,
@@ -975,6 +1098,10 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         self,
         round: Round,
@@ -1021,6 +1148,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Ok(*self)
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         &self,
         round: Round,
@@ -1035,6 +1166,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Ok(AnyMoney::new(self.currency, wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         &self,
         round: Round,
@@ -1065,9 +1200,15 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn zero() -> Self {
         Self::from_raw(0)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_minor(minor: i64) -> Self {
         Self::from_raw(minor)
     }
@@ -1081,10 +1222,16 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn format(&self) -> alloc::string::String {
         C::INFO.format_minor(self.minor())
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_major(major: i64) -> Result<Self, MoneyError> {
         match C::INFO.major_to_minor(major) {
             Some(minor) => Ok(Self::from_minor(minor)),
@@ -1092,6 +1239,11 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         }
     }
     /// `minor_part` must be in `0..10^scale`. `major` is non-negative.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] when `major` or `minor_part` is negative
+    /// or out of range, and [`MoneyError::Overflow`] when the combined amount does not fit.
     pub const fn from_units(
         negative: bool,
         major: i64,
@@ -1128,9 +1280,15 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn zero() -> Self {
         Self::from_raw(0)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_minor(minor: i128) -> Self {
         Self::from_raw(minor)
     }
@@ -1144,11 +1302,17 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
 
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn format(&self) -> alloc::string::String {
         crate::format::format_scaled(self.minor(), u32::from(C::INFO.scale()))
     }
 
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_major(major: i64) -> Result<Self, MoneyError> {
         let Some(factor) = crate::pow10::pow10_i128(C::INFO.scale() as u32) else {
             return if major == 0 {

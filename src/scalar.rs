@@ -27,8 +27,18 @@ pub(crate) mod sealed {
 /// ignored when the product is exact (native checked multiplication).
 pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
     /// Multiply amount `a` by scalar `b`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`], [`MoneyError::Inexact`], or
+    /// [`MoneyError::DivisionByZero`] as appropriate.
     fn mul(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
     /// Divide amount `a` by scalar `b`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`], [`MoneyError::Inexact`], or
+    /// [`MoneyError::DivisionByZero`] as appropriate.
     fn div(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
 }
 

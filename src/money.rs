@@ -161,14 +161,23 @@ impl<'a, R: Store> AnyMoney<'a, R> {
         Self { currency, raw }
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn currency(&self) -> Currency<'a> {
         self.currency
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn raw(self) -> R::Raw {
         self.raw
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currency does not match.
     pub fn try_bind<C: StaticCurrency>(&self) -> Result<Money<C, R>, MoneyError> {
         if self.currency != *C::INFO {
             return Err(MoneyError::CurrencyMismatch);

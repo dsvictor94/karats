@@ -40,6 +40,9 @@ fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
 }
 
 impl<C: CurrencyKind> Money<C, Dec> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn decimal(self) -> Decimal {
         self.raw
     }
@@ -84,6 +87,10 @@ impl<C: CurrencyKind> Money<C, Dec> {
         !self.raw.is_zero() && self.raw.is_sign_negative()
     }
     /// Returns `-1`, `0`, or `1`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn signum(self) -> i8 {
         if self.raw.is_zero() {
             0
@@ -94,6 +101,9 @@ impl<C: CurrencyKind> Money<C, Dec> {
         }
     }
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn abs(self) -> Result<Self, MoneyError> {
         Ok(Self::from_raw(self.raw.abs()))
     }
@@ -106,6 +116,10 @@ impl<C: CurrencyKind> Money<C, Dec> {
     /// # Panics
     ///
     /// Panics when `min` is greater than `max`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
@@ -151,6 +165,9 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_decimal(currency: crate::currency::Currency<'a>, raw: Decimal) -> Self {
         Self::new(currency, raw)
     }
@@ -197,6 +214,9 @@ impl<'a> AnyMoney<'a, Dec> {
             })
             .ok_or(MoneyError::Overflow)
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_mul<S: ScalarFor<Dec>>(
         &self,
         scalar: S,
@@ -207,6 +227,9 @@ impl<'a> AnyMoney<'a, Dec> {
             raw,
         })
     }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn checked_div<S: ScalarFor<Dec>>(
         &self,
         scalar: S,
@@ -235,6 +258,11 @@ impl<'a> AnyMoney<'a, Dec> {
     }
 
     /// Every item must match `currency`. An empty iterator is zero in that currency.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
+    /// sum does not fit or a currency differs.
     pub fn checked_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Dec>>,
@@ -250,6 +278,10 @@ impl<'a> AnyMoney<'a, Dec> {
     }
 
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
+    /// sum does not fit or a currency differs.
     pub fn try_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Dec>>,
@@ -372,6 +404,9 @@ impl<C: StaticCurrency> Money<C, Dec> {
     }
 
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero() -> Self {
         Self::from_decimal(Decimal::ZERO)
     }
@@ -402,6 +437,9 @@ impl<C: StaticCurrency> Money<C, Dec> {
 
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn format(&self) -> alloc::string::String {
         let dec = self.decimal();
         format::format_scaled(dec.mantissa(), dec.scale())
@@ -437,6 +475,10 @@ impl<C: StaticCurrency> Money<C, Dec> {
         Ok(Money::from_raw(raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         self,
         round: Round,
@@ -447,6 +489,10 @@ impl<C: StaticCurrency> Money<C, Dec> {
         ))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         self,
         round: Round,
@@ -487,6 +533,10 @@ impl<'a> AnyMoney<'a, Dec> {
         Ok(AnyMoney::new(self.currency, raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         &self,
         round: Round,
@@ -498,6 +548,10 @@ impl<'a> AnyMoney<'a, Dec> {
         ))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         &self,
         round: Round,

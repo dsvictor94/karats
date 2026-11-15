@@ -143,6 +143,9 @@ impl<'a> Currency<'a> {
     /// when rounding would be required.
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn parse_dec(
         &self,
         amount: &str,

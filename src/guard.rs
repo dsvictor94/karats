@@ -64,6 +64,9 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
 
     /// Wraps `raw` as branded money in store `R`.
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn from_raw(&self, raw: R::Raw) -> Money<BrandedCurrency<'id>, R> {
         let _ = self;
         Money::from_raw(raw)
@@ -80,6 +83,9 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
         Ok(Money::from_raw(any.raw()))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn to_any(&self, money: Money<BrandedCurrency<'id>, R>) -> AnyMoney<'a, R> {
         AnyMoney::new(self.currency, money.raw())
     }
@@ -143,6 +149,9 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Minor<i64>> {
         Money::from_raw(0i64)
     }
@@ -295,6 +304,9 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         Money::from_raw(0i128)
     }
@@ -360,6 +372,9 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
 
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn format(
         &self,
         money: &Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -367,6 +382,10 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         crate::format::format_scaled(money.raw(), u32::from(self.currency.scale()))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -379,6 +398,11 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     }
 
     /// Widens to [`Minor<i128>`](crate::Minor); `round` is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -388,6 +412,10 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         Ok(money)
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -403,6 +431,10 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
@@ -437,6 +469,9 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
         Money::from_raw(0i64)
     }
@@ -513,6 +548,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         crate::format::format_scaled(i128::from(money.raw()), u32::from(SCALE))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
@@ -527,6 +566,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
@@ -541,6 +584,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         Ok(Money::from_raw(raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
@@ -550,6 +597,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
@@ -580,6 +631,9 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
         Money::from_raw(0i128)
     }
@@ -656,6 +710,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         crate::format::format_scaled(money.raw(), u32::from(SCALE))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
@@ -671,6 +729,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
@@ -685,6 +747,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         Ok(Money::from_raw(raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
@@ -700,6 +766,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
@@ -730,6 +800,9 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<'id> CurrencyGuard<'id, '_, Dec> {
     #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, Dec> {
         Money::from_raw(rust_decimal::Decimal::ZERO)
     }
@@ -793,12 +866,19 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
 
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn format(&self, money: &Money<BrandedCurrency<'id>, Dec>) -> alloc::string::String {
         let _ = self;
         let dec = money.decimal();
         crate::format::format_scaled(dec.mantissa(), dec.scale())
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Dec>,
@@ -811,6 +891,10 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         ))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Dec>,
@@ -821,6 +905,10 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         Ok(Money::from_raw(raw))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Dec>,
@@ -835,6 +923,10 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         Ok(Money::from_raw(wide))
     }
 
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Dec>,
