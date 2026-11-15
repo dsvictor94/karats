@@ -183,7 +183,9 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     #[must_use]
     /// # Errors
     ///
-    /// Returns [`MoneyError::ZeroWeightSum`] when weights sum to zero and [`MoneyError::Overflow`] when allocation does not fit.
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
     pub fn allocate(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let mut raw = alloc::vec![0; weights.len()];
         split::allocate_i64(self.raw, weights, &mut raw)?;
@@ -720,7 +722,9 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     #[must_use]
     /// # Errors
     ///
-    /// Returns [`MoneyError::ZeroWeightSum`] when weights sum to zero and [`MoneyError::Overflow`] when allocation does not fit.
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
     pub fn allocate(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let mut raw = alloc::vec![0; weights.len()];
         split::allocate_i128(self.raw, weights, &mut raw)?;
@@ -1197,7 +1201,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     #[must_use]
     /// # Errors
     ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs and [`MoneyError::Overflow`] when the sum does not fit.
+    /// Returns [`MoneyError::Overflow`] when the sum does not fit.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
         let mut acc = Self::from_raw(0);
         for item in iter {
@@ -1249,7 +1253,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     #[must_use]
     /// # Errors
     ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs and [`MoneyError::Overflow`] when the sum does not fit.
+    /// Returns [`MoneyError::Overflow`] when the sum does not fit.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
         let mut acc = Self::from_raw(0);
         for item in iter {
