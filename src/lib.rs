@@ -95,8 +95,6 @@ pub mod generativity {
 
 #[doc(hidden)]
 pub use linkme;
-#[doc(hidden)]
-pub use paste;
 
 #[doc(hidden)]
 pub use currency::CURRENCY_REGISTRY;

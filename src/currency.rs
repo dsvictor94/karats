@@ -249,18 +249,18 @@ macro_rules! define_currency {
         $crate::define_currency!($(#[$attr])* pub $name, $code, $scale);
     };
     ($(#[$attr:meta])* $vis:vis $name:ident, $code:literal, $scale:expr) => {
-        $crate::paste::paste! {
-            $(#[$attr])*
-            #[doc = concat!($code, ", scale ", stringify!($scale))]
-            #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-            $vis struct $name;
+        $(#[$attr])*
+        #[doc = concat!($code, ", scale ", stringify!($scale))]
+        #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+        $vis struct $name;
 
-            impl $crate::currency_sealed::Sealed for $name {}
+        impl $crate::currency_sealed::Sealed for $name {}
 
-            impl $crate::CurrencyKind for $name {}
+        impl $crate::CurrencyKind for $name {}
 
+        const _: () = {
             #[allow(non_upper_case_globals)]
-            static [<$name _INFO>]: $crate::Currency<'static> =
+            static INFO: $crate::Currency<'static> =
                 match $crate::Currency::new($code, $scale) {
                     ::core::result::Result::Ok(currency) => currency,
                     ::core::result::Result::Err(_) => {
@@ -271,17 +271,26 @@ macro_rules! define_currency {
             #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
             #[linkme(crate = $crate::linkme)]
             #[allow(non_upper_case_globals)]
-            static [<$name _REG>]: &'static $crate::Currency<'static> = &[<$name _INFO>];
+            static REG: &'static $crate::Currency<'static> = &INFO;
+        };
 
-            impl $crate::StaticCurrency for $name {
-                const INFO: &'static $crate::Currency<'static> = &[<$name _INFO>];
-            }
+        impl $crate::StaticCurrency for $name {
+            const INFO: &'static $crate::Currency<'static> = {
+                static STORAGE: $crate::Currency<'static> =
+                    match $crate::Currency::new($code, $scale) {
+                        ::core::result::Result::Ok(currency) => currency,
+                        ::core::result::Result::Err(_) => {
+                            ::core::panic!("define_currency received an invalid code or scale");
+                        }
+                    };
+                &STORAGE
+            };
+        }
 
-            impl $name {
-                /// This marker's [`Currency`]($crate::Currency) description.
-                pub const INFO: &'static $crate::Currency<'static> =
-                    <Self as $crate::StaticCurrency>::INFO;
-            }
+        impl $name {
+            /// This marker's [`Currency`]($crate::Currency) description.
+            pub const INFO: &'static $crate::Currency<'static> =
+                <Self as $crate::StaticCurrency>::INFO;
         }
     };
 }
