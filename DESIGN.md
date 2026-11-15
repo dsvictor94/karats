@@ -101,7 +101,7 @@ define_currency!(Eur, "EUR", 2);
 define_currency!(Jpy, "JPY", 0);
 ```
 
-The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro builds a private `paste`-generated module that holds the static `Currency` and registers it on `linkme` through `karats::linkme` (`linkme(crate = $crate::linkme)`), so downstream crates need only depend on `karats`. The marker gets `impl StaticCurrency`, an inherent `INFO`, and one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
+The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro registers `&INFO` on `CURRENCY_REGISTRY` inside a `const _: ()` block (`linkme(crate = $crate::linkme)`), so downstream crates need only depend on `karats`. `StaticCurrency::INFO` is a separate `static STORAGE` with the same description (value-equal to the registry entry). The marker gets `impl StaticCurrency`, an inherent `INFO`, and one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
 
 ### Lookup
 
@@ -345,7 +345,7 @@ If that coefficient does not fit in 96 bits, the scale is lowered only while the
 
 ### Casting
 
-There is no generic `cast`. Each store has its own `to_minor_i64`, `to_minor_i128`, `to_fixed_i64`, `to_fixed_i128`, and `to_dec` methods. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
+There is no generic `cast`. Each store exposes `to_*` methods only when the target store differs (for example `Minor<i64>` → `Minor<i128>`, `Dec` → `Minor<i64>`). Same-store identity casts are not provided: use the value as-is. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
 
 `to_dec` on `Minor`, `Fixed`, and `Dec` takes no `Round`: the integer coefficient is stored exactly, or the call returns `Overflow` (including when it does not fit `Decimal`'s 96-bit mantissa).
 

@@ -1,0 +1,38 @@
+error[E0277]: the trait bound `Manual: Sealed` is not satisfied
+ --> tests/ui/manual_currency_kind.rs:3:31
+  |
+3 | impl karats::CurrencyKind for Manual {}
+  |                               ^^^^^^ the trait `Sealed` is not implemented for `Manual`
+  |
+  = help: the following other types implement trait `Sealed`:
+            Aed
+            Afn
+            All
+            Amd
+            Ang
+            Aoa
+            Ars
+            Aud
+          and $N others
+note: required by a bound in `CurrencyKind`
+ --> src/currency.rs
+  |
+  | pub trait CurrencyKind: Copy + Send + Sync + sealed::Sealed {}
+  |                                              ^^^^^^^^^^^^^^ required by this bound in `CurrencyKind`
+
+error[E0277]: the trait bound `Manual: Copy` is not satisfied
+ --> tests/ui/manual_currency_kind.rs:3:31
+  |
+3 | impl karats::CurrencyKind for Manual {}
+  |                               ^^^^^^ the trait `Copy` is not implemented for `Manual`
+  |
+note: required by a bound in `CurrencyKind`
+ --> src/currency.rs
+  |
+  | pub trait CurrencyKind: Copy + Send + Sync + sealed::Sealed {}
+  |                         ^^^^ required by this bound in `CurrencyKind`
+help: consider annotating `Manual` with `#[derive(Copy)]`
+  |
+1 + #[derive(Copy)]
+2 | struct Manual;
+  |

@@ -55,6 +55,24 @@ impl<'a> Currency<'a> {
         crate::pow10::pow10_i64(self.scale as u32)
     }
 
+    /// Whole major units scaled into minor counts as `i128`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the result does not fit in `i128`.
+    pub fn major_to_minor_i128(self, major: i64) -> Result<i128, MoneyError> {
+        let Some(factor) = crate::pow10::pow10_i128(u32::from(self.scale())) else {
+            return if major == 0 {
+                Ok(0)
+            } else {
+                Err(MoneyError::Overflow)
+            };
+        };
+        (major as i128)
+            .checked_mul(factor)
+            .ok_or(MoneyError::Overflow)
+    }
+
     pub const fn major_to_minor(self, major: i64) -> Option<i64> {
         match self.scale_factor() {
             Some(factor) => major.checked_mul(factor),
@@ -132,8 +150,7 @@ impl<'a> Currency<'a> {
     /// Parse into a [`rust_decimal::Decimal`](rust_decimal::Decimal) amount.
     ///
     /// Keeps the exact value while scale ≤ 28 and the coefficient fits in 96 bits.
-    /// Otherwise rounds once with `round`. Returns [`MoneyError::Inexact`] under
-    /// [`Round::Unnecessary`] when rounding would drop a nonzero digit.
+    /// Otherwise rounds once with `round`.
     ///
     /// # Errors
     ///
@@ -143,9 +160,6 @@ impl<'a> Currency<'a> {
     /// when rounding would be required.
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn parse_dec(
         &self,
         amount: &str,
@@ -194,13 +208,21 @@ impl Currency<'static> {
     }
 }
 
+pub(crate) mod sealed {
+    /// Implemented only by [`define_currency!`](crate::define_currency) and
+    /// [`crate::BrandedCurrency`].
+    #[doc(hidden)]
+    pub trait Sealed {}
+}
+
 /// Type-level currency. Static markers and [`crate::BrandedCurrency`] both implement this.
 ///
-/// The trait is open so [`define_currency!`](crate::define_currency) can implement
-/// it in downstream crates. Prefer the macro.
-pub trait CurrencyKind: Copy + Send + Sync {}
+/// Implement via [`define_currency!`](crate::define_currency) only.
+pub trait CurrencyKind: Copy + Send + Sync + sealed::Sealed {}
 
 /// A marker that carries no runtime data. `INFO` is the description.
+///
+/// Implement via [`define_currency!`](crate::define_currency) only.
 pub trait StaticCurrency: CurrencyKind + 'static {
     const INFO: &'static Currency<'static>;
 }
@@ -227,41 +249,48 @@ macro_rules! define_currency {
         $crate::define_currency!($(#[$attr])* pub $name, $code, $scale);
     };
     ($(#[$attr:meta])* $vis:vis $name:ident, $code:literal, $scale:expr) => {
-        $crate::paste::paste! {
-            $(#[$attr])*
-            #[doc = concat!($code, ", scale ", stringify!($scale))]
-            #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
-            $vis struct $name;
+        $(#[$attr])*
+        #[doc = concat!($code, ", scale ", stringify!($scale))]
+        #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+        $vis struct $name;
 
-            impl $crate::CurrencyKind for $name {}
+        impl $crate::currency_sealed::Sealed for $name {}
 
-            #[allow(non_snake_case)]
-            mod [<__karats_currency_mod_ $name>] {
-                #[allow(non_upper_case_globals)]
-                pub(super) static [<$name _INFO>]: $crate::Currency<'static> =
+        impl $crate::CurrencyKind for $name {}
+
+        const _: () = {
+            #[allow(non_upper_case_globals)]
+            static INFO: $crate::Currency<'static> =
+                match $crate::Currency::new($code, $scale) {
+                    ::core::result::Result::Ok(currency) => currency,
+                    ::core::result::Result::Err(_) => {
+                        ::core::panic!("define_currency received an invalid code or scale");
+                    }
+                };
+
+            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
+            #[linkme(crate = $crate::linkme)]
+            #[allow(non_upper_case_globals)]
+            static REG: &'static $crate::Currency<'static> = &INFO;
+        };
+
+        impl $crate::StaticCurrency for $name {
+            const INFO: &'static $crate::Currency<'static> = {
+                static STORAGE: $crate::Currency<'static> =
                     match $crate::Currency::new($code, $scale) {
                         ::core::result::Result::Ok(currency) => currency,
                         ::core::result::Result::Err(_) => {
                             ::core::panic!("define_currency received an invalid code or scale");
                         }
                     };
+                &STORAGE
+            };
+        }
 
-                #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
-                #[linkme(crate = $crate::linkme)]
-                #[allow(non_upper_case_globals)]
-                static [<$name _REG>]: &'static $crate::Currency<'static> = &[<$name _INFO>];
-            }
-
-            impl $crate::StaticCurrency for $name {
-                const INFO: &'static $crate::Currency<'static> =
-                    &[<__karats_currency_mod_ $name>]::[<$name _INFO>];
-            }
-
-            impl $name {
-                /// This marker's [`Currency`]($crate::Currency) description.
-                pub const INFO: &'static $crate::Currency<'static> =
-                    <Self as $crate::StaticCurrency>::INFO;
-            }
+        impl $name {
+            /// This marker's [`Currency`]($crate::Currency) description.
+            pub const INFO: &'static $crate::Currency<'static> =
+                <Self as $crate::StaticCurrency>::INFO;
         }
     };
 }

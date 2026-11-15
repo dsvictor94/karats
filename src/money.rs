@@ -161,16 +161,10 @@ impl<'a, R: Store> AnyMoney<'a, R> {
         Self { currency, raw }
     }
 
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn currency(&self) -> Currency<'a> {
         self.currency
     }
 
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn raw(self) -> R::Raw {
         self.raw
     }

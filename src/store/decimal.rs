@@ -40,9 +40,6 @@ fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
 }
 
 impl<C: CurrencyKind> Money<C, Dec> {
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn decimal(self) -> Decimal {
         self.raw
     }
@@ -65,9 +62,10 @@ impl<C: CurrencyKind> Money<C, Dec> {
             .ok_or(MoneyError::Overflow)
     }
     /// Negation never fails for [`Dec`](crate::Dec): the coefficient is negated in place.
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the negation does not fit.
+    /// Never returns `Err`.
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         Ok(Self::from_raw(-self.raw))
     }
@@ -87,10 +85,6 @@ impl<C: CurrencyKind> Money<C, Dec> {
         !self.raw.is_zero() && self.raw.is_sign_negative()
     }
     /// Returns `-1`, `0`, or `1`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn signum(self) -> i8 {
         if self.raw.is_zero() {
             0
@@ -103,7 +97,7 @@ impl<C: CurrencyKind> Money<C, Dec> {
     #[must_use]
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Never returns `Err`.
     pub fn abs(self) -> Result<Self, MoneyError> {
         Ok(Self::from_raw(self.raw.abs()))
     }
@@ -117,9 +111,6 @@ impl<C: CurrencyKind> Money<C, Dec> {
     ///
     /// Panics when `min` is greater than `max`.
     ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn clamp(self, min: Self, max: Self) -> Self {
         assert!(min.raw <= max.raw, "clamp min greater than max");
         self.max(min).min(max)
@@ -165,9 +156,6 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub const fn from_decimal(currency: crate::currency::Currency<'a>, raw: Decimal) -> Self {
         Self::new(currency, raw)
     }
@@ -179,9 +167,11 @@ impl<'a> AnyMoney<'a, Dec> {
             Err(MoneyError::CurrencyMismatch)
         }
     }
+    /// Negation never fails for [`Dec`](crate::Dec).
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the negation does not fit.
+    /// Never returns `Err`.
     pub fn checked_neg(&self) -> Result<Self, MoneyError> {
         Ok(Self {
             currency: self.currency,
@@ -190,7 +180,8 @@ impl<'a> AnyMoney<'a, Dec> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the result does not fit.
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
+    /// [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_add(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         self.raw
@@ -203,7 +194,8 @@ impl<'a> AnyMoney<'a, Dec> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the result does not fit.
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
+    /// [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_sub(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         self.raw
@@ -248,7 +240,8 @@ impl<'a> AnyMoney<'a, Dec> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero.
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
+    /// [`MoneyError::DivisionByZero`] when the divisor is zero.
     pub fn checked_rem(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
         self.same(rhs)?;
         rem_dec(self.raw, rhs.raw).map(|raw| Self {
@@ -404,9 +397,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
     }
 
     #[must_use]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn zero() -> Self {
         Self::from_decimal(Decimal::ZERO)
     }
@@ -417,9 +407,9 @@ impl<C: StaticCurrency> Money<C, Dec> {
     ///
     /// Returns [`MoneyError::Overflow`] when major units do not fit.
     pub fn from_major(major: i64) -> Result<Self, MoneyError> {
-        let minor = C::INFO.major_to_minor(major).ok_or(MoneyError::Overflow)?;
+        let minor = C::INFO.major_to_minor_i128(major)?;
         let raw = crate::scalar::decimal_from_i128(
-            i128::from(minor),
+            minor,
             u32::from(C::INFO.scale()),
             Round::Unnecessary,
         )?;
@@ -437,9 +427,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
 
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
     pub fn format(&self) -> alloc::string::String {
         let dec = self.decimal();
         format::format_scaled(dec.mantissa(), dec.scale())
@@ -449,7 +436,7 @@ impl<C: StaticCurrency> Money<C, Dec> {
     #[must_use]
     /// # Errors
     ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs and [`MoneyError::Overflow`] when the sum does not fit.
+    /// Returns [`MoneyError::Overflow`] when the sum does not fit.
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
         let mut acc = Self::from_raw(Decimal::ZERO);
         for item in iter {
@@ -500,17 +487,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
         let raw = decimal_to_int(self.raw, SCALE, round)?;
         Ok(Money::from_raw(raw))
     }
-
-    /// Fits the value into scale ≤ 28 and a 96-bit coefficient, rounding once when needed.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the value does not fit,
-    /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
-    /// drop a nonzero digit.
-    pub fn to_dec(self, round: Round) -> Result<Money<C, Dec>, MoneyError> {
-        crate::scalar::fit_decimal(self.raw, round).map(Self::from_decimal)
-    }
 }
 
 impl<'a> AnyMoney<'a, Dec> {
@@ -558,15 +534,6 @@ impl<'a> AnyMoney<'a, Dec> {
     ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
         let raw = decimal_to_int(self.raw, SCALE, round)?;
         Ok(AnyMoney::new(self.currency, raw))
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the value does not fit,
-    /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
-    /// drop a nonzero digit.
-    pub fn to_dec(&self, round: Round) -> Result<AnyMoney<'a, Dec>, MoneyError> {
-        crate::scalar::fit_decimal(self.raw, round).map(|raw| AnyMoney::new(self.currency, raw))
     }
 }
 
