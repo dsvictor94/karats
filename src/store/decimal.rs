@@ -106,20 +106,6 @@ impl<C: CurrencyKind> Money<C, Dec> {
     pub fn checked_abs(self) -> Result<Self, MoneyError> {
         Ok(Self::new_raw(self.raw.abs()))
     }
-    pub fn min(self, other: Self) -> Self {
-        if self.raw <= other.raw { self } else { other }
-    }
-    pub fn max(self, other: Self) -> Self {
-        if self.raw >= other.raw { self } else { other }
-    }
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max`.
-    ///
-    pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min).min(max)
-    }
     #[inline]
     /// # Errors
     ///

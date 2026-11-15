@@ -114,21 +114,6 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
             .map(Self::new_raw)
             .ok_or(MoneyError::Overflow)
     }
-    pub fn min(self, other: Self) -> Self {
-        if self.raw <= other.raw { self } else { other }
-    }
-    pub fn max(self, other: Self) -> Self {
-        if self.raw >= other.raw { self } else { other }
-    }
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max`, or when `checked_add` / `checked_sub` overflow.
-    ///
-    pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min).min(max)
-    }
-
     #[must_use]
     /// # Errors
     ///
@@ -780,20 +765,6 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
             .map(Self::new_raw)
             .ok_or(MoneyError::Overflow)
     }
-    pub fn min(self, other: Self) -> Self {
-        if self.raw <= other.raw { self } else { other }
-    }
-    pub fn max(self, other: Self) -> Self {
-        if self.raw >= other.raw { self } else { other }
-    }
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max`.
-    pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min).min(max)
-    }
-
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product does not fit or is not exact for the given [`Round`].
