@@ -412,6 +412,77 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
 
 #[cfg(feature = "decimal")]
 #[test]
+fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
+    use karats::Dec;
+
+    let usd = *Currency::find("usd").unwrap();
+    let exact_28 = format!("1.{}", "0".repeat(28));
+    let fits = usd.parse_dec(&exact_28, Round::Unnecessary).unwrap();
+    assert_eq!(fits.scale(), 28);
+
+    let over_28 = format!("1.{}", "0".repeat(28) + "5");
+    assert_eq!(
+        usd.parse_dec(&over_28, Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+    assert_eq!(
+        usd.parse_dec(&over_28, Round::Down).unwrap().scale(),
+        28
+    );
+    assert_eq!(
+        usd.parse_dec(&over_28, Round::Down).unwrap().mantissa(),
+        fits.mantissa()
+    );
+
+    for round in [
+        Round::HalfEven,
+        Round::HalfUp,
+        Round::HalfDown,
+        Round::HalfCeiling,
+        Round::HalfFloor,
+        Round::Up,
+        Round::Down,
+        Round::Ceiling,
+        Round::Floor,
+    ] {
+        let _ = usd.parse_dec(&over_28, round).unwrap();
+        let _ = Money::<Usd>::parse(&over_28, round).unwrap();
+    }
+
+    assert_eq!(
+        usd.parse_dec("79228162514264337593543950336", Round::Down),
+        Err(MoneyError::Overflow)
+    );
+
+    let static_fit = Money::<Usd>::from_minor(1)
+        .to_dec(Round::Unnecessary)
+        .unwrap();
+    assert_eq!(static_fit.decimal().mantissa(), 1);
+
+    let rounded = Money::<Usd, Dec>::parse(&over_28, Round::HalfEven).unwrap();
+    assert_eq!(rounded.to_dec(Round::Unnecessary).unwrap().decimal(), rounded.decimal());
+    assert_eq!(rounded.decimal().scale(), 28);
+
+    karats::generativity::make_guard!(g);
+    let guard = CurrencyGuard::bind(g, usd).with_store::<Dec>();
+    assert_eq!(
+        guard.parse(&over_28, Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+    let branded = guard.parse(&exact_28, Round::Unnecessary).unwrap();
+    assert_eq!(
+        guard.to_dec(branded, Round::Unnecessary).unwrap().decimal(),
+        branded.decimal()
+    );
+    let spilled = guard.parse(&over_28, Round::HalfEven).unwrap();
+    assert_eq!(
+        guard.to_dec(spilled, Round::Unnecessary).unwrap().decimal(),
+        spilled.decimal()
+    );
+}
+
+#[cfg(feature = "decimal")]
+#[test]
 fn dec_scale_grows_and_equality_ignores_it() {
     use karats::Dec;
     use rust_decimal::Decimal;

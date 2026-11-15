@@ -131,15 +131,25 @@ impl<'a> Currency<'a> {
 
     /// Parse into a [`rust_decimal::Decimal`](rust_decimal::Decimal) amount.
     ///
+    /// Keeps the exact value while scale ≤ 28 and the coefficient fits in 96 bits.
+    /// Otherwise rounds once with `round`. Returns [`MoneyError::Inexact`] under
+    /// [`Round::Unnecessary`] when rounding would drop a nonzero digit.
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed and
-    /// [`MoneyError::Overflow`] when the value does not fit in a decimal.
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
-    pub fn parse_dec(&self, amount: &str) -> Result<rust_decimal::Decimal, MoneyError> {
-        use core::str::FromStr;
-        rust_decimal::Decimal::from_str(amount).map_err(|_| MoneyError::InvalidAmount)
+    pub fn parse_dec(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<rust_decimal::Decimal, MoneyError> {
+        let _ = self;
+        crate::scalar::parse_decimal_text(amount, round)
     }
 
     #[cfg(feature = "alloc")]

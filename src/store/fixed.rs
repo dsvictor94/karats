@@ -450,11 +450,11 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     #[cfg(feature = "decimal")]
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_dec(self) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw =
-            rust_decimal::Decimal::try_from_i128_with_scale(i128::from(self.raw), u32::from(SRC))
-                .map_err(|_| MoneyError::Overflow)?;
+    /// Returns [`MoneyError::Overflow`] when the value does not fit,
+    /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
+    /// drop a nonzero digit.
+    pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
+        let raw = crate::scalar::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
         Ok(Money::from_raw(raw))
     }
 }
@@ -506,11 +506,11 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     #[cfg(feature = "decimal")]
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_dec(&self) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw =
-            rust_decimal::Decimal::try_from_i128_with_scale(i128::from(self.raw), u32::from(SRC))
-                .map_err(|_| MoneyError::Overflow)?;
+    /// Returns [`MoneyError::Overflow`] when the value does not fit,
+    /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
+    /// drop a nonzero digit.
+    pub fn to_dec(&self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+        let raw = crate::scalar::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 }
@@ -929,10 +929,11 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     #[cfg(feature = "decimal")]
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_dec(self) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = rust_decimal::Decimal::try_from_i128_with_scale(self.raw, u32::from(SRC))
-            .map_err(|_| MoneyError::Overflow)?;
+    /// Returns [`MoneyError::Overflow`] when the value does not fit,
+    /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
+    /// drop a nonzero digit.
+    pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
+        let raw = crate::scalar::decimal_from_i128(self.raw, u32::from(SRC), round)?;
         Ok(Money::from_raw(raw))
     }
 }
@@ -990,10 +991,11 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     #[cfg(feature = "decimal")]
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_dec(&self) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw = rust_decimal::Decimal::try_from_i128_with_scale(self.raw, u32::from(SRC))
-            .map_err(|_| MoneyError::Overflow)?;
+    /// Returns [`MoneyError::Overflow`] when the value does not fit,
+    /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
+    /// drop a nonzero digit.
+    pub fn to_dec(&self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+        let raw = crate::scalar::decimal_from_i128(self.raw, u32::from(SRC), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
 }
@@ -1023,6 +1025,39 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         Self::from_raw(raw)
     }
 
+    pub const fn zero() -> Self {
+        Self::from_raw(0)
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
+    pub fn from_major(major: i64) -> Result<Self, MoneyError> {
+        let minor = C::INFO.major_to_minor(major).ok_or(MoneyError::Overflow)?;
+        let wide = crate::cast::rescale_i64(
+            minor,
+            u32::from(C::INFO.scale()),
+            u32::from(SCALE),
+            Round::Unnecessary,
+        )?;
+        Ok(Self::from_raw(wide))
+    }
+
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
+    pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        C::INFO
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(Self::from_raw)
+    }
+
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    pub fn format(&self) -> alloc::string::String {
+        crate::format::format_scaled(i128::from(self.fixed()), u32::from(SCALE))
+    }
+
     /// Empty input is zero in `C`.
     #[must_use]
     /// # Errors
@@ -1040,6 +1075,39 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     pub const fn from_fixed(raw: i128) -> Self {
         Self::from_raw(raw)
+    }
+
+    pub const fn zero() -> Self {
+        Self::from_raw(0)
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
+    pub fn from_major(major: i64) -> Result<Self, MoneyError> {
+        let minor = C::INFO.major_to_minor(major).ok_or(MoneyError::Overflow)?;
+        let raw = crate::cast::rescale_i64_to_i128(
+            minor,
+            u32::from(C::INFO.scale()),
+            u32::from(SCALE),
+            Round::Unnecessary,
+        )?;
+        Ok(Self::from_raw(raw))
+    }
+
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
+    pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        C::INFO
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(Self::from_raw)
+    }
+
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    pub fn format(&self) -> alloc::string::String {
+        crate::format::format_scaled(self.fixed(), u32::from(SCALE))
     }
 
     /// Empty input is zero in `C`.
