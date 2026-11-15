@@ -73,6 +73,12 @@ impl<'a> Currency<'a> {
             .ok_or(MoneyError::Overflow)
     }
 
+    /// Whole major units as minor counts in `i64`.
+    ///
+    /// Uses `i64` arithmetic; returns `None` when the scale is above 18
+    /// (except `0` major maps to `Some(0)`) or the product overflows. For scales
+    /// up to 38, including [`Dec`](crate::Dec) and [`Fixed`](crate::Fixed), use
+    /// [`Self::major_to_minor_i128`].
     pub const fn major_to_minor(self, major: i64) -> Option<i64> {
         match self.scale_factor() {
             Some(factor) => major.checked_mul(factor),
@@ -232,6 +238,10 @@ pub trait StaticCurrency: CurrencyKind + 'static {
 pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
 
 /// Defines a static currency marker and publishes it for [`Currency::find`].
+///
+/// When a code is registered once, [`Currency::find`] returns the same
+/// `&'static Currency` pointer, at the same address, as the marker's
+/// [`StaticCurrency::INFO`] (same as [`core::ptr::eq`] between the two).
 ///
 /// Downstream crates need only depend on `karats`; they must not add a direct
 /// `linkme` dependency.
