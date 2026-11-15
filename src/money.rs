@@ -161,7 +161,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 }
 
 impl<'a, R: Store> AnyMoney<'a, R> {
-    pub const fn new(currency: Currency<'a>, raw: R::Raw) -> Self {
+    pub const fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
         Self { currency, raw }
     }
 

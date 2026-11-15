@@ -24,7 +24,7 @@
 //!
 //! let price = Money::<Usd>::from_minor(1_999);
 //! let line = price * 3i64;
-//! assert_eq!(line.minor(), 5_997);
+//! assert_eq!(line.raw(), 5_997);
 //! assert_eq!(price.to_string(), "USD 19.99");
 //! assert_eq!(Usd::INFO.code(), "USD");
 //! ```

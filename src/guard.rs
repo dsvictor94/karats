@@ -83,7 +83,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
     }
 
     pub fn to_any(&self, money: Money<BrandedCurrency<'id>, R>) -> AnyMoney<'a, R> {
-        AnyMoney::new(self.currency, money.raw())
+        AnyMoney::from_raw(self.currency, money.raw())
     }
 
     /// # Errors
@@ -822,7 +822,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self, money: &Money<BrandedCurrency<'id>, Dec>) -> alloc::string::String {
         let _ = self;
-        let dec = money.decimal();
+        let dec = money.raw();
         crate::format::format_scaled(dec.mantissa(), dec.scale())
     }
 
@@ -836,7 +836,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let wide =
-            crate::store::decimal::decimal_to_int(money.decimal(), self.currency.scale(), round)?;
+            crate::store::decimal::decimal_to_int(money.raw(), self.currency.scale(), round)?;
         Ok(Money::new_raw(
             i64::try_from(wide).map_err(|_| MoneyError::Overflow)?,
         ))
@@ -852,7 +852,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
         let raw =
-            crate::store::decimal::decimal_to_int(money.decimal(), self.currency.scale(), round)?;
+            crate::store::decimal::decimal_to_int(money.raw(), self.currency.scale(), round)?;
         Ok(Money::new_raw(raw))
     }
 
@@ -866,7 +866,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, TO>>, MoneyError> {
         let wide = i64::try_from(crate::store::decimal::decimal_to_int(
-            money.decimal(),
+            money.raw(),
             TO,
             round,
         )?)
@@ -883,7 +883,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         money: Money<BrandedCurrency<'id>, Dec>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
-        let raw = crate::store::decimal::decimal_to_int(money.decimal(), TO, round)?;
+        let raw = crate::store::decimal::decimal_to_int(money.raw(), TO, round)?;
         Ok(Money::new_raw(raw))
     }
 }

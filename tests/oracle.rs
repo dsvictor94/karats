@@ -108,7 +108,7 @@ proptest! {
         let money = Money::<Usd, Minor<i128>>::from_raw(raw);
         let got = money
             .checked_div(divisor, round)
-            .map(|value| value.minor());
+            .map(|value| value.raw());
         let expect = narrow(
             round_rational(BigInt::from(raw), BigInt::from(divisor), round),
             true,
@@ -143,7 +143,7 @@ proptest! {
         let money = Money::<Usd, Minor<i64>>::from_minor(raw);
         let got_mul = money
             .checked_mul(scalar, round)
-            .map(|value| i128::from(value.minor()));
+            .map(|value| i128::from(value.raw()));
         let expect_mul = narrow(
             round_rational(BigInt::from(raw) * BigInt::from(scalar), BigInt::from(1), round),
             false,
@@ -152,7 +152,7 @@ proptest! {
 
         let got_div = money
             .checked_div(scalar, round)
-            .map(|value| i128::from(value.minor()));
+            .map(|value| i128::from(value.raw()));
         let expect_div = if scalar == 0 {
             Err(MoneyError::DivisionByZero)
         } else {
@@ -198,7 +198,7 @@ proptest! {
         let currency = Currency::new("ZZZ", scale).unwrap();
         karats::generativity::make_guard!(g);
         let guard = CurrencyGuard::bind(g, currency);
-        let got = guard.parse(&text, round).map(|m| m.minor());
+        let got = guard.parse(&text, round).map(|m| m.raw());
         let unscaled = BigInt::from(whole) * BigInt::from(10).pow(frac_digits) + BigInt::from(frac);
         let unscaled = if neg { -unscaled } else { unscaled };
         let expect = narrow(
@@ -217,7 +217,7 @@ fn dispatch_rescale_i64(from: u8, to: u8, value: i64, round: Round) -> Result<i1
                 let money = Money::<Usd, Fixed<i64, $from>>::from_raw(value);
                 return money
                     .rescale::<$to>(round)
-                    .map(|out| i128::from(out.fixed()));
+                    .map(|out| i128::from(out.raw()));
             }
         };
     }
@@ -239,7 +239,7 @@ fn dispatch_rescale(from: u8, to: u8, value: i128, round: Round) -> Result<i128,
         ($from:literal, $to:literal) => {
             if from == $from && to == $to {
                 let money = Money::<Usd, Fixed<i128, $from>>::from_raw(value);
-                return money.rescale::<$to>(round).map(|out| out.fixed());
+                return money.rescale::<$to>(round).map(|out| out.raw());
             }
         };
     }
@@ -264,7 +264,7 @@ fn regressions_for_false_overflow_and_false_ties() {
         Money::<Usd, Minor<i64>>::from_minor(1)
             .checked_mul(i64::MIN, Round::Unnecessary)
             .unwrap()
-            .minor(),
+            .raw(),
         i64::MIN
     );
     assert_eq!(
@@ -272,10 +272,10 @@ fn regressions_for_false_overflow_and_false_ties() {
         Err(MoneyError::Overflow)
     );
     let tiny = Money::<Usd, Fixed<i128, 15>>::from_raw(1);
-    assert_eq!(tiny.rescale::<0>(Round::Up).unwrap().fixed(), 1);
-    assert_eq!(tiny.rescale::<0>(Round::Down).unwrap().fixed(), 0);
-    assert_eq!(tiny.rescale::<0>(Round::Ceiling).unwrap().fixed(), 1);
-    assert_eq!(tiny.rescale::<0>(Round::Floor).unwrap().fixed(), 0);
+    assert_eq!(tiny.rescale::<0>(Round::Up).unwrap().raw(), 1);
+    assert_eq!(tiny.rescale::<0>(Round::Down).unwrap().raw(), 0);
+    assert_eq!(tiny.rescale::<0>(Round::Ceiling).unwrap().raw(), 1);
+    assert_eq!(tiny.rescale::<0>(Round::Floor).unwrap().raw(), 0);
     assert_eq!(
         tiny.rescale::<0>(Round::Unnecessary).unwrap_err(),
         MoneyError::Inexact
@@ -283,15 +283,15 @@ fn regressions_for_false_overflow_and_false_ties() {
 
     let text = format!("1.{}", "0".repeat(80));
     let parsed = Money::<Usd, Minor<i128>>::from_str(&text).unwrap();
-    assert_eq!(parsed.minor(), 100);
+    assert_eq!(parsed.raw(), 100);
     assert_eq!(
         Money::<Usd>::parse("0.125000001", Round::HalfEven)
             .unwrap()
-            .minor(),
+            .raw(),
         13
     );
     assert_eq!(
-        Money::<Usd>::parse("0.125", Round::HalfEven).unwrap().minor(),
+        Money::<Usd>::parse("0.125", Round::HalfEven).unwrap().raw(),
         12
     );
     assert!(
@@ -300,7 +300,7 @@ fn regressions_for_false_overflow_and_false_ties() {
 
     let min = Money::<Usd, Minor<i128>>::from_raw(i128::MIN);
     let split = min.split_array::<2>().unwrap();
-    assert_eq!(split[0].minor() + split[1].minor(), i128::MIN);
+    assert_eq!(split[0].raw() + split[1].raw(), i128::MIN);
 }
 
 #[cfg(feature = "decimal")]
@@ -322,7 +322,7 @@ mod decimal_oracle {
             let money = Money::<Usd, Minor<i64>>::from_minor(raw);
             let got = money
                 .checked_mul(scalar, round)
-                .map(|value| i128::from(value.minor()));
+                .map(|value| i128::from(value.raw()));
             let den = BigInt::from(10u32).pow(scale);
             let expect = narrow(
                 round_rational(BigInt::from(raw) * BigInt::from(mantissa), den, round),
@@ -499,7 +499,7 @@ mod dec_store_oracle {
         round: Round,
     ) -> Result<(i128, u32), MoneyError> {
         money(mant, scale).checked_mul(scalar, round).map(|value| {
-            let raw = value.decimal();
+            let raw = value.raw();
             (raw.mantissa(), raw.scale())
         })
     }
@@ -511,7 +511,7 @@ mod dec_store_oracle {
         round: Round,
     ) -> Result<(i128, u32), MoneyError> {
         money(mant, scale).checked_div(scalar, round).map(|value| {
-            let raw = value.decimal();
+            let raw = value.raw();
             (raw.mantissa(), raw.scale())
         })
     }
@@ -599,14 +599,14 @@ mod dec_store_oracle {
                     let by_i64 = money(a_mant, a_scale)
                         .checked_mul(scalar, round)
                         .map(|value| {
-                            let raw = value.decimal();
+                            let raw = value.raw();
                             (raw.mantissa(), raw.scale())
                         });
                     assert_dec(by_i64, expect_mul(a_mant, a_scale, b_mant, 0, round));
                     let by_i64 = money(a_mant, a_scale)
                         .checked_div(scalar, round)
                         .map(|value| {
-                            let raw = value.decimal();
+                            let raw = value.raw();
                             (raw.mantissa(), raw.scale())
                         });
                     assert_dec(by_i64, expect_div(a_mant, a_scale, b_mant, 0, round));
@@ -669,12 +669,12 @@ mod dec_store_oracle {
             round in mode_index(),
         ) {
             let by_mul = money(mant, scale).checked_mul(scalar, round).map(|value| {
-                let raw = value.decimal();
+                let raw = value.raw();
                 (raw.mantissa(), raw.scale())
             });
             assert_dec(by_mul, expect_mul(mant, scale, i128::from(scalar), 0, round));
             let by_div = money(mant, scale).checked_div(scalar, round).map(|value| {
-                let raw = value.decimal();
+                let raw = value.raw();
                 (raw.mantissa(), raw.scale())
             });
             assert_dec(by_div, expect_div(mant, scale, i128::from(scalar), 0, round));

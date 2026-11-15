@@ -1190,7 +1190,7 @@ mod tests {
             minor(100)
                 .checked_mul(3i64, Round::Unnecessary)
                 .unwrap()
-                .minor(),
+                .raw(),
             300
         );
         assert_eq!(
@@ -1201,7 +1201,7 @@ mod tests {
             minor(1)
                 .checked_mul(i64::MIN, Round::Unnecessary)
                 .unwrap()
-                .minor(),
+                .raw(),
             i64::MIN
         );
         assert_eq!(
@@ -1212,8 +1212,8 @@ mod tests {
 
     #[test]
     fn integer_div_uses_native_quot_rem() {
-        assert_eq!(minor(10).checked_div(3i64, Round::Down).unwrap().minor(), 3);
-        assert_eq!(minor(10).checked_div(3i64, Round::Up).unwrap().minor(), 4);
+        assert_eq!(minor(10).checked_div(3i64, Round::Down).unwrap().raw(), 3);
+        assert_eq!(minor(10).checked_div(3i64, Round::Up).unwrap().raw(), 4);
         assert_eq!(
             minor(i64::MIN).checked_div(-1i64, Round::Down),
             Err(MoneyError::Overflow)
@@ -1222,7 +1222,7 @@ mod tests {
             Money::<Marker, Minor<i128>>::new_raw(i128::MIN)
                 .checked_div(2i64, Round::Down)
                 .unwrap()
-                .minor(),
+                .raw(),
             i128::MIN / 2
         );
     }
@@ -1275,7 +1275,7 @@ mod dec_scalar_tests {
     ) -> Result<(i128, u32), MoneyError> {
         amount(mant, scale)
             .checked_mul(scalar, round)
-            .map(|money| coeff(money.decimal()))
+            .map(|money| coeff(money.raw()))
     }
 
     fn div_dec(
@@ -1286,7 +1286,7 @@ mod dec_scalar_tests {
     ) -> Result<(i128, u32), MoneyError> {
         amount(mant, scale)
             .checked_div(scalar, round)
-            .map(|money| coeff(money.decimal()))
+            .map(|money| coeff(money.raw()))
     }
 
     fn mul_i64(
@@ -1297,7 +1297,7 @@ mod dec_scalar_tests {
     ) -> Result<(i128, u32), MoneyError> {
         amount(mant, scale)
             .checked_mul(scalar, round)
-            .map(|money| coeff(money.decimal()))
+            .map(|money| coeff(money.raw()))
     }
 
     fn div_i64(
@@ -1308,7 +1308,7 @@ mod dec_scalar_tests {
     ) -> Result<(i128, u32), MoneyError> {
         amount(mant, scale)
             .checked_div(scalar, round)
-            .map(|money| coeff(money.decimal()))
+            .map(|money| coeff(money.raw()))
     }
 
     /// Positive tie / above-half / below-half at a zero truncated coefficient.

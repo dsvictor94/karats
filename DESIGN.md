@@ -251,7 +251,6 @@ impl<'a, R: Store> AnyMoney<'a, R> {
     pub fn checked_sub(&self, rhs: &AnyMoney<'_, R>) -> Result<Self, MoneyError>;
     pub fn checked_mul<S: ScalarFor<R>>(&self, scalar: S, round: Round) -> Result<Self, MoneyError>;
     pub fn checked_div<S: ScalarFor<R>>(&self, scalar: S, round: Round) -> Result<Self, MoneyError>;
-    pub fn checked_mul_exact<S: ScalarFor<R>>(&self, scalar: S) -> Result<Self, MoneyError>;
     pub fn checked_rem(&self, rhs: &AnyMoney<'_, R>) -> Result<Self, MoneyError>;
 
     /// Every item must match `currency`. An empty iterator is zero in that currency.
@@ -274,7 +273,6 @@ There is no `+` on `AnyMoney`. A currency mismatch must stay a `Result`. The sam
 
 ```rust
 let usd = Money::<Usd>::from_minor(1_999);
-assert_eq!(usd.minor(), 1_999);
 assert_eq!(usd.raw(), 1_999);
 assert_eq!(usd.to_string(), "USD 19.99");
 
@@ -282,7 +280,7 @@ let row = usd.to_any();
 assert_eq!(row.currency().code(), "USD");
 assert_eq!(row.currency().scale(), 2);
 let typed = row.try_into_static::<Usd>()?;
-let doubled = row.checked_mul_exact(2i64)?;
+let doubled = row * 2i64;
 
 let eur = Money::<Eur>::from_minor(1).to_any();
 assert!(matches!(row.checked_add(&eur), Err(MoneyError::CurrencyMismatch)));
@@ -414,13 +412,10 @@ pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
 impl<C: CurrencyKind, R: Store> Money<C, R> {
     pub fn checked_mul<S: ScalarFor<R>>(self, scalar: S, round: Round) -> Result<Self, MoneyError>;
     pub fn checked_div<S: ScalarFor<R>>(self, scalar: S, round: Round) -> Result<Self, MoneyError>;
-
-    /// `checked_mul(scalar, Round::Unnecessary)`.
-    pub fn checked_mul_exact<S: ScalarFor<R>>(self, scalar: S) -> Result<Self, MoneyError>;
 }
 ```
 
-`checked_mul_exact` is the right call for quantities and for rates that are required to land on the store's lattice. `checked_mul` with an explicit mode is the right call for tax and FX.
+`Mul` for `i64` (and for `Decimal` on `Dec`) is exact-or-panic: use it for integer quantities and rates that must land on the store lattice. `checked_mul` with an explicit mode is the right call for tax and FX.
 
 | Scalar | Multiply | Divide | Notes |
 |---|---|---|---|
@@ -481,13 +476,14 @@ let line = price * 3;                           // USD 59.97, or panic on overfl
 let total = line.checked_add(price)?;
 ```
 
-`from_minor` and `minor` are `const` on `Minor<i64>` and `Minor<i128>`. So are `zero`, `checked_add`, `checked_sub`, and `checked_neg` for those stores, as inherent methods. `Minor<i64>::from_major` is `Currency::major_to_minor`. `Minor<i128>::from_major` multiplies in `i128`, so a product that does not fit in `i64` still succeeds when it fits in `i128`.
+`from_minor`, `from_raw`, and `raw` are `const` on every store. So are `zero`, `checked_add`, `checked_sub`, and `checked_neg` for `Minor<i64>` and `Minor<i128>`, as inherent methods. `Minor<i64>::from_major` is `Currency::major_to_minor`. `Minor<i128>::from_major` multiplies in `i128`, so a product that does not fit in `i64` still succeeds when it fits in `i128`.
 
 ```rust
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
     pub const fn zero() -> Self;
     pub const fn from_minor(minor: i64) -> Self;
-    pub const fn minor(self) -> i64;
+    pub const fn from_raw(raw: i64) -> Self;
+    pub const fn raw(self) -> i64;
     pub const fn from_major(major: i64) -> Self;
     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError>;
 }
@@ -590,7 +586,7 @@ Serde, behind the `serde` feature, writes a currency code and the amount at the 
 
 Deserialization accepts that string only when the fractional length is exactly the destination scale. `"123.5"` and `"123.500"` do not decode into a scale-2 store. That is `InvalidAmount`. Digits are not rounded to make them fit. `Dec` is the exception that adopts the string's scale, because that scale is the storage.
 
-`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::new(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`).
+`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`).
 
 The `currency` field is resolved with `Currency::find`. Into `Money<C, _>` the found currency must be `C::INFO`, so `"usd"` matches `Usd` and `"EUR"` does not. Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
 
@@ -663,7 +659,7 @@ Core is `no_std`. `alloc` turns on `Vec` split/allocate. `iso` is only a list of
 
 Each phase is independently testable and does not add a type that a later phase would have to break.
 
-**0. Layout and minor units.** `Currency` (code and scale only), `StaticCurrency`, `BrandedCurrency`, `CurrencyGuard::bind` on `karats::generativity::make_guard!`, `Money`, `AnyMoney`, `define_currency!(Usd, "USD", 2)`, `Minor<i64>`, `Minor<i128>`. `from_minor` and `zero` for static markers. The same constructors for a brand exist only on the guard. `Money::raw()` and `Minor::minor()` expose the stored integer; `Currency::scale()` is the decimal places. `scale` is not named `minor_units` anywhere in the public API. `try_into_static`, `try_adopt`, `try_brand`. `AnyMoney::checked_neg`, `checked_add`, and `checked_sub`. Compile-fail tests: `Usd` plus `Eur`, two different brands added, `Minor<i64>` plus `Minor<i128>`, `BrandedCurrency` constructed outside the guard. Const assertions: `size_of::<Usd>() == 0`, `size_of::<Money<Usd, Minor<i64>>>()` and `size_of::<Money<BrandedCurrency, Minor<i64>>>()` equal `size_of::<i64>()`, `Money` is `transparent`. `Usd::INFO.scale() == 2`. `Currency::find("usd")` is that same entry. `Currency::find("NOPE")` is `InvalidCurrency`. `AnyMoney` add of USD and EUR, and `try_adopt` across those codes, return `CurrencyMismatch`. Overflow at `i64::MAX`. The default container is `i64`. `i32` cents stop near $21,474,836.47.
+**0. Layout and minor units.** `Currency` (code and scale only), `StaticCurrency`, `BrandedCurrency`, `CurrencyGuard::bind` on `karats::generativity::make_guard!`, `Money`, `AnyMoney`, `define_currency!(Usd, "USD", 2)`, `Minor<i64>`, `Minor<i128>`. `from_minor` and `zero` for static markers. The same constructors for a brand exist only on the guard. `Money::raw()` exposes the store value (`i64`, `i128`, or `Decimal`); `Currency::scale()` is the decimal places. `scale` is not named `minor_units` anywhere in the public API. `try_into_static`, `try_adopt`, `try_brand`. `AnyMoney::checked_neg`, `checked_add`, and `checked_sub`. Compile-fail tests: `Usd` plus `Eur`, two different brands added, `Minor<i64>` plus `Minor<i128>`, `BrandedCurrency` constructed outside the guard. Const assertions: `size_of::<Usd>() == 0`, `size_of::<Money<Usd, Minor<i64>>>()` and `size_of::<Money<BrandedCurrency, Minor<i64>>>()` equal `size_of::<i64>()`, `Money` is `transparent`. `Usd::INFO.scale() == 2`. `Currency::find("usd")` is that same entry. `Currency::find("NOPE")` is `InvalidCurrency`. `AnyMoney` add of USD and EUR, and `try_adopt` across those codes, return `CurrencyMismatch`. Overflow at `i64::MAX`. The default container is `i64`. `i32` cents stop near $21,474,836.47.
 
 **1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScalarFor` for `i64`. `checked_div`, `checked_mul`, strict `Mul` on both sides (`3 * price`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
 
@@ -682,7 +678,7 @@ Each phase is independently testable and does not add a type that a later phase 
 - The rounding table is exhaustive for the six values above, at scales 0, 2, and 3, for every mode. A second oracle is `BigDecimal` or Python `decimal` with the matching `ROUND_*` constant, used from a dev-only test, not as a dependency of the library.
 - `checked_add` commutes when both sides succeed.
 - `checked_sub` then `checked_add` is the identity when neither overflows.
-- `checked_mul_exact` then `checked_div` with `Round::Unnecessary` is the identity when the amount is divisible.
+- `*` with an integer scalar then `checked_div` with `Round::Unnecessary` is the identity when the amount is divisible.
 - Split and allocate sum to the input, including negatives and a zero weight.
 - `size_of` and `align_of` match `Raw` for every store.
 - Compile-fail: cross-currency add, add across two `make_guard!` brands, cross-store add, `money * money`, `money / money`, scalar `Div`, a branded `from_minor`, `from_major`, or `from_raw` that does not go through the guard, `define_currency!` with scale 16, `Serialize` on `BrandedCurrency`.

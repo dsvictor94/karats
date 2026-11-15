@@ -84,10 +84,6 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
             None => Err(MoneyError::Overflow),
         }
     }
-    pub const fn minor(self) -> i64 {
-        self.raw
-    }
-
     #[must_use]
     /// # Errors
     ///
@@ -152,17 +148,6 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
         S: ScalarFor<Minor<i64>>,
     {
         S::div(self.raw, scalar, round).map(Self::new_raw)
-    }
-    /// [`Self::checked_mul`] with [`Round::Unnecessary`].
-    #[must_use]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product is not exact.
-    pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
-    where
-        S: ScalarFor<Minor<i64>>,
-    {
-        self.checked_mul(scalar, Round::Unnecessary)
     }
 
     #[must_use]
@@ -231,7 +216,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
-        Self::new(currency, minor)
+        Self::from_raw(currency, minor)
     }
 
     /// # Panics
@@ -239,7 +224,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Panics when the scaled major does not fit in `i64` (same as [`Money::from_major`]).
     pub const fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         match currency.major_to_minor(major) {
-            Some(minor) => Self::new(currency, minor),
+            Some(minor) => Self::from_raw(currency, minor),
             None => panic!("money from_major overflowed"),
         }
     }
@@ -256,7 +241,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         round: Round,
     ) -> Result<Self, MoneyError> {
         let minor = currency.parse(amount, round)?;
-        Ok(Self::new(currency, minor))
+        Ok(Self::from_raw(currency, minor))
     }
 
     #[cfg(feature = "alloc")]
@@ -338,15 +323,6 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             currency: self.currency,
             raw,
         })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
-    pub fn checked_mul_exact<S: ScalarFor<Minor<i64>>>(
-        &self,
-        scalar: S,
-    ) -> Result<Self, MoneyError> {
-        self.checked_mul(scalar, Round::Unnecessary)
     }
     /// # Errors
     ///
@@ -469,7 +445,7 @@ impl<C: CurrencyKind> Mul<i64> for Money<C, Minor<i64>> {
     ///
     /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: i64) -> Self {
-        crate::error::expect_mul_exact(self.checked_mul_exact(rhs))
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
     }
 }
 
@@ -479,7 +455,7 @@ impl<C: CurrencyKind> Mul<Money<C, Minor<i64>>> for i64 {
     ///
     /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Money<C, Minor<i64>>) -> Money<C, Minor<i64>> {
-        crate::error::expect_mul_exact(rhs.checked_mul_exact(self))
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
     }
 }
 
@@ -585,7 +561,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Widens to [`Minor<i128>`](crate::Minor).
     pub fn to_minor_i128(self) -> AnyMoney<'a, Minor<i128>> {
-        AnyMoney::new(self.currency, i128::from(self.raw))
+        AnyMoney::from_raw(self.currency, i128::from(self.raw))
     }
 
     /// # Errors
@@ -602,7 +578,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             u32::from(SCALE),
             round,
         )?;
-        Ok(AnyMoney::new(self.currency, wide))
+        Ok(AnyMoney::from_raw(self.currency, wide))
     }
 
     /// # Errors
@@ -619,7 +595,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             u32::from(SCALE),
             round,
         )?;
-        Ok(AnyMoney::new(self.currency, raw))
+        Ok(AnyMoney::from_raw(self.currency, raw))
     }
 
     #[cfg(feature = "decimal")]
@@ -634,7 +610,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             u32::from(self.currency.scale()),
             round,
         )?;
-        Ok(AnyMoney::new(self.currency, raw))
+        Ok(AnyMoney::from_raw(self.currency, raw))
     }
 }
 
@@ -666,10 +642,6 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
             None => Err(MoneyError::Overflow),
         }
     }
-    pub const fn minor(self) -> i128 {
-        self.raw
-    }
-
     /// # Errors
     ///
     /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero.
@@ -730,16 +702,6 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
         S: ScalarFor<Minor<i128>>,
     {
         S::div(self.raw, scalar, round).map(Self::new_raw)
-    }
-    /// [`Self::checked_mul`] with [`Round::Unnecessary`].
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product is not exact.
-    pub fn checked_mul_exact<S>(self, scalar: S) -> Result<Self, MoneyError>
-    where
-        S: ScalarFor<Minor<i128>>,
-    {
-        self.checked_mul(scalar, Round::Unnecessary)
     }
 
     /// # Errors
@@ -804,12 +766,12 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
-        Self::new(currency, minor as i128)
+        Self::from_raw(currency, minor as i128)
     }
 
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let factor = crate::pow10::pow10_i128(currency.scale() as u32).unwrap();
-        Self::new(currency, (major as i128) * factor)
+        Self::from_raw(currency, (major as i128) * factor)
     }
 
     /// # Errors
@@ -824,7 +786,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         round: Round,
     ) -> Result<Self, MoneyError> {
         let minor = currency.parse_minor_i128(amount, round)?;
-        Ok(Self::new(currency, minor))
+        Ok(Self::from_raw(currency, minor))
     }
 
     #[cfg(feature = "alloc")]
@@ -906,15 +868,6 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             currency: self.currency,
             raw,
         })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
-    pub fn checked_mul_exact<S: ScalarFor<Minor<i128>>>(
-        &self,
-        scalar: S,
-    ) -> Result<Self, MoneyError> {
-        self.checked_mul(scalar, Round::Unnecessary)
     }
     /// # Errors
     ///
@@ -1037,7 +990,7 @@ impl<C: CurrencyKind> Mul<i64> for Money<C, Minor<i128>> {
     ///
     /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: i64) -> Self {
-        crate::error::expect_mul_exact(self.checked_mul_exact(rhs))
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
     }
 }
 
@@ -1047,7 +1000,7 @@ impl<C: CurrencyKind> Mul<Money<C, Minor<i128>>> for i64 {
     ///
     /// Panics when the product is not exact or does not fit.
     fn mul(self, rhs: Money<C, Minor<i128>>) -> Money<C, Minor<i128>> {
-        crate::error::expect_mul_exact(rhs.checked_mul_exact(self))
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
     }
 }
 
@@ -1147,7 +1100,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     ///
     /// Returns [`MoneyError::Overflow`] when the value does not fit in `i64`.
     pub fn to_minor_i64(self) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
-        Ok(AnyMoney::new(
+        Ok(AnyMoney::from_raw(
             self.currency,
             i64::try_from(self.raw).map_err(|_| MoneyError::Overflow)?,
         ))
@@ -1168,7 +1121,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             round,
         )?)
         .map_err(|_| MoneyError::Overflow)?;
-        Ok(AnyMoney::new(self.currency, wide))
+        Ok(AnyMoney::from_raw(self.currency, wide))
     }
 
     /// # Errors
@@ -1185,7 +1138,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             u32::from(SCALE),
             round,
         )?;
-        Ok(AnyMoney::new(self.currency, raw))
+        Ok(AnyMoney::from_raw(self.currency, raw))
     }
 
     #[cfg(feature = "decimal")]
@@ -1197,7 +1150,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
         let raw =
             crate::scalar::decimal_from_i128(self.raw, u32::from(self.currency.scale()), round)?;
-        Ok(AnyMoney::new(self.currency, raw))
+        Ok(AnyMoney::from_raw(self.currency, raw))
     }
 }
 
@@ -1222,7 +1175,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
-        C::INFO.format_minor(self.minor())
+        C::INFO.format_minor(self.raw())
     }
 
     /// # Panics
@@ -1258,7 +1211,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(self.minor(), u32::from(C::INFO.scale()))
+        crate::format::format_scaled(self.raw(), u32::from(C::INFO.scale()))
     }
 
     pub const fn from_major(major: i64) -> Self {
@@ -1315,6 +1268,6 @@ impl FromStr for AnyMoney<'_, Minor<i128>> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
         let minor = format::parse_i128(amount, u32::from(currency.scale()), Round::Unnecessary)?;
-        Ok(Self::new(currency, minor))
+        Ok(Self::from_raw(currency, minor))
     }
 }
