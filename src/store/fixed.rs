@@ -525,9 +525,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
         )?;
         Ok(Money::new_raw(raw))
     }
-}
 
-impl<C: CurrencyKind, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -1082,9 +1080,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
             crate::cast::rescale_i128(self.raw, u32::from(SRC), u32::from(C::INFO.scale()), round)?;
         Ok(Money::new_raw(raw))
     }
-}
 
-impl<C: CurrencyKind, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion

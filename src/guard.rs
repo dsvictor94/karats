@@ -553,20 +553,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
     /// does not fit or is inexact for the given [`Round`].
-    pub fn rescale<const TO: u8>(
-        &self,
-        money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
-        round: Round,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, TO>>, MoneyError> {
-        let _ = self;
-        let raw = crate::cast::rescale_i64(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
-        Ok(Money::new_raw(raw))
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
@@ -721,20 +707,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
             u32::from(self.currency.scale()),
             round,
         )?;
-        Ok(Money::new_raw(raw))
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
-    pub fn rescale<const TO: u8>(
-        &self,
-        money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
-        round: Round,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
-        let _ = self;
-        let raw = crate::cast::rescale_i128(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
         Ok(Money::new_raw(raw))
     }
 

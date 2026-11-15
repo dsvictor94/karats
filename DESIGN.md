@@ -199,7 +199,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
 
 `from_raw`, `zero`, and `from_major` (on the default `Minor<i64>` guard) mint branded amounts. They are not on `BrandedCurrency` as `StaticCurrency`, and `BrandedCurrency` has no public constructor, so `Money::<BrandedCurrency<'static>>::from_minor(...)` is not a value anyone can build. `Money::try_sum` and `Iterator::sum` remain only for `Money<C: StaticCurrency, R>`. On a brand, each store's `CurrencyGuard<'_, '_, R>` exposes `try_sum` and `sum` that fold with `checked_add`; an empty iterator is that guard's `zero`. A forged `'static` brand would otherwise add with no currency behind it.
 
-Each store has its own guard impl: `parse` and `to_*` mirror static `Money`, using the guard's `Currency` for scale where `C::INFO` would sit on a marker. Switch stores with `with_store`.
+Each store has its own guard impl: `parse` and `to_*` mirror static `Money`, using the guard's `Currency` for scale where `C::INFO` would sit on a marker. Branded `Fixed` scale changes use `money.rescale::<TO>(round)` on the value (`C: CurrencyKind`), not a guard method. Switch stores with `with_store`.
 
 Arithmetic on `Money<BrandedCurrency<'id>, R>` does not consult the guard. Two amounts of the same `'id` were minted or adopted by the same brand, so they share a code and a scale. `+` is a compile error across two brands. The check that two runtime currencies are the same currency happens once, in `try_adopt`, `try_brand`, `try_from_static`, or `try_into_static`, and compares code and scale. A mismatch is `CurrencyMismatch`. After `Ok`, the compiler carries the proof.
 
@@ -357,11 +357,13 @@ fn to_fixed_i128<const SCALE: u8>(self, round: Round) -> Result<Money<C, Fixed<i
 
 `to_minor_i128` from `Minor<i64>` and `to_minor_i64` from `Minor<i128>` widen or narrow without a `Round`. `Fixed<i64, SRC>` has no `to_fixed_i64`; change scale with `rescale`.
 
-`rescale` on `Fixed` is the same rule with both scales visible:
+`rescale` on `Fixed` changes the fixed scale at the same integer width (`C: CurrencyKind`):
 
 ```rust
 fn rescale<const TO: u8>(self, round: Round) -> Result<Money<C, Fixed<I, TO>>, MoneyError>;
 ```
+
+All other store changes (`to_minor_*`, cross-width `to_fixed_*`, `to_dec`) are on `Money<C: StaticCurrency, _>` and on matching `CurrencyGuard` methods for brands.
 
 ## Rounding
 
@@ -437,7 +439,7 @@ Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native 
 
 ## Money with money
 
-Same marker, same store. Different stores are a compile error until the caller casts. The bound is `CurrencyKind`, so a branded amount adds, subtracts, and divides by a scalar the same way `Money<Usd, _>` does. `from_major`, `try_sum`, and `to_*` that need the currency scale stay on `StaticCurrency` for markers, and on `CurrencyGuard` per store for brands.
+Same marker, same store. Different stores are a compile error until the caller casts. The bound is `CurrencyKind`, so a branded amount adds, subtracts, and divides by a scalar the same way `Money<Usd, _>` does. `from_major`, `try_sum`, and all `to_*` on static `Money` require `StaticCurrency` (they read `C::INFO` for currency scale); branded casts use `CurrencyGuard::to_*` per store. `Fixed::rescale` is `CurrencyKind` on the value itself.
 
 ```rust
 impl<C: CurrencyKind, R: Store> Money<C, R> {
