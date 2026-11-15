@@ -215,6 +215,11 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
+    /// Zero in `currency`.
+    pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
+        Self::from_raw(currency, 0)
+    }
+
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor)
     }
@@ -300,7 +305,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
+    /// does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S: ScalarFor<Minor<i64>>>(
         &self,
         scalar: S,
@@ -313,7 +319,9 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S: ScalarFor<Minor<i64>>>(
         &self,
         scalar: S,
@@ -336,6 +344,34 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         })
     }
 
+    /// True when the minor count is zero.
+    pub fn is_zero(&self) -> bool {
+        self.raw == 0
+    }
+    /// True when the minor count is positive.
+    pub fn is_positive(&self) -> bool {
+        self.raw > 0
+    }
+    /// True when the minor count is negative.
+    pub fn is_negative(&self) -> bool {
+        self.raw < 0
+    }
+    /// Returns `-1`, `0`, or `1` according to the sign of the minor count.
+    pub fn signum(&self) -> i8 {
+        self.raw.signum() as i8
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_abs(&self) -> Result<Self, MoneyError> {
+        self.raw
+            .checked_abs()
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
+    }
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
@@ -380,6 +416,37 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         })
     }
 
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    pub fn split_vec(&self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; n];
+        split::split_i64(self.raw, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
+    pub fn allocate_vec(
+        &self,
+        weights: &[u32],
+    ) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; weights.len()];
+        split::allocate_i64(self.raw, weights, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
     /// # Errors
@@ -406,6 +473,45 @@ impl fmt::Display for AnyMoney<'_, Minor<i64>> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(i128::from(self.raw), u32::from(self.currency.scale()), f)
+    }
+}
+
+impl<'a> Neg for AnyMoney<'a, Minor<i64>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
+    fn neg(self) -> Self {
+        Self::checked_neg(&self).expect("money negation overflowed")
+    }
+}
+
+impl<'a> Mul<i64> for AnyMoney<'a, Minor<i64>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<AnyMoney<'a, Minor<i64>>> for i64 {
+    type Output = AnyMoney<'a, Minor<i64>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Minor<i64>>) -> AnyMoney<'a, Minor<i64>> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a> MulAssign<i64> for AnyMoney<'a, Minor<i64>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
     }
 }
 
@@ -472,6 +578,9 @@ impl<C: CurrencyKind> SubAssign for Money<C, Minor<i64>> {
 }
 
 impl<C: CurrencyKind> MulAssign<i64> for Money<C, Minor<i64>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
@@ -765,6 +874,11 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
+    /// Zero in `currency`.
+    pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
+        Self::from_raw(currency, 0)
+    }
+
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor as i128)
     }
@@ -845,7 +959,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
+    /// does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S: ScalarFor<Minor<i128>>>(
         &self,
         scalar: S,
@@ -858,7 +973,9 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S: ScalarFor<Minor<i128>>>(
         &self,
         scalar: S,
@@ -881,6 +998,34 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         })
     }
 
+    /// True when the minor count is zero.
+    pub fn is_zero(&self) -> bool {
+        self.raw == 0
+    }
+    /// True when the minor count is positive.
+    pub fn is_positive(&self) -> bool {
+        self.raw > 0
+    }
+    /// True when the minor count is negative.
+    pub fn is_negative(&self) -> bool {
+        self.raw < 0
+    }
+    /// Returns `-1`, `0`, or `1` according to the sign of the minor count.
+    pub fn signum(&self) -> i8 {
+        self.raw.signum() as i8
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_abs(&self) -> Result<Self, MoneyError> {
+        self.raw
+            .checked_abs()
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
+    }
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
@@ -925,6 +1070,37 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         })
     }
 
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    pub fn split_vec(&self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; n];
+        split::split_i128(self.raw, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
+    pub fn allocate_vec(
+        &self,
+        weights: &[u32],
+    ) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; weights.len()];
+        split::allocate_i128(self.raw, weights, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
     /// # Errors
@@ -951,6 +1127,45 @@ impl fmt::Display for AnyMoney<'_, Minor<i128>> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(self.raw, u32::from(self.currency.scale()), f)
+    }
+}
+
+impl<'a> Neg for AnyMoney<'a, Minor<i128>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
+    fn neg(self) -> Self {
+        Self::checked_neg(&self).expect("money negation overflowed")
+    }
+}
+
+impl<'a> Mul<i64> for AnyMoney<'a, Minor<i128>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<AnyMoney<'a, Minor<i128>>> for i64 {
+    type Output = AnyMoney<'a, Minor<i128>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Minor<i128>>) -> AnyMoney<'a, Minor<i128>> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a> MulAssign<i64> for AnyMoney<'a, Minor<i128>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
     }
 }
 
@@ -1017,6 +1232,9 @@ impl<C: CurrencyKind> SubAssign for Money<C, Minor<i128>> {
 }
 
 impl<C: CurrencyKind> MulAssign<i64> for Money<C, Minor<i128>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
@@ -1155,6 +1373,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
+    /// Zero in `C`.
     pub const fn zero() -> Self {
         Self::new_raw(0)
     }
@@ -1190,6 +1409,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
+    /// Zero in `C`.
     pub const fn zero() -> Self {
         Self::new_raw(0)
     }
