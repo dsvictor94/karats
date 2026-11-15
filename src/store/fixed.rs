@@ -200,6 +200,7 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i64, SC
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
+    /// Zero in `currency`.
     pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
@@ -304,7 +305,8 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
+    /// does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S: ScalarFor<Fixed<i64, SCALE>>>(
         &self,
         scalar: S,
@@ -317,7 +319,9 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S: ScalarFor<Fixed<i64, SCALE>>>(
         &self,
         scalar: S,
@@ -340,12 +344,15 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
         })
     }
 
+    /// True when the fixed count is zero.
     pub fn is_zero(&self) -> bool {
         self.raw == 0
     }
+    /// True when the fixed count is positive.
     pub fn is_positive(&self) -> bool {
         self.raw > 0
     }
+    /// True when the fixed count is negative.
     pub fn is_negative(&self) -> bool {
         self.raw < 0
     }
@@ -417,6 +424,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     }
 
     #[cfg(feature = "alloc")]
+    #[must_use]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     /// # Errors
     ///
@@ -429,6 +437,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     }
 
     #[cfg(feature = "alloc")]
+    #[must_use]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     /// # Errors
     ///
@@ -505,6 +514,9 @@ impl<'a, const SCALE: u8> Mul<AnyMoney<'a, Fixed<i64, SCALE>>> for i64 {
 }
 
 impl<'a, const SCALE: u8> MulAssign<i64> for AnyMoney<'a, Fixed<i64, SCALE>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
@@ -573,6 +585,9 @@ impl<C: CurrencyKind, const SCALE: u8> SubAssign for Money<C, Fixed<i64, SCALE>>
 }
 
 impl<C: CurrencyKind, const SCALE: u8> MulAssign<i64> for Money<C, Fixed<i64, SCALE>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
@@ -839,6 +854,7 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i128, S
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
+    /// Zero in `currency`.
     pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
@@ -943,7 +959,8 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
+    /// does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S: ScalarFor<Fixed<i128, SCALE>>>(
         &self,
         scalar: S,
@@ -956,7 +973,9 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S: ScalarFor<Fixed<i128, SCALE>>>(
         &self,
         scalar: S,
@@ -979,12 +998,15 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
         })
     }
 
+    /// True when the fixed count is zero.
     pub fn is_zero(&self) -> bool {
         self.raw == 0
     }
+    /// True when the fixed count is positive.
     pub fn is_positive(&self) -> bool {
         self.raw > 0
     }
+    /// True when the fixed count is negative.
     pub fn is_negative(&self) -> bool {
         self.raw < 0
     }
@@ -1059,6 +1081,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     }
 
     #[cfg(feature = "alloc")]
+    #[must_use]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     /// # Errors
     ///
@@ -1071,6 +1094,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     }
 
     #[cfg(feature = "alloc")]
+    #[must_use]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     /// # Errors
     ///
@@ -1147,6 +1171,9 @@ impl<'a, const SCALE: u8> Mul<AnyMoney<'a, Fixed<i128, SCALE>>> for i64 {
 }
 
 impl<'a, const SCALE: u8> MulAssign<i64> for AnyMoney<'a, Fixed<i128, SCALE>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
@@ -1215,6 +1242,9 @@ impl<C: CurrencyKind, const SCALE: u8> SubAssign for Money<C, Fixed<i128, SCALE>
 }
 
 impl<C: CurrencyKind, const SCALE: u8> MulAssign<i64> for Money<C, Fixed<i128, SCALE>> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
@@ -1370,6 +1400,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
 }
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
+    /// Zero in `C`.
     pub const fn zero() -> Self {
         Self::new_raw(0)
     }
@@ -1436,6 +1467,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
 }
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
+    /// Zero in `C`.
     pub const fn zero() -> Self {
         Self::new_raw(0)
     }

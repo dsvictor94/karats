@@ -151,6 +151,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
+    /// Zero in `currency`.
     pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, Decimal::ZERO)
     }
@@ -237,7 +238,8 @@ impl<'a> AnyMoney<'a, Dec> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
+    /// does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S: ScalarFor<Dec>>(
         &self,
         scalar: S,
@@ -250,7 +252,9 @@ impl<'a> AnyMoney<'a, Dec> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S: ScalarFor<Dec>>(
         &self,
         scalar: S,
@@ -273,12 +277,15 @@ impl<'a> AnyMoney<'a, Dec> {
         })
     }
 
+    /// True when the decimal value is zero.
     pub fn is_zero(&self) -> bool {
         self.raw.is_zero()
     }
+    /// True when the decimal value is positive.
     pub fn is_positive(&self) -> bool {
         !self.raw.is_zero() && !self.raw.is_sign_negative()
     }
+    /// True when the decimal value is negative.
     pub fn is_negative(&self) -> bool {
         !self.raw.is_zero() && self.raw.is_sign_negative()
     }
@@ -340,6 +347,9 @@ impl<'a> Neg for AnyMoney<'a, Dec> {
     }
 }
 
+// `*` is the exact product. It panics when that product's coefficient does not
+// fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
+// digit. Callers who want a rounded result use `checked_mul`.
 impl<'a> Mul<i64> for AnyMoney<'a, Dec> {
     type Output = Self;
     /// # Panics
@@ -381,12 +391,18 @@ impl<'a> Mul<AnyMoney<'a, Dec>> for Decimal {
 }
 
 impl<'a> MulAssign<i64> for AnyMoney<'a, Dec> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
 }
 
 impl<'a> MulAssign<Decimal> for AnyMoney<'a, Dec> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: Decimal) {
         *self = *self * rhs;
     }
@@ -478,12 +494,18 @@ impl<C: CurrencyKind> SubAssign for Money<C, Dec> {
 }
 
 impl<C: CurrencyKind> MulAssign<i64> for Money<C, Dec> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: i64) {
         *self = *self * rhs;
     }
 }
 
 impl<C: CurrencyKind> MulAssign<Decimal> for Money<C, Dec> {
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
     fn mul_assign(&mut self, rhs: Decimal) {
         *self = *self * rhs;
     }
@@ -499,6 +521,7 @@ impl<C: StaticCurrency> Sum for Money<C, Dec> {
 }
 
 impl<C: StaticCurrency> Money<C, Dec> {
+    /// Zero in `C`.
     #[must_use]
     pub const fn zero() -> Self {
         Self::new_raw(Decimal::ZERO)

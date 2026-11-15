@@ -240,40 +240,19 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
     raw: R::Raw,
 }
 
-// Per store `R`: `zero(currency)`, `from_minor`, `from_major`, `parse`, `format` (feature alloc),
-// the checked arithmetic above, sign and abs helpers,
-// `Neg`, split/allocate (`split_vec` / `allocate_vec` behind `alloc` on integer stores; not on `Dec`),
-// and on `Fixed<_, SCALE>` only, `rescale::<TO>`.
-impl<'a, R: Store> AnyMoney<'a, R> {
-    pub fn currency(&self) -> Currency<'a>;
-    pub fn raw(self) -> R::Raw;
-
-    /// Same code and same scale.
-    pub fn try_into_static<C: StaticCurrency>(&self) -> Result<Money<C, R>, MoneyError>;
-
-    pub fn checked_neg(&self) -> Result<Self, MoneyError>;
-    pub fn checked_add(&self, rhs: &AnyMoney<'_, R>) -> Result<Self, MoneyError>;
-    pub fn checked_sub(&self, rhs: &AnyMoney<'_, R>) -> Result<Self, MoneyError>;
-    pub fn checked_mul<S: ScalarFor<R>>(&self, scalar: S, round: Round) -> Result<Self, MoneyError>;
-    pub fn checked_div<S: ScalarFor<R>>(&self, scalar: S, round: Round) -> Result<Self, MoneyError>;
-    pub fn checked_rem(&self, rhs: &AnyMoney<'_, R>) -> Result<Self, MoneyError>;
-
-    pub fn is_zero(&self) -> bool;
-    pub fn is_positive(&self) -> bool;
-    pub fn is_negative(&self) -> bool;
-    pub fn signum(&self) -> i8;
-    pub fn checked_abs(&self) -> Result<Self, MoneyError>;
-
-    /// Every item must match `currency`. An empty iterator is zero in that currency.
-    pub fn try_sum(
-        currency: Currency<'a>,
-        iter: impl IntoIterator<Item = AnyMoney<'_, R>>,
-    ) -> Result<Self, MoneyError>;
-
-    pub fn split_array<const N: usize>(&self) -> Result<[Self; N], MoneyError>;
-    pub fn split_into(&self, out: &mut [Self]) -> Result<(), MoneyError>;
-    pub fn allocate_into(&self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError>;
+// One `impl` per store (`Minor<i64>`, `Minor<i128>`, `Fixed<_, SCALE>`, `Dec`), not a generic `R: Store`.
+impl<'a> AnyMoney<'a, Minor<i64>> {
+    pub const fn zero(currency: Currency<'a>) -> Self;
+    // … `from_minor`, `from_major`, `parse`, `format` (feature alloc), checked arithmetic,
+    // sign/abs helpers, `Neg`, `Mul<i64>` / `MulAssign<i64>`, `PartialOrd` (on the struct) …
+    pub fn try_into_static<C: StaticCurrency>(self) -> Result<Money<C, Minor<i64>>, MoneyError>;
+    #[cfg(feature = "alloc")]
+    pub fn split_vec(&self, n: usize) -> Result<Vec<Self>, MoneyError>;
+    #[cfg(feature = "alloc")]
+    pub fn allocate_vec(&self, weights: &[u32]) -> Result<Vec<Self>, MoneyError>;
 }
+// Same surface on `Minor<i128>` and `Fixed<_, SCALE>`; `Fixed` adds `rescale::<TO>`.
+// `Dec` has `zero`, scalar `Mul` (`i64` and `Decimal`), no `split_vec` / `allocate_vec`.
 ```
 
 `Eq` compares code, scale, and the raw value. `PartialOrd` compares the raw amount when currencies match and returns `None` on a mismatch (there is no `Ord`). `Hash` covers the code and the scale. Every operation that takes a second `AnyMoney` compares code and scale and returns `CurrencyMismatch` when they differ. That is `checked_add`, `checked_sub`, `checked_rem`, and `try_sum`. Scalar multiply and divide, negation, split, and allocate have only one currency, so they copy it onto the result. `to_minor_*` reads that currency's scale. `AnyMoney` does not implement `allocate` on `Dec` (variable decimal scale).

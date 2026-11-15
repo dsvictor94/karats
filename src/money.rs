@@ -154,6 +154,9 @@ pub(crate) fn raw_slice_mut<C: CurrencyKind, R: Store>(slice: &mut [Money<C, R>]
 ///
 /// There is no `+` operator. A mismatch is a [`MoneyError::CurrencyMismatch`],
 /// which only `Result` can carry.
+///
+/// [`PartialOrd`] compares the raw amount when [`currency`](Self::currency) matches
+/// (same code and scale) and returns `None` on a mismatch. There is no [`Ord`].
 #[derive(Clone, Copy, Debug)]
 pub struct AnyMoney<'a, R: Store = Minor<i64>> {
     pub(crate) currency: Currency<'a>,
