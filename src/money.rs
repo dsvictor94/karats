@@ -33,9 +33,9 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
         }
     }
 
-    /// Stored raw amount for store `R` (subunit count for [`Minor`], scaled
-    /// integer for [`Fixed`](crate::Fixed), [`Decimal`](rust_decimal::Decimal)
-    /// for [`Dec`](crate::Dec)).
+    /// Stored raw amount for store `R`: subunit count for [`Minor`], scaled
+    /// integer for [`Fixed`](crate::Fixed); with the `decimal` feature, `Dec` uses
+    /// `rust_decimal::Decimal`.
     pub const fn raw(self) -> R::Raw {
         self.raw
     }
