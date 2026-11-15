@@ -367,34 +367,6 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
     /// # Errors
     ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
-    pub fn min(&self, other: &Self) -> Result<Self, MoneyError> {
-        self.same(other)?;
-        Ok(if self.raw <= other.raw { *self } else { *other })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
-    pub fn max(&self, other: &Self) -> Result<Self, MoneyError> {
-        self.same(other)?;
-        Ok(if self.raw >= other.raw { *self } else { *other })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when any currency differs.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max` (same as [`Money::clamp`]).
-    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError> {
-        self.same(min)?;
-        self.same(max)?;
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min)?.min(max)
-    }
-
-    /// # Errors
-    ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
     pub fn split_array<const N: usize>(&self) -> Result<[Self; N], MoneyError> {
         let mut raw = [0; N];
@@ -1006,34 +978,6 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             })
             .ok_or(MoneyError::Overflow)
     }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
-    pub fn min(&self, other: &Self) -> Result<Self, MoneyError> {
-        self.same(other)?;
-        Ok(if self.raw <= other.raw { *self } else { *other })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
-    pub fn max(&self, other: &Self) -> Result<Self, MoneyError> {
-        self.same(other)?;
-        Ok(if self.raw >= other.raw { *self } else { *other })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when any currency differs.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max` (same as [`Money::clamp`]).
-    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError> {
-        self.same(min)?;
-        self.same(max)?;
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min)?.min(max)
-    }
-
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.

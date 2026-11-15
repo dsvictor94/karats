@@ -241,7 +241,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 }
 
 // Per store `R`: `zero(currency)`, `from_minor`, `from_major`, `parse`, `format` (feature alloc),
-// the checked arithmetic above, sign and abs helpers, `min` / `max` / `clamp` (currency match required),
+// the checked arithmetic above, sign and abs helpers,
 // `Neg`, split/allocate (`split_vec` / `allocate_vec` behind `alloc` on integer stores; not on `Dec`),
 // and on `Fixed<_, SCALE>` only, `rescale::<TO>`.
 impl<'a, R: Store> AnyMoney<'a, R> {
@@ -263,9 +263,6 @@ impl<'a, R: Store> AnyMoney<'a, R> {
     pub fn is_negative(&self) -> bool;
     pub fn signum(&self) -> i8;
     pub fn checked_abs(&self) -> Result<Self, MoneyError>;
-    pub fn min(&self, other: &Self) -> Result<Self, MoneyError>;
-    pub fn max(&self, other: &Self) -> Result<Self, MoneyError>;
-    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError>;
 
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     pub fn try_sum(
@@ -279,7 +276,7 @@ impl<'a, R: Store> AnyMoney<'a, R> {
 }
 ```
 
-`Eq` compares code, scale, and the raw value. `Hash` covers the code and the scale. There is no `Ord`: `USD 100` and `EUR 100` are not ordered. Every operation that takes a second `AnyMoney` compares code and scale and returns `CurrencyMismatch` when they differ. That is `checked_add`, `checked_sub`, `checked_rem`, `try_sum`, `min`, `max`, and `clamp`. Scalar multiply and divide, negation, split, and allocate have only one currency, so they copy it onto the result. `to_minor_*` reads that currency's scale. `AnyMoney` does not implement `allocate` on `Dec` (variable decimal scale).
+`Eq` compares code, scale, and the raw value. `Hash` covers the code and the scale. There is no `Ord`: `USD 100` and `EUR 100` are not ordered. Every operation that takes a second `AnyMoney` compares code and scale and returns `CurrencyMismatch` when they differ. That is `checked_add`, `checked_sub`, `checked_rem`, and `try_sum`. Scalar multiply and divide, negation, split, and allocate have only one currency, so they copy it onto the result. `to_minor_*` reads that currency's scale. `AnyMoney` does not implement `allocate` on `Dec` (variable decimal scale).
 
 There is no `+` on `AnyMoney`. A currency mismatch must stay a `Result`. The same store is still a type error: `AnyMoney<Minor<i64>>` does not add to `AnyMoney<Minor<i128>>`.
 

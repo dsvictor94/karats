@@ -301,34 +301,6 @@ impl<'a> AnyMoney<'a, Dec> {
             raw: self.raw.abs(),
         })
     }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
-    pub fn min(&self, other: &Self) -> Result<Self, MoneyError> {
-        self.same(other)?;
-        Ok(if self.raw <= other.raw { *self } else { *other })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
-    pub fn max(&self, other: &Self) -> Result<Self, MoneyError> {
-        self.same(other)?;
-        Ok(if self.raw >= other.raw { *self } else { *other })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when any currency differs.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max` (same as [`Money::clamp`]).
-    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError> {
-        self.same(min)?;
-        self.same(max)?;
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min)?.min(max)
-    }
-
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     ///
     /// # Errors

@@ -326,12 +326,7 @@ fn anymoney_sign_split_and_rescale() {
     assert!(zero.is_zero());
     assert!(row.is_positive());
     assert_eq!(row.signum(), 1);
-    assert_eq!(row.min(&zero).unwrap().raw(), 0);
-    assert_eq!(row.max(&zero).unwrap().raw(), 100);
-    assert_eq!(row.clamp(&zero, &row).unwrap().raw(), 100);
     assert_eq!((-row).raw(), -100);
-    let eur = Money::<Eur>::from_minor(1).to_any();
-    assert_eq!(row.min(&eur), Err(MoneyError::CurrencyMismatch));
 
     let fixed = AnyMoney::<Fixed<i64, 2>>::from_minor(currency, 100);
     let tighter = fixed.rescale::<4>(Round::Unnecessary).unwrap();
