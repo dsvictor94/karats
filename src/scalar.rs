@@ -1181,7 +1181,7 @@ mod tests {
     impl CurrencyKind for Marker {}
 
     fn minor(raw: i64) -> Money<Marker, Minor<i64>> {
-        Money::from_raw(raw)
+        Money::new_raw(raw)
     }
 
     #[test]
@@ -1219,7 +1219,7 @@ mod tests {
             Err(MoneyError::Overflow)
         );
         assert_eq!(
-            Money::<Marker, Minor<i128>>::from_raw(i128::MIN)
+            Money::<Marker, Minor<i128>>::new_raw(i128::MIN)
                 .checked_div(2i64, Round::Down)
                 .unwrap()
                 .minor(),
@@ -1260,7 +1260,7 @@ mod dec_scalar_tests {
     }
 
     fn amount(mant: i128, scale: u32) -> Money<Marker, Dec> {
-        Money::from_raw(dec(mant, scale))
+        Money::new_raw(dec(mant, scale))
     }
 
     fn coeff(value: Decimal) -> (i128, u32) {

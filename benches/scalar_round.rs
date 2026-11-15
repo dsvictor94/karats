@@ -71,7 +71,7 @@ fn main() {
 
     // i128 near limits
     time_ns("i128_div_near_limit MIN/3 HalfUp", || {
-        let m = Money::<Usd, karats::Minor<i128>>::from_minor(i128::MIN);
+        let m = Money::<Usd, karats::Minor<i128>>::from_raw(i128::MIN);
         for _ in 0..ITERS {
             black_box(m.checked_div(black_box(3i64), Round::HalfUp).unwrap());
         }
@@ -105,7 +105,7 @@ fn main() {
             }
         });
         time_ns("dec_store_mul_i64", || {
-            let m = Money::<Usd, karats::Dec>::from_decimal(Decimal::new(19_99, 2));
+            let m = Money::<Usd, karats::Dec>::from_raw(Decimal::new(19_99, 2));
             for _ in 0..ITERS {
                 black_box(m.checked_mul(black_box(3i64), Round::Unnecessary).unwrap());
             }

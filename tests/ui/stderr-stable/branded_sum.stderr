@@ -1,0 +1,21 @@
+error[E0277]: the trait bound `BrandedCurrency<'static>: StaticCurrency` is not satisfied
+ --> tests/ui/branded_sum.rs:4:34
+  |
+4 |     let _ = [].into_iter().sum::<Money<BrandedCurrency<'static>, Minor<i64>>>();
+  |                            ---   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `StaticCurrency` is not implemented for `BrandedCurrency<'static>`
+  |                            |
+  |                            required by a bound introduced by this call
+  |
+  = help: the following other types implement trait `StaticCurrency`:
+            Aed
+            Afn
+            All
+            Amd
+            Ang
+            Aoa
+            Ars
+            Aud
+          and $N others
+  = note: required for `Money<BrandedCurrency<'static>>` to implement `Sum`
+note: required by a bound in `std::iter::Iterator::sum`
+ --> $RUST/core/src/iter/traits/iterator.rs

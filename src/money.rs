@@ -26,7 +26,7 @@ pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
 }
 
 impl<C: CurrencyKind, R: Store> Money<C, R> {
-    pub(crate) const fn from_raw(raw: R::Raw) -> Self {
+    pub(crate) const fn new_raw(raw: R::Raw) -> Self {
         Self {
             raw,
             _currency: PhantomData,
@@ -38,6 +38,15 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
     /// `rust_decimal::Decimal`.
     pub const fn raw(self) -> R::Raw {
         self.raw
+    }
+}
+
+impl<C: StaticCurrency, R: Store> Money<C, R> {
+    /// Infallible constructor from the store's raw representation.
+    ///
+    /// Branded amounts use [`CurrencyGuard::from_raw`](crate::CurrencyGuard::from_raw).
+    pub const fn from_raw(raw: R::Raw) -> Self {
+        Self::new_raw(raw)
     }
 }
 
@@ -124,12 +133,7 @@ where
         C::INFO
     }
 
-    /// Same as [`as_any`](Self::as_any).
-    pub fn to_any(&self) -> AnyMoney<'static, R> {
-        self.as_any()
-    }
-
-    pub fn as_any(&self) -> AnyMoney<'static, R> {
+    pub fn to_any(self) -> AnyMoney<'static, R> {
         AnyMoney {
             currency: *C::INFO,
             raw: self.raw,
@@ -172,7 +176,7 @@ impl<'a, R: Store> AnyMoney<'a, R> {
     /// # Errors
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currency does not match.
-    pub fn try_bind<C: StaticCurrency>(&self) -> Result<Money<C, R>, MoneyError> {
+    pub fn try_into_static<C: StaticCurrency>(self) -> Result<Money<C, R>, MoneyError> {
         if self.currency != *C::INFO {
             return Err(MoneyError::CurrencyMismatch);
         }

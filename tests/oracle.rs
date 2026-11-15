@@ -5,7 +5,7 @@
 
 use std::str::FromStr;
 
-use karats::{Currency, Fixed, Minor, Money, MoneyError, Round, Usd};
+use karats::{Currency, CurrencyGuard, Fixed, Minor, Money, MoneyError, Round, Usd};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive, Zero};
@@ -105,7 +105,7 @@ proptest! {
         divisor in prop_oneof![Just(-2i64), Just(2), Just(-3), Just(3), Just(i64::MIN), any::<i64>().prop_filter("nonzero", |v| *v != 0)],
         round in mode_index(),
     ) {
-        let money = Money::<Usd, Minor<i128>>::from_minor(raw);
+        let money = Money::<Usd, Minor<i128>>::from_raw(raw);
         let got = money
             .checked_div(divisor, round)
             .map(|value| value.minor());
@@ -196,7 +196,9 @@ proptest! {
             format!("{}{whole}.{frac:05}", if neg { "-" } else { "" })
         };
         let currency = Currency::new("ZZZ", scale).unwrap();
-        let got = currency.parse(&text, round);
+        karats::generativity::make_guard!(g);
+        let guard = CurrencyGuard::bind(g, currency);
+        let got = guard.parse(&text, round).map(|m| m.minor());
         let unscaled = BigInt::from(whole) * BigInt::from(10).pow(frac_digits) + BigInt::from(frac);
         let unscaled = if neg { -unscaled } else { unscaled };
         let expect = narrow(
@@ -212,7 +214,7 @@ fn dispatch_rescale_i64(from: u8, to: u8, value: i64, round: Round) -> Result<i1
     macro_rules! arm {
         ($from:literal, $to:literal) => {
             if from == $from && to == $to {
-                let money = Money::<Usd, Fixed<i64, $from>>::from_fixed(value);
+                let money = Money::<Usd, Fixed<i64, $from>>::from_raw(value);
                 return money
                     .rescale::<$to>(round)
                     .map(|out| i128::from(out.fixed()));
@@ -236,7 +238,7 @@ fn dispatch_rescale(from: u8, to: u8, value: i128, round: Round) -> Result<i128,
     macro_rules! arm {
         ($from:literal, $to:literal) => {
             if from == $from && to == $to {
-                let money = Money::<Usd, Fixed<i128, $from>>::from_fixed(value);
+                let money = Money::<Usd, Fixed<i128, $from>>::from_raw(value);
                 return money.rescale::<$to>(round).map(|out| out.fixed());
             }
         };
@@ -269,7 +271,7 @@ fn regressions_for_false_overflow_and_false_ties() {
         Money::<Usd, Minor<i64>>::from_minor(-1).checked_mul(i64::MIN, Round::Down),
         Err(MoneyError::Overflow)
     );
-    let tiny = Money::<Usd, Fixed<i128, 80>>::from_fixed(1);
+    let tiny = Money::<Usd, Fixed<i128, 15>>::from_raw(1);
     assert_eq!(tiny.rescale::<0>(Round::Up).unwrap().fixed(), 1);
     assert_eq!(tiny.rescale::<0>(Round::Down).unwrap().fixed(), 0);
     assert_eq!(tiny.rescale::<0>(Round::Ceiling).unwrap().fixed(), 1);
@@ -282,12 +284,21 @@ fn regressions_for_false_overflow_and_false_ties() {
     let text = format!("1.{}", "0".repeat(80));
     let parsed = Money::<Usd, Minor<i128>>::from_str(&text).unwrap();
     assert_eq!(parsed.minor(), 100);
-    let currency = *Usd::INFO;
-    assert_eq!(currency.parse("0.125000001", Round::HalfEven).unwrap(), 13);
-    assert_eq!(currency.parse("0.125", Round::HalfEven).unwrap(), 12);
-    assert!(currency.parse("0.125000001", Round::Unnecessary).is_err());
+    assert_eq!(
+        Money::<Usd>::parse("0.125000001", Round::HalfEven)
+            .unwrap()
+            .minor(),
+        13
+    );
+    assert_eq!(
+        Money::<Usd>::parse("0.125", Round::HalfEven).unwrap().minor(),
+        12
+    );
+    assert!(
+        Money::<Usd>::parse("0.125000001", Round::Unnecessary).is_err()
+    );
 
-    let min = Money::<Usd, Minor<i128>>::from_minor(i128::MIN);
+    let min = Money::<Usd, Minor<i128>>::from_raw(i128::MIN);
     let split = min.split_array::<2>().unwrap();
     assert_eq!(split[0].minor() + split[1].minor(), i128::MIN);
 }
@@ -478,7 +489,7 @@ mod dec_store_oracle {
     }
 
     fn money(mant: i128, scale: u32) -> Money<Usd, Dec> {
-        Money::from_decimal(Decimal::try_from_i128_with_scale(mant, scale).unwrap())
+        Money::from_raw(Decimal::try_from_i128_with_scale(mant, scale).unwrap())
     }
 
     fn got_mul(

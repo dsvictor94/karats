@@ -98,7 +98,7 @@ pub use linkme;
 
 #[doc(hidden)]
 pub use currency::CURRENCY_REGISTRY;
-pub use currency::{Currency, CurrencyKind, StaticCurrency};
+pub use currency::{Currency, CurrencyKind, StaticCurrency, MAX_CURRENCY_SCALE};
 pub use error::MoneyError;
 pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use money::{AnyMoney, Money};
