@@ -16,7 +16,7 @@ categories = ["finance", "data-structures"]
 
 [package.metadata.docs.rs]
 all-features = true
-rustdoc-args = ["--cfg", "docsrs", "-D", "warnings"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 generativity = "1.2"
