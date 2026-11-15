@@ -9,13 +9,13 @@ proptest! {
     ) {
         let money = Money::<Usd>::from_minor(amount);
         let parts = money.split_vec(n).unwrap();
-        let sum: i64 = parts.iter().map(|part| part.minor()).sum();
+        let sum: i64 = parts.iter().map(|part| part.raw()).sum();
         prop_assert_eq!(sum, amount);
-        let min = parts.iter().map(|part| part.minor()).min().unwrap();
-        let max = parts.iter().map(|part| part.minor()).max().unwrap();
+        let min = parts.iter().map(|part| part.raw()).min().unwrap();
+        let max = parts.iter().map(|part| part.raw()).max().unwrap();
         prop_assert!(max - min <= 1);
         if amount < 0 {
-            prop_assert!(parts.iter().all(|part| part.minor() <= 0));
+            prop_assert!(parts.iter().all(|part| part.raw() <= 0));
         }
     }
 
@@ -33,7 +33,7 @@ proptest! {
 fn i64_min_split_fits() {
     let parts = Money::<Usd>::from_minor(i64::MIN).split_vec(2).unwrap();
     assert_eq!(
-        parts[0].minor() as i128 + parts[1].minor() as i128,
+        parts[0].raw() as i128 + parts[1].raw() as i128,
         i64::MIN as i128
     );
 }
