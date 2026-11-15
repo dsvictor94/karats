@@ -33,7 +33,7 @@ assert_eq!(guard.format(&price), "19.99");
 
 Two `make_guard!` calls are two types, even when both codes are USD. [`CurrencyGuard::try_adopt`] compares code and scale once. Branded folds use [`CurrencyGuard::try_sum`] / [`sum`] on the guard for the store in use (switch stores with [`with_store`](karats::CurrencyGuard::with_store)), not `Iterator::sum`. Cast between stores with the guard's `to_*` methods, matching [`Money`](karats::Money). A branded amount is not a serde type; persist it with `to_any` or `try_into_static`.
 
-[`AnyMoney`] for [`Minor<i128>`](karats::Minor) and [`Fixed<i128, SCALE>`](karats::Fixed) uses [`from_minor_i128`](karats::AnyMoney::from_minor_i128) and [`from_fixed_i128`](karats::AnyMoney::from_fixed_i128); the default-store `from_minor` / `from_fixed` constructors remain on `Minor<i64>` and `Fixed<i64, _>`. `FromStr` on every `AnyMoney` store parses `CODE amount` like [`Display`](core::fmt::Display).
+[`AnyMoney`] for [`Minor<i128>`](karats::Minor) and [`Fixed<i128, SCALE>`](karats::Fixed) uses [`from_minor_i128`](karats::AnyMoney::from_minor_i128) and [`from_raw`](karats::Money::from_raw) on those stores. Static [`Money`](karats::Money) uses [`from_minor`](karats::Money::from_minor) and [`from_raw`](karats::Money::from_raw) on `Minor<i64>` and `Fixed<i64, _>`. Parsing at a known marker is [`Money::parse`](karats::Money::parse); `FromStr` on every `AnyMoney` store parses `CODE amount` like [`Display`](core::fmt::Display). Currency scales are `divisor 10^{0..=15}` ([`MAX_CURRENCY_SCALE`](karats::MAX_CURRENCY_SCALE)).
 
 ## Serde
 

@@ -15,8 +15,7 @@ pub enum MoneyError {
     DivisionByZero,
     /// [`crate::Round::Unnecessary`] would discard a nonzero digit.
     Inexact,
-    /// Malformed amount text or illegal arguments to a constructor such as
-    /// [`Money::from_units`](crate::Money::from_units).
+    /// Malformed amount text or illegal constructor arguments.
     InvalidAmount,
     /// `split` was asked for zero parts.
     SplitByZero,

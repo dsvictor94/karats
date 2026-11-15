@@ -89,7 +89,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i128>> {
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
         let raw = strict_i128::<D::Error>(&wire.amount, u32::from(found.scale()))?;
-        Ok(Money::<C, Minor<i128>>::from_minor(raw))
+        Ok(Money::<C, Minor<i128>>::from_raw(raw))
     }
 }
 
@@ -105,7 +105,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
         let raw = strict_i64::<D::Error>(&wire.amount, u32::from(SCALE))?;
-        Ok(Money::<C, Fixed<i64, SCALE>>::from_fixed(raw))
+        Ok(Money::<C, Fixed<i64, SCALE>>::from_raw(raw))
     }
 }
 
@@ -121,7 +121,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
         let raw = strict_i128::<D::Error>(&wire.amount, u32::from(SCALE))?;
-        Ok(Money::<C, Fixed<i128, SCALE>>::from_fixed(raw))
+        Ok(Money::<C, Fixed<i128, SCALE>>::from_raw(raw))
     }
 }
 
@@ -202,7 +202,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
         let found = Currency::find(&wire.currency).map_err(money_error)?;
         require_static::<C, D::Error>(found)?;
         let dec = parse_decimal(&wire.amount).map_err(money_error)?;
-        Ok(Money::from_decimal(dec))
+        Ok(Money::from_raw(dec))
     }
 }
 #[cfg(feature = "decimal")]

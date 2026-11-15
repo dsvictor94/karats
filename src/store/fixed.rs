@@ -18,6 +18,15 @@ use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
 use crate::split;
+
+fn expect_money<T>(result: Result<T, MoneyError>) -> T {
+    match result {
+        Ok(value) => value,
+        Err(MoneyError::Inexact) => panic!("money value is not exact"),
+        Err(_) => panic!("money value overflowed"),
+    }
+}
+
 /// Fixed-scale store. `SCALE` is the number of digits after the major unit,
 /// independent of the currency's scale.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -89,7 +98,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the operation does not fit.
-    pub fn abs(self) -> Result<Self, MoneyError> {
+    pub fn checked_abs(self) -> Result<Self, MoneyError> {
         self.raw
             .checked_abs()
             .map(Self::from_raw)
@@ -189,7 +198,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
     /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
     /// [`MoneyError::Overflow`] when allocation does not fit.
-    pub fn allocate(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+    pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let mut raw = alloc::vec![0; weights.len()];
         split::allocate_i64(self.raw, weights, &mut raw)?;
         Ok(raw.into_iter().map(Self::from_raw).collect())
@@ -205,8 +214,52 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i64, SC
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
-    pub const fn from_fixed(currency: crate::currency::Currency<'a>, raw: i64) -> Self {
+    /// # Panics
+    ///
+    /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
+        let raw = expect_money(crate::cast::rescale_i64(
+            minor,
+            u32::from(currency.scale()),
+            u32::from(SCALE),
+            Round::Unnecessary,
+        ));
         Self::new(currency, raw)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when `major * 10^SCALE` does not fit.
+    pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
+        let Some(factor) = crate::pow10::pow10_i64(u32::from(SCALE)) else {
+            if major == 0 {
+                return Self::new(currency, 0);
+            }
+            panic!("money value overflowed");
+        };
+        let Some(raw) = major.checked_mul(factor) else {
+            panic!("money value overflowed");
+        };
+        Self::new(currency, raw)
+    }
+
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
+    pub fn parse(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        currency
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(|raw| Self::new(currency, raw))
+    }
+
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    pub fn format(&self) -> alloc::string::String {
+        crate::format::format_scaled(i128::from(self.raw), u32::from(SCALE))
     }
 
     fn same(&self, other: &AnyMoney<'_, Fixed<i64, SCALE>>) -> Result<(), MoneyError> {
@@ -350,7 +403,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
     /// sum does not fit or a currency differs.
-    pub fn checked_sum<'b>(
+    pub fn try_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Fixed<i64, SCALE>>>,
     ) -> Result<Self, MoneyError> {
@@ -362,18 +415,6 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
             acc = acc.checked_add(item.raw).ok_or(MoneyError::Overflow)?;
         }
         Ok(Self { currency, raw: acc })
-    }
-
-    #[must_use]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
-    /// sum does not fit or a currency differs.
-    pub fn try_sum<'b>(
-        currency: crate::currency::Currency<'a>,
-        iter: impl IntoIterator<Item = AnyMoney<'b, Fixed<i64, SCALE>>>,
-    ) -> Result<Self, MoneyError> {
-        Self::checked_sum(currency, iter)
     }
 }
 
@@ -489,18 +530,6 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
     /// does not fit or is inexact for the given [`Round`].
-    pub fn to_fixed_i64<const SCALE: u8>(
-        self,
-        round: Round,
-    ) -> Result<Money<C, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::rescale_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
-        Ok(Money::from_raw(wide))
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
         self,
         round: Round,
@@ -526,7 +555,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
+    pub fn to_minor_i64(self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
         let wide = crate::cast::rescale_i64(
             self.raw,
             u32::from(SRC),
@@ -539,7 +568,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
+    pub fn to_minor_i128(self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
         let raw = crate::cast::rescale_i64_to_i128(
             self.raw,
             u32::from(SRC),
@@ -553,20 +582,8 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
     /// does not fit or is inexact for the given [`Round`].
-    pub fn to_fixed_i64<const SCALE: u8>(
-        &self,
-        round: Round,
-    ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
-        let wide = crate::cast::rescale_i64(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
-        Ok(AnyMoney::new(self.currency, wide))
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i128<const SCALE: u8>(
-        &self,
+        self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
         let raw =
@@ -580,7 +597,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     /// Returns [`MoneyError::Overflow`] when the value does not fit,
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
-    pub fn to_dec(&self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+    pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
         let raw = crate::scalar::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
@@ -640,7 +657,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the operation does not fit.
-    pub fn abs(self) -> Result<Self, MoneyError> {
+    pub fn checked_abs(self) -> Result<Self, MoneyError> {
         self.raw
             .checked_abs()
             .map(Self::from_raw)
@@ -735,7 +752,7 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
     /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
     /// [`MoneyError::Overflow`] when allocation does not fit.
-    pub fn allocate(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+    pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let mut raw = alloc::vec![0; weights.len()];
         split::allocate_i128(self.raw, weights, &mut raw)?;
         Ok(raw.into_iter().map(Self::from_raw).collect())
@@ -751,8 +768,52 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i128, S
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
-    pub const fn from_fixed_i128(currency: crate::currency::Currency<'a>, raw: i128) -> Self {
+    /// # Panics
+    ///
+    /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
+        let raw = expect_money(crate::cast::rescale_i64_to_i128(
+            minor,
+            u32::from(currency.scale()),
+            u32::from(SCALE),
+            Round::Unnecessary,
+        ));
         Self::new(currency, raw)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when `major * 10^SCALE` does not fit.
+    pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
+        let Some(factor) = crate::pow10::pow10_i128(u32::from(SCALE)) else {
+            if major == 0 {
+                return Self::new(currency, 0);
+            }
+            panic!("money value overflowed");
+        };
+        let Some(raw) = (major as i128).checked_mul(factor) else {
+            panic!("money value overflowed");
+        };
+        Self::new(currency, raw)
+    }
+
+    /// # Errors
+    ///
+    /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
+    pub fn parse(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        currency
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(|raw| Self::new(currency, raw))
+    }
+
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    pub fn format(&self) -> alloc::string::String {
+        crate::format::format_scaled(self.raw, u32::from(SCALE))
     }
 
     fn same(&self, other: &AnyMoney<'_, Fixed<i128, SCALE>>) -> Result<(), MoneyError> {
@@ -896,7 +957,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
     /// sum does not fit or a currency differs.
-    pub fn checked_sum<'b>(
+    pub fn try_sum<'b>(
         currency: crate::currency::Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, Fixed<i128, SCALE>>>,
     ) -> Result<Self, MoneyError> {
@@ -908,18 +969,6 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
             acc = acc.checked_add(item.raw).ok_or(MoneyError::Overflow)?;
         }
         Ok(Self { currency, raw: acc })
-    }
-
-    #[must_use]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
-    /// sum does not fit or a currency differs.
-    pub fn try_sum<'b>(
-        currency: crate::currency::Currency<'a>,
-        iter: impl IntoIterator<Item = AnyMoney<'b, Fixed<i128, SCALE>>>,
-    ) -> Result<Self, MoneyError> {
-        Self::checked_sum(currency, iter)
     }
 }
 
@@ -1050,18 +1099,6 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
         Ok(Money::from_raw(wide))
     }
 
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
-    pub fn to_fixed_i128<const SCALE: u8>(
-        self,
-        round: Round,
-    ) -> Result<Money<C, Fixed<i128, SCALE>>, MoneyError> {
-        let raw = crate::cast::rescale_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
-        Ok(Money::from_raw(raw))
-    }
-
     #[cfg(feature = "decimal")]
     /// # Errors
     ///
@@ -1078,7 +1115,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_minor_i64(&self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
+    pub fn to_minor_i64(self, round: Round) -> Result<AnyMoney<'a, Minor<i64>>, MoneyError> {
         let wide = i64::try_from(crate::cast::rescale_i128(
             self.raw,
             u32::from(SRC),
@@ -1092,7 +1129,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
-    pub fn to_minor_i128(&self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
+    pub fn to_minor_i128(self, round: Round) -> Result<AnyMoney<'a, Minor<i128>>, MoneyError> {
         let raw = crate::cast::rescale_i128(
             self.raw,
             u32::from(SRC),
@@ -1107,7 +1144,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
     /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const SCALE: u8>(
-        &self,
+        self,
         round: Round,
     ) -> Result<AnyMoney<'a, Fixed<i64, SCALE>>, MoneyError> {
         let wide = i64::try_from(crate::cast::rescale_i128(
@@ -1120,25 +1157,13 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
         Ok(AnyMoney::new(self.currency, wide))
     }
 
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
-    pub fn to_fixed_i128<const SCALE: u8>(
-        &self,
-        round: Round,
-    ) -> Result<AnyMoney<'a, Fixed<i128, SCALE>>, MoneyError> {
-        let raw = crate::cast::rescale_i128(self.raw, u32::from(SRC), u32::from(SCALE), round)?;
-        Ok(AnyMoney::new(self.currency, raw))
-    }
-
     #[cfg(feature = "decimal")]
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the value does not fit,
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
-    pub fn to_dec(&self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
+    pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
         let raw = crate::scalar::decimal_from_i128(self.raw, u32::from(SRC), round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
@@ -1173,27 +1198,37 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
 }
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
-    pub const fn from_fixed(raw: i64) -> Self {
-        Self::from_raw(raw)
-    }
-
     pub const fn zero() -> Self {
         Self::from_raw(0)
     }
 
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
-    pub fn from_major(major: i64) -> Result<Self, MoneyError> {
-        let minor = C::INFO.major_to_minor_i128(major)?;
-        let wide = i64::try_from(crate::cast::rescale_i128(
+    /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    pub fn from_minor(minor: i64) -> Self {
+        let raw = expect_money(crate::cast::rescale_i64(
             minor,
             u32::from(C::INFO.scale()),
             u32::from(SCALE),
             Round::Unnecessary,
-        )?)
-        .map_err(|_| MoneyError::Overflow)?;
-        Ok(Self::from_raw(wide))
+        ));
+        Self::from_raw(raw)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when `major * 10^SCALE` does not fit.
+    pub fn from_major(major: i64) -> Self {
+        let Some(factor) = crate::pow10::pow10_i64(u32::from(SCALE)) else {
+            if major == 0 {
+                return Self::from_raw(0);
+            }
+            panic!("money value overflowed");
+        };
+        let Some(raw) = major.checked_mul(factor) else {
+            panic!("money value overflowed");
+        };
+        Self::from_raw(raw)
     }
 
     /// # Errors
@@ -1226,26 +1261,37 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
 }
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
-    pub const fn from_fixed(raw: i128) -> Self {
-        Self::from_raw(raw)
-    }
-
     pub const fn zero() -> Self {
         Self::from_raw(0)
     }
 
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
-    pub fn from_major(major: i64) -> Result<Self, MoneyError> {
-        let minor = C::INFO.major_to_minor_i128(major)?;
-        let raw = crate::cast::rescale_i128(
+    /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    pub fn from_minor(minor: i64) -> Self {
+        let raw = expect_money(crate::cast::rescale_i64_to_i128(
             minor,
             u32::from(C::INFO.scale()),
             u32::from(SCALE),
             Round::Unnecessary,
-        )?;
-        Ok(Self::from_raw(raw))
+        ));
+        Self::from_raw(raw)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when `major * 10^SCALE` does not fit.
+    pub fn from_major(major: i64) -> Self {
+        let Some(factor) = crate::pow10::pow10_i128(u32::from(SCALE)) else {
+            if major == 0 {
+                return Self::from_raw(0);
+            }
+            panic!("money value overflowed");
+        };
+        let Some(raw) = (major as i128).checked_mul(factor) else {
+            panic!("money value overflowed");
+        };
+        Self::from_raw(raw)
     }
 
     /// # Errors
@@ -1281,7 +1327,7 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i64, SCALE>>
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let amount = format::strip_code_prefix(text, C::INFO.code());
-        format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
+        format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_raw)
     }
 }
 
@@ -1289,7 +1335,7 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let amount = format::strip_code_prefix(text, C::INFO.code());
-        format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_fixed)
+        format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary).map(Self::from_raw)
     }
 }
 
@@ -1299,7 +1345,7 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
         let raw = format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary)?;
-        Ok(Self::from_fixed(currency, raw))
+        Ok(Self::new(currency, raw))
     }
 }
 
@@ -1309,6 +1355,6 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
         let raw = format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary)?;
-        Ok(Self::from_fixed_i128(currency, raw))
+        Ok(Self::new(currency, raw))
     }
 }

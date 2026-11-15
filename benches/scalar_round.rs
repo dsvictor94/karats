@@ -105,7 +105,7 @@ fn main() {
             }
         });
         time_ns("dec_store_mul_i64", || {
-            let m = Money::<Usd, karats::Dec>::from_decimal(Decimal::new(19_99, 2));
+            let m = Money::<Usd, karats::Dec>::from_raw(Decimal::new(19_99, 2));
             for _ in 0..ITERS {
                 black_box(m.checked_mul(black_box(3i64), Round::Unnecessary).unwrap());
             }

@@ -173,15 +173,24 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
-    pub fn from_major(
-        &self,
-        major: i64,
-    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
-        let minor = self.currency.major_to_minor_i128(major)?;
-        Ok(self.from_raw(i64::try_from(minor).map_err(|_| MoneyError::Overflow)?))
+    /// Panics when major units do not fit in minor units.
+    pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i64>> {
+        self.from_raw(
+            self.currency
+                .major_to_minor(major)
+                .expect("money value overflowed"),
+        )
+    }
+
+    /// Minor units at this currency's scale.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the amount is not representable in this store.
+    pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i64>> {
+        self.from_raw(minor)
     }
 
     /// Parse at this currency's scale into [`Minor<i64>`](crate::Minor) (the default store).
@@ -205,18 +214,14 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         crate::format::format_scaled(i128::from(money.raw()), u32::from(self.currency.scale()))
     }
 
-    /// Widens to [`Minor<i128>`](crate::Minor); `round` is ignored.
-    ///
-    /// # Errors
-    ///
-    /// Never returns `Err`.
+    /// Widens to [`Minor<i128>`](crate::Minor).
+    #[must_use]
     pub fn to_minor_i128(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
-        _round: Round,
-    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+    ) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let _ = self;
-        Ok(Money::from_raw(i128::from(money.raw())))
+        Money::from_raw(i128::from(money.raw()))
     }
 
     /// # Errors
@@ -306,24 +311,29 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] when major units do not fit in minor units.
-    pub fn from_major(
-        &self,
-        major: i64,
-    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+    /// Panics when major units do not fit in minor units.
+    pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let Some(factor) = crate::pow10::pow10_i128(self.currency.scale() as u32) else {
-            return if major == 0 {
-                Ok(self.zero())
-            } else {
-                Err(MoneyError::Overflow)
-            };
+            if major == 0 {
+                return self.zero();
+            }
+            panic!("money value overflowed");
         };
-        match (major as i128).checked_mul(factor) {
-            Some(minor) => Ok(self.from_raw(minor)),
-            None => Err(MoneyError::Overflow),
-        }
+        let minor = (major as i128)
+            .checked_mul(factor)
+            .expect("money value overflowed");
+        self.from_raw(minor)
+    }
+
+    /// Minor units at this currency's scale.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the amount is not representable in this store.
+    pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
+        self.from_raw(i128::from(minor))
     }
 
     /// Parse at this currency's scale into [`Minor<i128>`](crate::Minor).
@@ -350,7 +360,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         crate::format::format_scaled(money.raw(), u32::from(self.currency.scale()))
     }
 
-    /// Narrows to [`Minor<i64>`](crate::Minor); `round` is ignored.
+      /// Narrows to [`Minor<i64>`](crate::Minor).
     ///
     /// # Errors
     ///
@@ -358,7 +368,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     pub fn to_minor_i64(
         &self,
         money: Money<BrandedCurrency<'id>, Minor<i128>>,
-        _round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let _ = self;
         Ok(Money::from_raw(
@@ -451,25 +460,40 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
-    /// Whole major units at this currency's scale, stored at fixed scale `SCALE`.
+    /// Whole major units stored at fixed scale `SCALE`.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact at [`Round::Unnecessary`].
-    pub fn from_major(
-        &self,
-        major: i64,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
-        let minor = self.currency.major_to_minor_i128(major)?;
-        let wide = i64::try_from(crate::cast::rescale_i128(
+    /// Panics when the scaled major does not fit in the store.
+    pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
+        let Some(factor) = crate::pow10::pow10_i64(u32::from(SCALE)) else {
+            if major == 0 {
+                return self.zero();
+            }
+            panic!("money value overflowed");
+        };
+        let raw = major
+            .checked_mul(factor)
+            .expect("money value overflowed");
+        self.from_raw(raw)
+    }
+
+    /// Minor units at this currency's scale, stored at fixed scale `SCALE`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when rescaling to `SCALE` is not exact.
+    pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
+        let wide = match crate::cast::rescale_i64(
             minor,
             u32::from(self.currency.scale()),
             u32::from(SCALE),
             Round::Unnecessary,
-        )?)
-        .map_err(|_| MoneyError::Overflow)?;
-        Ok(self.from_raw(wide))
+        ) {
+            Ok(wide) => wide,
+            Err(e) => panic!("{}", e),
+        };
+        self.from_raw(wide)
     }
 
     /// Parse at fixed scale `SCALE`.
@@ -537,13 +561,14 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
     /// does not fit or is inexact for the given [`Round`].
-    pub fn to_fixed_i64<const TO: u8>(
+    pub fn rescale<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, TO>>, MoneyError> {
-        let wide = crate::cast::rescale_i64(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
-        Ok(Money::from_raw(wide))
+        let _ = self;
+        let raw = crate::cast::rescale_i64(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
+        Ok(Money::from_raw(raw))
     }
 
     /// # Errors
@@ -555,6 +580,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         money: Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
+        let _ = self;
         let raw =
             crate::cast::rescale_i64_to_i128(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
         Ok(Money::from_raw(raw))
@@ -608,24 +634,40 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
-    /// Whole major units at this currency's scale, stored at fixed scale `SCALE`.
+    /// Whole major units stored at fixed scale `SCALE`.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact at [`Round::Unnecessary`].
-    pub fn from_major(
-        &self,
-        major: i64,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
-        let minor = self.currency.major_to_minor_i128(major)?;
-        let raw = crate::cast::rescale_i128(
+    /// Panics when the scaled major does not fit in the store.
+    pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
+        let Some(factor) = crate::pow10::pow10_i128(u32::from(SCALE)) else {
+            if major == 0 {
+                return self.zero();
+            }
+            panic!("money value overflowed");
+        };
+        let raw = (major as i128)
+            .checked_mul(factor)
+            .expect("money value overflowed");
+        self.from_raw(raw)
+    }
+
+    /// Minor units at this currency's scale, stored at fixed scale `SCALE`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when rescaling to `SCALE` is not exact.
+    pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
+        let raw = match crate::cast::rescale_i64_to_i128(
             minor,
             u32::from(self.currency.scale()),
             u32::from(SCALE),
             Round::Unnecessary,
-        )?;
-        Ok(self.from_raw(raw))
+        ) {
+            Ok(raw) => raw,
+            Err(e) => panic!("{}", e),
+        };
+        self.from_raw(raw)
     }
 
     /// Parse at fixed scale `SCALE`.
@@ -694,11 +736,26 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
     /// does not fit or is inexact for the given [`Round`].
+    pub fn rescale<const TO: u8>(
+        &self,
+        money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
+        let _ = self;
+        let raw = crate::cast::rescale_i128(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
+        Ok(Money::from_raw(raw))
+    }
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
+    /// does not fit or is inexact for the given [`Round`].
     pub fn to_fixed_i64<const TO: u8>(
         &self,
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, TO>>, MoneyError> {
+        let _ = self;
         let wide = i64::try_from(crate::cast::rescale_i128(
             money.raw(),
             u32::from(SCALE),
@@ -707,19 +764,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         )?)
         .map_err(|_| MoneyError::Overflow)?;
         Ok(Money::from_raw(wide))
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
-    /// does not fit or is inexact for the given [`Round`].
-    pub fn to_fixed_i128<const TO: u8>(
-        &self,
-        money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
-        round: Round,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
-        let raw = crate::cast::rescale_i128(money.raw(), u32::from(SCALE), u32::from(TO), round)?;
-        Ok(Money::from_raw(raw))
     }
 
     #[cfg(feature = "decimal")]
@@ -771,19 +815,28 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
-    /// Whole major units at this currency's scale, stored as [`Dec`](crate::Dec).
+    /// Whole major units stored as [`Dec`](crate::Dec).
+    #[must_use]
+    pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Dec> {
+        let _ = self;
+        self.from_raw(rust_decimal::Decimal::from(major))
+    }
+
+    /// Minor units at this currency's scale, stored as [`Dec`](crate::Dec).
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::Overflow`] when major units do not fit.
-    pub fn from_major(&self, major: i64) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
-        let minor = self.currency.major_to_minor_i128(major)?;
-        let raw = crate::scalar::decimal_from_i128(
-            minor,
+    /// Panics when the conversion is not exact.
+    pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Dec> {
+        let raw = match crate::scalar::decimal_from_i128(
+            i128::from(minor),
             u32::from(self.currency.scale()),
             Round::Unnecessary,
-        )?;
-        Ok(self.from_raw(raw))
+        ) {
+            Ok(raw) => raw,
+            Err(e) => panic!("{}", e),
+        };
+        self.from_raw(raw)
     }
 
     /// Parse into [`Dec`](crate::Dec).

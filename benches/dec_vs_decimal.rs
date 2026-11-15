@@ -48,7 +48,7 @@ fn main() {
 
     let a = Decimal::new(125, 2); // 1.25
     let b = Decimal::new(15, 1); // 1.5
-    let money = Money::<Usd, Dec>::from_decimal(a);
+    let money = Money::<Usd, Dec>::from_raw(a);
     compare(
         "mul exact 1.25 * 1.5",
         || {
@@ -69,7 +69,7 @@ fn main() {
 
     let price = Decimal::new(19_99, 2);
     let three = Decimal::new(3, 0);
-    let priced = Money::<Usd, Dec>::from_decimal(price);
+    let priced = Money::<Usd, Dec>::from_raw(price);
     compare(
         "mul exact 19.99 * 3",
         || {
@@ -90,7 +90,7 @@ fn main() {
 
     let wide = Decimal::new(15, 28);
     let tenth = Decimal::new(1, 1);
-    let widened = Money::<Usd, Dec>::from_decimal(wide);
+    let widened = Money::<Usd, Dec>::from_raw(wide);
     compare(
         "mul round 15e-28 * 0.1",
         || {
@@ -112,7 +112,7 @@ fn main() {
     let max = (1i128 << 96) - 1;
     let big = Decimal::try_from_i128_with_scale(max, 1).unwrap();
     let triple = Decimal::new(3, 0);
-    let big_money = Money::<Usd, Dec>::from_decimal(big);
+    let big_money = Money::<Usd, Dec>::from_raw(big);
     compare(
         "mul shrink 96-bit * 3",
         || {
@@ -133,7 +133,7 @@ fn main() {
 
     let ten = Decimal::new(1000, 2); // 10.00
     let four = Decimal::new(40, 1); // 4.0
-    let ten_money = Money::<Usd, Dec>::from_decimal(ten);
+    let ten_money = Money::<Usd, Dec>::from_raw(ten);
     compare(
         "div exact 10.00 / 4.0",
         || {
@@ -154,7 +154,7 @@ fn main() {
 
     let one = Decimal::new(1, 0);
     let eight = Decimal::new(8, 0);
-    let one_money = Money::<Usd, Dec>::from_decimal(one);
+    let one_money = Money::<Usd, Dec>::from_raw(one);
     compare(
         "div exact 1 / 8",
         || {
