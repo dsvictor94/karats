@@ -155,6 +155,9 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i64(self.raw, raw_slice_mut(out))
     }
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
     /// On error, `out` may hold a partial or unspecified allocation.
     #[must_use]
     /// # Errors
@@ -319,6 +322,10 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
             Ok(())
         })
     }
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
@@ -694,6 +701,9 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i128(self.raw, raw_slice_mut(out))
     }
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
     /// On error, `out` may hold a partial or unspecified allocation.
     #[must_use]
     /// # Errors
@@ -858,6 +868,10 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
             Ok(())
         })
     }
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,

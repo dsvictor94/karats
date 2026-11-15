@@ -180,7 +180,10 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i64(self.raw, raw_slice_mut(out))
     }
-    /// On error, `out` may hold a partial or unspecified split.
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
     #[must_use]
     /// # Errors
     ///
@@ -348,6 +351,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
             Ok(())
         })
     }
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
@@ -741,7 +748,10 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         split::split_i128(self.raw, raw_slice_mut(out))
     }
-    /// On error, `out` may hold a partial or unspecified split.
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
@@ -906,7 +916,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
             Ok(())
         })
     }
-    /// On error, `out` may hold a partial or unspecified split.
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
