@@ -477,6 +477,32 @@ impl<'a> Neg for AnyMoney<'a, Minor<i64>> {
     }
 }
 
+impl<'a> Mul<i64> for AnyMoney<'a, Minor<i64>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<AnyMoney<'a, Minor<i64>>> for i64 {
+    type Output = AnyMoney<'a, Minor<i64>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Minor<i64>>) -> AnyMoney<'a, Minor<i64>> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a> MulAssign<i64> for AnyMoney<'a, Minor<i64>> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
+    }
+}
+
 impl<C: CurrencyKind> Add for Money<C, Minor<i64>> {
     type Output = Self;
     /// # Panics
@@ -1087,6 +1113,32 @@ impl<'a> Neg for AnyMoney<'a, Minor<i128>> {
     /// Panics on overflow (same as `checked_neg`).
     fn neg(self) -> Self {
         Self::checked_neg(&self).expect("money negation overflowed")
+    }
+}
+
+impl<'a> Mul<i64> for AnyMoney<'a, Minor<i128>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<AnyMoney<'a, Minor<i128>>> for i64 {
+    type Output = AnyMoney<'a, Minor<i128>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Minor<i128>>) -> AnyMoney<'a, Minor<i128>> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a> MulAssign<i64> for AnyMoney<'a, Minor<i128>> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
     }
 }
 

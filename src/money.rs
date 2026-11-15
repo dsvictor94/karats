@@ -201,6 +201,19 @@ where
 {
 }
 
+impl<R> PartialOrd for AnyMoney<'_, R>
+where
+    R: Store,
+    R::Raw: PartialOrd,
+{
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        if self.currency != other.currency {
+            return None;
+        }
+        self.raw.partial_cmp(&other.raw)
+    }
+}
+
 impl<R> Hash for AnyMoney<'_, R>
 where
     R: Store,

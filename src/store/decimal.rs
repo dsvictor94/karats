@@ -151,7 +151,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
-    pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
+    pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, Decimal::ZERO)
     }
 
@@ -340,6 +340,58 @@ impl<'a> Neg for AnyMoney<'a, Dec> {
     }
 }
 
+impl<'a> Mul<i64> for AnyMoney<'a, Dec> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<AnyMoney<'a, Dec>> for i64 {
+    type Output = AnyMoney<'a, Dec>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Dec>) -> AnyMoney<'a, Dec> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<Decimal> for AnyMoney<'a, Dec> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: Decimal) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a> Mul<AnyMoney<'a, Dec>> for Decimal {
+    type Output = AnyMoney<'a, Dec>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Dec>) -> AnyMoney<'a, Dec> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a> MulAssign<i64> for AnyMoney<'a, Dec> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
+    }
+}
+
+impl<'a> MulAssign<Decimal> for AnyMoney<'a, Dec> {
+    fn mul_assign(&mut self, rhs: Decimal) {
+        *self = *self * rhs;
+    }
+}
+
 impl<C: CurrencyKind> Add for Money<C, Dec> {
     type Output = Self;
     /// # Panics
@@ -448,7 +500,7 @@ impl<C: StaticCurrency> Sum for Money<C, Dec> {
 
 impl<C: StaticCurrency> Money<C, Dec> {
     #[must_use]
-    pub fn zero() -> Self {
+    pub const fn zero() -> Self {
         Self::new_raw(Decimal::ZERO)
     }
 

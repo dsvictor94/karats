@@ -484,6 +484,32 @@ impl<'a, const SCALE: u8> Neg for AnyMoney<'a, Fixed<i64, SCALE>> {
     }
 }
 
+impl<'a, const SCALE: u8> Mul<i64> for AnyMoney<'a, Fixed<i64, SCALE>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a, const SCALE: u8> Mul<AnyMoney<'a, Fixed<i64, SCALE>>> for i64 {
+    type Output = AnyMoney<'a, Fixed<i64, SCALE>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Fixed<i64, SCALE>>) -> AnyMoney<'a, Fixed<i64, SCALE>> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a, const SCALE: u8> MulAssign<i64> for AnyMoney<'a, Fixed<i64, SCALE>> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
+    }
+}
+
 impl<C: CurrencyKind, const SCALE: u8> Add for Money<C, Fixed<i64, SCALE>> {
     type Output = Self;
     /// # Panics
@@ -1097,6 +1123,32 @@ impl<'a, const SCALE: u8> Neg for AnyMoney<'a, Fixed<i128, SCALE>> {
     /// Panics on overflow (same as `checked_neg`).
     fn neg(self) -> Self {
         Self::checked_neg(&self).expect("money negation overflowed")
+    }
+}
+
+impl<'a, const SCALE: u8> Mul<i64> for AnyMoney<'a, Fixed<i128, SCALE>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<'a, const SCALE: u8> Mul<AnyMoney<'a, Fixed<i128, SCALE>>> for i64 {
+    type Output = AnyMoney<'a, Fixed<i128, SCALE>>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: AnyMoney<'a, Fixed<i128, SCALE>>) -> AnyMoney<'a, Fixed<i128, SCALE>> {
+        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<'a, const SCALE: u8> MulAssign<i64> for AnyMoney<'a, Fixed<i128, SCALE>> {
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = *self * rhs;
     }
 }
 
