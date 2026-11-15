@@ -318,6 +318,35 @@ fn anymoney_checked_arithmetic_checks_currency() {
     row.hash(&mut hasher);
 }
 
+#[test]
+fn anymoney_sign_split_and_rescale() {
+    let currency = *Usd::INFO;
+    let row = usd(100).to_any();
+    let zero = AnyMoney::<Minor<i64>>::zero(currency);
+    assert!(zero.is_zero());
+    assert!(row.is_positive());
+    assert_eq!(row.signum(), 1);
+    assert_eq!(row.min(&zero).unwrap().raw(), 0);
+    assert_eq!(row.max(&zero).unwrap().raw(), 100);
+    assert_eq!(row.clamp(&zero, &row).unwrap().raw(), 100);
+    assert_eq!((-row).raw(), -100);
+    let eur = Money::<Eur>::from_minor(1).to_any();
+    assert_eq!(row.min(&eur), Err(MoneyError::CurrencyMismatch));
+
+    let fixed = AnyMoney::<Fixed<i64, 2>>::from_minor(currency, 100);
+    let tighter = fixed.rescale::<4>(Round::Unnecessary).unwrap();
+    assert_eq!(tighter.raw(), 10_000);
+    assert_eq!(tighter.currency(), currency);
+
+    #[cfg(feature = "alloc")]
+    {
+        let parts = row.split_vec(2).unwrap();
+        assert_eq!(parts.iter().map(|part| part.raw()).sum::<i64>(), 100);
+        let alloc = row.allocate_vec(&[70, 30]).unwrap();
+        assert_eq!(alloc[0].raw() + alloc[1].raw(), 100);
+    }
+}
+
 #[cfg(feature = "serde")]
 #[test]
 fn serde_preserves_scale_and_does_not_round() {

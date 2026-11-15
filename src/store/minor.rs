@@ -215,6 +215,10 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
+    pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
+        Self::from_raw(currency, 0)
+    }
+
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor)
     }
@@ -336,6 +340,59 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         })
     }
 
+    pub fn is_zero(&self) -> bool {
+        self.raw == 0
+    }
+    pub fn is_positive(&self) -> bool {
+        self.raw > 0
+    }
+    pub fn is_negative(&self) -> bool {
+        self.raw < 0
+    }
+    /// Returns `-1`, `0`, or `1` according to the sign of the minor count.
+    pub fn signum(&self) -> i8 {
+        self.raw.signum() as i8
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_abs(&self) -> Result<Self, MoneyError> {
+        self.raw
+            .checked_abs()
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
+    pub fn min(&self, other: &Self) -> Result<Self, MoneyError> {
+        self.same(other)?;
+        Ok(if self.raw <= other.raw { *self } else { *other })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
+    pub fn max(&self, other: &Self) -> Result<Self, MoneyError> {
+        self.same(other)?;
+        Ok(if self.raw >= other.raw { *self } else { *other })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when any currency differs.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `min` is greater than `max` (same as [`Money::clamp`]).
+    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError> {
+        self.same(min)?;
+        self.same(max)?;
+        assert!(min.raw <= max.raw, "clamp min greater than max");
+        self.max(min)?.min(max)
+    }
+
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
@@ -380,6 +437,35 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         })
     }
 
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    pub fn split_vec(&self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; n];
+        split::split_i64(self.raw, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
+    pub fn allocate_vec(
+        &self,
+        weights: &[u32],
+    ) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; weights.len()];
+        split::allocate_i64(self.raw, weights, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
     /// # Errors
@@ -406,6 +492,16 @@ impl fmt::Display for AnyMoney<'_, Minor<i64>> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(i128::from(self.raw), u32::from(self.currency.scale()), f)
+    }
+}
+
+impl<'a> Neg for AnyMoney<'a, Minor<i64>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
+    fn neg(self) -> Self {
+        Self::checked_neg(&self).expect("money negation overflowed")
     }
 }
 
@@ -765,6 +861,10 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
+    pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
+        Self::from_raw(currency, 0)
+    }
+
     pub const fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor as i128)
     }
@@ -881,6 +981,59 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         })
     }
 
+    pub fn is_zero(&self) -> bool {
+        self.raw == 0
+    }
+    pub fn is_positive(&self) -> bool {
+        self.raw > 0
+    }
+    pub fn is_negative(&self) -> bool {
+        self.raw < 0
+    }
+    /// Returns `-1`, `0`, or `1` according to the sign of the minor count.
+    pub fn signum(&self) -> i8 {
+        self.raw.signum() as i8
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_abs(&self) -> Result<Self, MoneyError> {
+        self.raw
+            .checked_abs()
+            .map(|raw| Self {
+                currency: self.currency,
+                raw,
+            })
+            .ok_or(MoneyError::Overflow)
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
+    pub fn min(&self, other: &Self) -> Result<Self, MoneyError> {
+        self.same(other)?;
+        Ok(if self.raw <= other.raw { *self } else { *other })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
+    pub fn max(&self, other: &Self) -> Result<Self, MoneyError> {
+        self.same(other)?;
+        Ok(if self.raw >= other.raw { *self } else { *other })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when any currency differs.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `min` is greater than `max` (same as [`Money::clamp`]).
+    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError> {
+        self.same(min)?;
+        self.same(max)?;
+        assert!(min.raw <= max.raw, "clamp min greater than max");
+        self.max(min)?.min(max)
+    }
+
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
@@ -925,6 +1078,35 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         })
     }
 
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    pub fn split_vec(&self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; n];
+        split::split_i128(self.raw, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
+    #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
+    pub fn allocate_vec(
+        &self,
+        weights: &[u32],
+    ) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        let mut raw = alloc::vec![0; weights.len()];
+        split::allocate_i128(self.raw, weights, &mut raw)?;
+        let currency = self.currency;
+        Ok(raw.into_iter().map(|raw| Self { currency, raw }).collect())
+    }
+
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
     /// # Errors
@@ -951,6 +1133,16 @@ impl fmt::Display for AnyMoney<'_, Minor<i128>> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(self.raw, u32::from(self.currency.scale()), f)
+    }
+}
+
+impl<'a> Neg for AnyMoney<'a, Minor<i128>> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
+    fn neg(self) -> Self {
+        Self::checked_neg(&self).expect("money negation overflowed")
     }
 }
 

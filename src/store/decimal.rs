@@ -151,6 +151,10 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
+    pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
+        Self::from_raw(currency, Decimal::ZERO)
+    }
+
     /// Whole major units (no currency scale).
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         Self::from_raw(currency, Decimal::from(major))
@@ -269,6 +273,62 @@ impl<'a> AnyMoney<'a, Dec> {
         })
     }
 
+    pub fn is_zero(&self) -> bool {
+        self.raw.is_zero()
+    }
+    pub fn is_positive(&self) -> bool {
+        !self.raw.is_zero() && !self.raw.is_sign_negative()
+    }
+    pub fn is_negative(&self) -> bool {
+        !self.raw.is_zero() && self.raw.is_sign_negative()
+    }
+    /// Returns `-1`, `0`, or `1`.
+    pub fn signum(&self) -> i8 {
+        if self.raw.is_zero() {
+            0
+        } else if self.raw.is_sign_negative() {
+            -1
+        } else {
+            1
+        }
+    }
+    /// # Errors
+    ///
+    /// Never returns `Err`.
+    pub fn checked_abs(&self) -> Result<Self, MoneyError> {
+        Ok(Self {
+            currency: self.currency,
+            raw: self.raw.abs(),
+        })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
+    pub fn min(&self, other: &Self) -> Result<Self, MoneyError> {
+        self.same(other)?;
+        Ok(if self.raw <= other.raw { *self } else { *other })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ.
+    pub fn max(&self, other: &Self) -> Result<Self, MoneyError> {
+        self.same(other)?;
+        Ok(if self.raw >= other.raw { *self } else { *other })
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when any currency differs.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `min` is greater than `max` (same as [`Money::clamp`]).
+    pub fn clamp(&self, min: &Self, max: &Self) -> Result<Self, MoneyError> {
+        self.same(min)?;
+        self.same(max)?;
+        assert!(min.raw <= max.raw, "clamp min greater than max");
+        self.max(min)?.min(max)
+    }
+
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     ///
     /// # Errors
@@ -295,6 +355,16 @@ impl fmt::Display for AnyMoney<'_, Dec> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(self.raw.mantissa(), self.raw.scale(), f)
+    }
+}
+
+impl<'a> Neg for AnyMoney<'a, Dec> {
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Never panics (same as `checked_neg`).
+    fn neg(self) -> Self {
+        Self::checked_neg(&self).expect("decimal negation")
     }
 }
 
