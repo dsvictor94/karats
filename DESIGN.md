@@ -458,7 +458,7 @@ Operators, all strict (panic on overflow or on division by zero, in every profil
 
 `+` and `-` panic rather than wrap. `i64` wraps in release builds. Money must not. Callers who can recover use `checked_add`. Saturating and wrapping arithmetic are not in v1.
 
-`Eq`, `Ord`, `Hash`, `is_zero`, `is_positive`, `is_negative`, `signum`, and `checked_abs` are inherent on each store's `Money<C, R>`. `Ord` compares the stored amounts; use [`Ord::min`](core::cmp::Ord::min), [`Ord::max`](core::cmp::Ord::max), and [`Ord::clamp`](core::cmp::Ord::clamp) for bounds. `Dec` compares numerically, following `rust_decimal`.
+`Eq`, `Ord`, `Hash`, `is_zero`, `is_positive`, `is_negative`, `signum`, and `checked_abs` are defined within one `Money<C, R>`. `Ord` compares the stored amounts. `Dec` compares numerically, following `rust_decimal`.
 
 ```rust
 let price = Money::<Usd>::from_minor(1_999); // USD 19.99

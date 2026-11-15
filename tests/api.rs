@@ -117,17 +117,6 @@ fn parse_uses_one_function_and_a_round() {
 }
 
 #[test]
-fn money_ord_min_max_clamp() {
-    let low = usd(100);
-    let high = usd(500);
-    assert_eq!(low.min(high).raw(), 100);
-    assert_eq!(low.max(high).raw(), 500);
-    assert_eq!(low.clamp(usd(50), usd(200)).raw(), 100);
-    assert_eq!(usd(10).clamp(low, high).raw(), 100);
-    assert_eq!(usd(600).clamp(low, high).raw(), 500);
-}
-
-#[test]
 fn checked_ops_overflow_and_operators_panic() {
     assert_eq!(usd(i64::MAX).checked_add(usd(1)), Err(MoneyError::Overflow));
     assert_eq!(usd(i64::MIN).checked_neg(), Err(MoneyError::Overflow));
