@@ -37,6 +37,45 @@ fn layout_matches_the_raw_word() {
 }
 
 #[test]
+fn define_currency_info_is_registry_pointer() {
+    use core::ptr;
+    for (code, info) in [
+        ("usd", Usd::INFO),
+        ("jpy", Jpy::INFO),
+        ("FN19", Fine19::INFO),
+        ("WD38", Wide38::INFO),
+    ] {
+        assert!(ptr::eq(Currency::find(code).unwrap(), info), "{code}");
+    }
+}
+
+mod define_currency_ptr_a {
+    use core::ptr;
+    use karats::{Currency, StaticCurrency, define_currency};
+    define_currency!(Usd, "ZAA", 2);
+    pub fn same_ptr() -> bool {
+        ptr::eq(Currency::find("ZAA").unwrap(), Usd::INFO)
+    }
+}
+
+mod define_currency_ptr_b {
+    use core::ptr;
+    use karats::{Currency, StaticCurrency, define_currency};
+    define_currency!(Usd, "ZAB", 2);
+    pub fn same_ptr() -> bool {
+        ptr::eq(Currency::find("ZAB").unwrap(), Usd::INFO)
+    }
+}
+
+#[test]
+fn define_currency_same_name_different_modules_registry_pointers() {
+    assert!(define_currency_ptr_a::same_ptr());
+    assert!(define_currency_ptr_b::same_ptr());
+    assert_eq!(define_currency_ptr_a::Usd::INFO.code(), "ZAA");
+    assert_eq!(define_currency_ptr_b::Usd::INFO.code(), "ZAB");
+}
+
+#[test]
 fn currency_lookup_is_case_insensitive_and_reports_conflicts() {
     assert_eq!(Currency::find("usd").unwrap(), Usd::INFO);
     assert_eq!(Currency::find("USD").unwrap().code(), "USD");

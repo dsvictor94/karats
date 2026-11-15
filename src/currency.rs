@@ -258,22 +258,6 @@ macro_rules! define_currency {
 
         impl $crate::CurrencyKind for $name {}
 
-        const _: () = {
-            #[allow(non_upper_case_globals)]
-            static INFO: $crate::Currency<'static> =
-                match $crate::Currency::new($code, $scale) {
-                    ::core::result::Result::Ok(currency) => currency,
-                    ::core::result::Result::Err(_) => {
-                        ::core::panic!("define_currency received an invalid code or scale");
-                    }
-                };
-
-            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
-            #[linkme(crate = $crate::linkme)]
-            #[allow(non_upper_case_globals)]
-            static REG: &'static $crate::Currency<'static> = &INFO;
-        };
-
         impl $crate::StaticCurrency for $name {
             const INFO: &'static $crate::Currency<'static> = {
                 static STORAGE: $crate::Currency<'static> =
@@ -286,6 +270,14 @@ macro_rules! define_currency {
                 &STORAGE
             };
         }
+
+        const _: () = {
+            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
+            #[linkme(crate = $crate::linkme)]
+            #[allow(non_upper_case_globals)]
+            static REG: &'static $crate::Currency<'static> =
+                <$name as $crate::StaticCurrency>::INFO;
+        };
 
         impl $name {
             /// This marker's [`Currency`]($crate::Currency) description.
