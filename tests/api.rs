@@ -240,10 +240,6 @@ fn guard_per_store_api_is_symmetric() {
         let parsed = dec.parse("19.99", Round::Unnecessary).unwrap();
         assert_eq!(parsed.decimal().mantissa(), 1_999);
         assert_eq!(
-            dec.to_dec(parsed, Round::Unnecessary).unwrap().raw(),
-            parsed.raw()
-        );
-        assert_eq!(
             dec.to_minor_i64(parsed, Round::Unnecessary).unwrap().raw(),
             1_999
         );
@@ -425,10 +421,7 @@ fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
         usd.parse_dec(&over_28, Round::Unnecessary),
         Err(MoneyError::Inexact)
     );
-    assert_eq!(
-        usd.parse_dec(&over_28, Round::Down).unwrap().scale(),
-        28
-    );
+    assert_eq!(usd.parse_dec(&over_28, Round::Down).unwrap().scale(), 28);
     assert_eq!(
         usd.parse_dec(&over_28, Round::Down).unwrap().mantissa(),
         fits.mantissa()
@@ -460,7 +453,6 @@ fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
     assert_eq!(static_fit.decimal().mantissa(), 1);
 
     let rounded = Money::<Usd, Dec>::parse(&over_28, Round::HalfEven).unwrap();
-    assert_eq!(rounded.to_dec(Round::Unnecessary).unwrap().decimal(), rounded.decimal());
     assert_eq!(rounded.decimal().scale(), 28);
 
     karats::generativity::make_guard!(g);
@@ -471,14 +463,13 @@ fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
     );
     let branded = guard.parse(&exact_28, Round::Unnecessary).unwrap();
     assert_eq!(
-        guard.to_dec(branded, Round::Unnecessary).unwrap().decimal(),
-        branded.decimal()
+        branded.decimal(),
+        guard
+            .parse(&exact_28, Round::Unnecessary)
+            .unwrap()
+            .decimal()
     );
-    let spilled = guard.parse(&over_28, Round::HalfEven).unwrap();
-    assert_eq!(
-        guard.to_dec(spilled, Round::Unnecessary).unwrap().decimal(),
-        spilled.decimal()
-    );
+    let _spilled = guard.parse(&over_28, Round::HalfEven).unwrap();
 }
 
 #[cfg(feature = "decimal")]
@@ -661,6 +652,67 @@ fn minor_i128_from_major_scales_in_i128() {
     assert_eq!(
         Money::<Wide38, Minor<i128>>::from_major(i64::MAX),
         Err(MoneyError::Overflow)
+    );
+
+    #[cfg(feature = "decimal")]
+    {
+        use karats::Dec;
+        assert_eq!(
+            Money::<Fine19, Dec>::from_major(1)
+                .unwrap()
+                .decimal()
+                .mantissa(),
+            pow19
+        );
+        assert_eq!(
+            Money::<Wide38, Dec>::from_major(0)
+                .unwrap()
+                .decimal()
+                .mantissa(),
+            0
+        );
+        assert!(Money::<Wide38, Dec>::from_major(2).is_err());
+    }
+    assert_eq!(
+        Money::<Fine19, Fixed<i128, 19>>::from_major(1)
+            .unwrap()
+            .fixed(),
+        pow19
+    );
+    assert_eq!(
+        Money::<Wide38, Fixed<i128, 38>>::from_major(0)
+            .unwrap()
+            .fixed(),
+        0
+    );
+    assert!(Money::<Wide38, Fixed<i128, 38>>::from_major(2).is_err());
+}
+
+#[cfg(feature = "decimal")]
+#[test]
+fn parse_dec_many_fractional_digits() {
+    use karats::Dec;
+
+    let usd = *Currency::find("usd").unwrap();
+    let frac39 = format!("0.{}", "1".repeat(39));
+    let frac40 = format!("0.{}", "1".repeat(40));
+    let frac100 = format!("0.{}", "1".repeat(100));
+    for round in [
+        Round::HalfEven,
+        Round::HalfUp,
+        Round::HalfDown,
+        Round::Up,
+        Round::Down,
+        Round::Unnecessary,
+    ] {
+        let _ = usd.parse_dec(&frac39, round);
+        let _ = usd.parse_dec(&frac40, round);
+        let _ = usd.parse_dec(&frac100, round);
+        let _ = Money::<Usd, Dec>::parse(&frac40, round);
+    }
+    assert_eq!(
+        usd.parse_dec(&frac40, Round::Unnecessary),
+        Err(MoneyError::Inexact)
     );
 }
 

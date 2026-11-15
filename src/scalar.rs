@@ -990,14 +990,6 @@ mod decimal_scalar {
         )))
     }
 
-    /// Fit an existing [`Decimal`] into scale ≤ 28 and a 96-bit coefficient, rounding once when needed.
-    pub(crate) fn fit_decimal(raw: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        if raw.is_zero() {
-            return dec_from_mag(false, 0, raw.scale().min(DEC_SCALE_MAX));
-        }
-        fit_i128_scaled(raw.mantissa(), raw.scale(), round)
-    }
-
     /// Build a [`Decimal`] from a signed mantissa and scale, fitting when needed.
     pub(crate) fn decimal_from_i128(
         mant: i128,
@@ -1013,6 +1005,53 @@ mod decimal_scalar {
     fn fit_i128_scaled(mant: i128, scale: u32, round: Round) -> Result<Decimal, MoneyError> {
         let neg = mant < 0;
         fit_mag_u128(neg, mant.unsigned_abs(), scale, round)
+    }
+
+    fn div_pow10_u256(mag: U256, drop_digits: u32) -> Result<(U256, U256, U256), MoneyError> {
+        if drop_digits == 0 {
+            return Ok((mag, U256::ZERO, U256::from_u128(1)));
+        }
+        let den = pow10_u256(drop_digits)?;
+        let (quot, rem) = mag.div_rem(den)?;
+        Ok((quot, rem, den))
+    }
+
+    fn fit_mag_u256(neg: bool, mag: U256, scale: u32, round: Round) -> Result<Decimal, MoneyError> {
+        if mag.is_zero() {
+            return dec_from_mag(false, 0, scale.min(DEC_SCALE_MAX));
+        }
+        if mag.hi == 0 && mag.lo <= DEC_COEFF_MAX && scale <= DEC_SCALE_MAX {
+            return dec_from_mag(neg, mag.lo, scale);
+        }
+        let mut drop = scale.saturating_sub(DEC_SCALE_MAX);
+        loop {
+            if drop > scale {
+                return Err(MoneyError::Overflow);
+            }
+            let (quot, rem, den) = div_pow10_u256(mag, drop)?;
+            if quot.hi != 0 || quot.lo > DEC_COEFF_MAX {
+                if drop == scale {
+                    return Err(MoneyError::Overflow);
+                }
+                drop += 1;
+                continue;
+            }
+            let out_scale = scale - drop;
+            if rem.is_zero() {
+                return dec_from_mag(neg, quot.lo, out_scale);
+            }
+            let bump = round::should_bump((quot.lo & 1) == 1, neg, round, half_against(rem, den))?;
+            if !bump {
+                return dec_from_mag(neg, quot.lo, out_scale);
+            }
+            if quot.lo < DEC_COEFF_MAX {
+                return dec_from_mag(neg, quot.lo + 1, out_scale);
+            }
+            if drop == scale {
+                return Err(MoneyError::Overflow);
+            }
+            drop += 1;
+        }
     }
 
     fn fit_mag_u128(neg: bool, mag: u128, scale: u32, round: Round) -> Result<Decimal, MoneyError> {
@@ -1091,32 +1130,43 @@ mod decimal_scalar {
         if int_mag > DEC_COEFF_MAX {
             return Err(MoneyError::Overflow);
         }
-        let mut frac_mag: u128 = 0;
-        for b in frac_part.bytes() {
-            frac_mag = frac_mag
-                .checked_mul(10)
-                .and_then(|value| value.checked_add(u128::from(b - b'0')))
-                .ok_or(MoneyError::Overflow)?;
-        }
         let scale = u32::try_from(frac_part.len()).map_err(|_| MoneyError::Overflow)?;
-        let mag = if scale == 0 {
-            int_mag
-        } else {
-            let pow = POW10[scale as usize];
-            int_mag
-                .checked_mul(pow)
-                .and_then(|value| value.checked_add(frac_mag))
-                .ok_or(MoneyError::Overflow)?
-        };
-        if mag == 0 {
+        if scale == 0 {
+            return fit_mag_u128(neg, int_mag, 0, round);
+        }
+        if scale <= 38 {
+            let mut frac_mag: u128 = 0;
+            for b in frac_part.bytes() {
+                frac_mag = frac_mag
+                    .checked_mul(10)
+                    .and_then(|value| value.checked_add(u128::from(b - b'0')))
+                    .ok_or(MoneyError::Overflow)?;
+            }
+            if let Ok(pow) = crate::pow10::pow10_u128(scale) {
+                if let Some(mag) = int_mag
+                    .checked_mul(pow)
+                    .and_then(|value| value.checked_add(frac_mag))
+                {
+                    if mag == 0 {
+                        neg = false;
+                    }
+                    return fit_mag_u128(neg, mag, scale, round);
+                }
+            }
+        }
+        let mut mag = U256::from_u128(int_mag);
+        for b in frac_part.bytes() {
+            mag = mag.mul_u128(10)?.checked_add_u128(u128::from(b - b'0'))?;
+        }
+        if mag.is_zero() {
             neg = false;
         }
-        fit_mag_u128(neg, mag, scale, round)
+        fit_mag_u256(neg, mag, scale, round)
     }
 }
 
 #[cfg(feature = "decimal")]
-pub(crate) use decimal_scalar::{decimal_from_i128, fit_decimal, parse_decimal_text};
+pub(crate) use decimal_scalar::{decimal_from_i128, parse_decimal_text};
 
 #[cfg(test)]
 mod tests {
@@ -1126,6 +1176,8 @@ mod tests {
 
     #[derive(Copy, Clone)]
     struct Marker;
+    impl crate::currency::sealed::Sealed for Marker {}
+
     impl CurrencyKind for Marker {}
 
     fn minor(raw: i64) -> Money<Marker, Minor<i64>> {
@@ -1186,6 +1238,8 @@ mod dec_scalar_tests {
 
     #[derive(Copy, Clone)]
     struct Marker;
+    impl crate::currency::sealed::Sealed for Marker {}
+
     impl CurrencyKind for Marker {}
 
     const MODES: [Round; 10] = [
@@ -1758,6 +1812,41 @@ mod dec_scalar_tests {
         assert_eq!(
             mul_dec(max, 4, dec(1_000, 0), Round::Unnecessary).unwrap(),
             (max, 1)
+        );
+    }
+
+    #[test]
+    fn parse_many_fraction_digits_rounds_once() {
+        use crate::scalar::parse_decimal_text;
+
+        let dotted_ones = |n: usize| {
+            let mut s = alloc::string::String::from("0.");
+            for _ in 0..n {
+                s.push('1');
+            }
+            s
+        };
+        let frac39 = dotted_ones(39);
+        let frac40 = dotted_ones(40);
+        let frac100 = dotted_ones(100);
+        for round in MODES {
+            if round == Round::Unnecessary {
+                assert_eq!(parse_decimal_text(&frac39, round), Err(MoneyError::Inexact));
+                assert_eq!(parse_decimal_text(&frac40, round), Err(MoneyError::Inexact));
+            } else {
+                let _ = parse_decimal_text(&frac39, round)
+                    .unwrap_or_else(|_| panic!("frac39 {:?}", round));
+                let _ = parse_decimal_text(&frac40, round)
+                    .unwrap_or_else(|_| panic!("frac40 {:?}", round));
+            }
+            let _ = parse_decimal_text(&frac100, round);
+        }
+        if let Ok(parsed) = parse_decimal_text(&frac100, Round::HalfUp) {
+            assert!(parsed.mantissa() > 0);
+        }
+        assert_eq!(
+            parse_decimal_text("999999999999999999999999999999999999999999999", Round::Down),
+            Err(MoneyError::Overflow)
         );
     }
 }

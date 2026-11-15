@@ -181,9 +181,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         major: i64,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
         let minor = self.currency.major_to_minor_i128(major)?;
-        Ok(self.from_raw(
-            i64::try_from(minor).map_err(|_| MoneyError::Overflow)?,
-        ))
+        Ok(self.from_raw(i64::try_from(minor).map_err(|_| MoneyError::Overflow)?))
     }
 
     /// Parse at this currency's scale into [`Minor<i64>`](crate::Minor) (the default store).
@@ -871,5 +869,4 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         let raw = crate::store::decimal::decimal_to_int(money.decimal(), TO, round)?;
         Ok(Money::from_raw(raw))
     }
-
 }

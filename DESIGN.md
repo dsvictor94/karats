@@ -345,7 +345,7 @@ If that coefficient does not fit in 96 bits, the scale is lowered only while the
 
 ### Casting
 
-There is no generic `cast`. Each store has its own `to_minor_i64`, `to_minor_i128`, `to_fixed_i64`, `to_fixed_i128`, and `to_dec` methods. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
+There is no generic `cast`. Each store exposes `to_*` methods only when the target store differs (for example `Minor<i64>` → `Minor<i128>`, `Dec` → `Minor<i64>`). Same-store identity casts are not provided: use the value as-is. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
 
 `to_dec` on `Minor`, `Fixed`, and `Dec` takes no `Round`: the integer coefficient is stored exactly, or the call returns `Overflow` (including when it does not fit `Decimal`'s 96-bit mantissa).
 

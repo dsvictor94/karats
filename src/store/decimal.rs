@@ -487,7 +487,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
         let raw = decimal_to_int(self.raw, SCALE, round)?;
         Ok(Money::from_raw(raw))
     }
-
 }
 
 impl<'a> AnyMoney<'a, Dec> {
@@ -536,7 +535,6 @@ impl<'a> AnyMoney<'a, Dec> {
         let raw = decimal_to_int(self.raw, SCALE, round)?;
         Ok(AnyMoney::new(self.currency, raw))
     }
-
 }
 
 pub(crate) fn decimal_to_int(raw: Decimal, to_scale: u8, round: Round) -> Result<i128, MoneyError> {

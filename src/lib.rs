@@ -63,6 +63,11 @@ extern crate std;
 
 mod cast;
 mod currency;
+
+#[doc(hidden)]
+pub mod currency_sealed {
+    pub use crate::currency::sealed::Sealed;
+}
 mod error;
 mod format;
 mod guard;
