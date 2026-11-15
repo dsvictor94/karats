@@ -101,20 +101,6 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
             .map(Self::new_raw)
             .ok_or(MoneyError::Overflow)
     }
-    pub fn min(self, other: Self) -> Self {
-        if self.raw <= other.raw { self } else { other }
-    }
-    pub fn max(self, other: Self) -> Self {
-        if self.raw >= other.raw { self } else { other }
-    }
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max`.
-    ///
-    pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min).min(max)
-    }
     #[must_use]
     /// # Errors
     ///
@@ -758,19 +744,6 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
             .checked_abs()
             .map(Self::new_raw)
             .ok_or(MoneyError::Overflow)
-    }
-    pub fn min(self, other: Self) -> Self {
-        if self.raw <= other.raw { self } else { other }
-    }
-    pub fn max(self, other: Self) -> Self {
-        if self.raw >= other.raw { self } else { other }
-    }
-    /// # Panics
-    ///
-    /// Panics when `min` is greater than `max`.
-    pub fn clamp(self, min: Self, max: Self) -> Self {
-        assert!(min.raw <= max.raw, "clamp min greater than max");
-        self.max(min).min(max)
     }
     /// # Errors
     ///
