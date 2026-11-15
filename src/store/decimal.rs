@@ -180,7 +180,10 @@ impl<'a> AnyMoney<'a, Dec> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_dec`](crate::Currency::parse_dec).
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         amount: &str,
@@ -444,7 +447,10 @@ impl<C: StaticCurrency> Money<C, Dec> {
     ///
     /// # Errors
     ///
-    /// Same as [`Currency::parse_dec`](crate::Currency::parse_dec).
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         parse_decimal_amount(amount, round).map(Self::new_raw)
     }

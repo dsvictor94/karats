@@ -58,21 +58,6 @@ impl<'a> Currency<'a> {
         crate::pow10::pow10_i64(self.scale as u32)
     }
 
-    /// Whole major units scaled into minor counts as `i128`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the result does not fit in `i128`.
-    pub(crate) fn major_to_minor_i128(self, major: i64) -> Result<i128, MoneyError> {
-        let factor = i128::from(
-            self.scale_factor()
-                .ok_or(MoneyError::Overflow)?,
-        );
-        (major as i128)
-            .checked_mul(factor)
-            .ok_or(MoneyError::Overflow)
-    }
-
     /// Whole major units as minor counts in `i64`.
     ///
     /// Returns `None` when the product overflows `i64`.

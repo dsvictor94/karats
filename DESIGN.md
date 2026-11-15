@@ -439,7 +439,7 @@ Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native 
 
 ## Money with money
 
-Same marker, same store. Different stores are a compile error until the caller casts. The bound is `CurrencyKind`, so a branded amount adds, subtracts, and divides by a scalar the same way `Money<Usd, _>` does. `from_major`, `try_sum`, and all `to_*` on static `Money` require `StaticCurrency` (they read `C::INFO` for currency scale); branded casts use `CurrencyGuard::to_*` per store. `Fixed::rescale` is `CurrencyKind` on the value itself.
+Same marker, same store. Different stores are a compile error until the caller casts. The bound is `CurrencyKind`, so a branded amount adds, subtracts, and divides by a scalar the same way `Money<Usd, _>` does. `from_major`, `try_sum`, and all `to_*` on static `Money` require `StaticCurrency` as the API rule (currency scale comes from `C::INFO` where the conversion needs it; widen/narrow between minor widths and same-width `Fixed::rescale` only need store scales). Branded casts use `CurrencyGuard::to_*` per store. `Fixed::rescale` is `CurrencyKind` on the value itself.
 
 ```rust
 impl<C: CurrencyKind, R: Store> Money<C, R> {

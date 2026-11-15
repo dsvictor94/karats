@@ -246,7 +246,10 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse`](crate::Currency::parse).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         amount: &str,
@@ -804,22 +807,17 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Self::new(currency, minor as i128)
     }
 
-    /// # Panics
-    ///
-    /// Panics when the scaled major does not fit (same as [`Money::from_major`] on
-    /// [`Minor<i128>`](crate::Minor)).
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
-        Self::new(
-            currency,
-            currency
-                .major_to_minor_i128(major)
-                .expect("money from_major overflowed"),
-        )
+        let factor = crate::pow10::pow10_i128(currency.scale() as u32).unwrap();
+        Self::new(currency, (major as i128) * factor)
     }
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_minor_i128`](crate::Currency::parse_minor_i128).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         amount: &str,
@@ -1213,7 +1211,10 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse`](crate::Currency::parse).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         C::INFO.parse(amount, round).map(Self::from_minor)
     }
@@ -1245,7 +1246,10 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_minor_i128`](crate::Currency::parse_minor_i128).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         crate::format::parse_i128(amount, u32::from(C::INFO.scale()), round)
             .map(Self::new_raw)
@@ -1257,16 +1261,9 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         crate::format::format_scaled(self.minor(), u32::from(C::INFO.scale()))
     }
 
-    /// # Panics
-    ///
-    /// Panics when the scaled major does not fit in `i128`.
     pub const fn from_major(major: i64) -> Self {
-        let factor = crate::pow10::pow10_i128(C::INFO.scale() as u32)
-            .expect("currency scale fits in i128");
-        match (major as i128).checked_mul(factor) {
-            Some(minor) => Self::new_raw(minor),
-            None => panic!("money from_major overflowed"),
-        }
+        let factor = crate::pow10::pow10_i128(C::INFO.scale() as u32).unwrap();
+        Self::new_raw((major as i128) * factor)
     }
 
     /// Empty input is zero in `C`.

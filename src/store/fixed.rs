@@ -245,7 +245,10 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         amount: &str,
@@ -799,7 +802,10 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         amount: &str,
@@ -1233,7 +1239,10 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         C::INFO
             .parse_fixed_i64::<SCALE>(amount, round)
@@ -1296,7 +1305,10 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
 
     /// # Errors
     ///
-    /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         C::INFO
             .parse_fixed_i128::<SCALE>(amount, round)

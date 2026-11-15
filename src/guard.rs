@@ -193,7 +193,10 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     ///
     /// # Errors
     ///
-    /// Same as [`Currency::parse`](crate::Currency::parse).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         &self,
         amount: &str,
@@ -307,20 +310,9 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         self.try_sum(iter).expect("money sum overflowed")
     }
 
-    /// # Panics
-    ///
-    /// Panics when major units do not fit in minor units.
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
-        let Some(factor) = crate::pow10::pow10_i128(self.currency.scale() as u32) else {
-            if major == 0 {
-                return self.zero();
-            }
-            panic!("money value overflowed");
-        };
-        let minor = (major as i128)
-            .checked_mul(factor)
-            .expect("money value overflowed");
-        self.from_raw(minor)
+        let factor = crate::pow10::pow10_i128(self.currency.scale() as u32).unwrap();
+        self.from_raw((major as i128) * factor)
     }
 
     /// Minor units at this currency's scale (sign-extended to `i128`).
@@ -332,7 +324,10 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     ///
     /// # Errors
     ///
-    /// Same as [`Currency::parse_minor_i128`](crate::Currency::parse_minor_i128).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         &self,
         amount: &str,
@@ -474,7 +469,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     ///
     /// # Panics
     ///
-    /// Panics when rescaling to `SCALE` is not exact.
+    /// Panics when the minor count does not fit at this fixed scale or is not exact.
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
         let wide = match crate::cast::rescale_i64(
             minor,
@@ -492,7 +487,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     ///
     /// # Errors
     ///
-    /// Same as [`Currency::parse_fixed_i64`](crate::Currency::parse_fixed_i64).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         &self,
         amount: &str,
@@ -634,7 +632,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     ///
     /// # Panics
     ///
-    /// Panics when rescaling to `SCALE` is not exact.
+    /// Panics when the minor count does not fit at this fixed scale or is not exact.
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
         let raw = match crate::cast::rescale_i64_to_i128(
             minor,
@@ -652,7 +650,10 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     ///
     /// # Errors
     ///
-    /// Same as [`Currency::parse_fixed_i128`](crate::Currency::parse_fixed_i128).
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(
         &self,
         amount: &str,
@@ -803,7 +804,10 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     ///
     /// # Errors
     ///
-    /// Same as [`Currency::parse_dec`](crate::Currency::parse_dec).
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
     pub fn parse(
         &self,
         amount: &str,
