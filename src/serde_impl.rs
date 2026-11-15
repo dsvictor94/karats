@@ -20,9 +20,8 @@ use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format::{self, format_scaled};
 use crate::money::{AnyMoney, Money};
+use crate::round::Round;
 use crate::store::{Fixed, Minor};
-#[cfg(feature = "decimal")]
-use crate::wide::fit_i128_u128;
 
 #[cfg(feature = "decimal")]
 use crate::store::Dec;
@@ -227,43 +226,5 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
 
 #[cfg(feature = "decimal")]
 fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
-    let bytes = text.as_bytes();
-    if bytes.is_empty() {
-        return Err(MoneyError::InvalidAmount);
-    }
-    let mut i = 0;
-    let mut neg = false;
-    match bytes[0] {
-        b'+' => i = 1,
-        b'-' => {
-            neg = true;
-            i = 1;
-        }
-        _ => {}
-    }
-    let rest = &text[i..];
-    let (int_part, frac_part) = if let Some((int_part, frac_part)) = rest.split_once('.') {
-        (int_part, frac_part)
-    } else {
-        (rest, "")
-    };
-    if int_part.is_empty()
-        || !int_part.bytes().all(|b| b.is_ascii_digit())
-        || !frac_part.bytes().all(|b| b.is_ascii_digit())
-    {
-        return Err(MoneyError::InvalidAmount);
-    }
-    let mut digits: u128 = 0;
-    for b in int_part.bytes().chain(frac_part.bytes()) {
-        digits = digits
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(u128::from(b - b'0')))
-            .ok_or(MoneyError::Overflow)?;
-    }
-    if digits == 0 {
-        neg = false;
-    }
-    let mantissa = fit_i128_u128(neg, digits)?;
-    Decimal::try_from_i128_with_scale(mantissa, frac_part.len() as u32)
-        .map_err(|_| MoneyError::Overflow)
+    crate::scalar::parse_decimal_text(text, Round::Unnecessary)
 }

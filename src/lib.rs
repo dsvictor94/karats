@@ -10,7 +10,7 @@
 //! `default = ["std", "iso"]`. `iso` registers every ISO marker in one
 //! process-wide registry, so a dependency that defines the same code at another
 //! scale makes [`Currency::find`] fail with [`MoneyError::ConflictingCurrency`]
-//! for the whole binary. `decimal` adds the [`Dec`] store (`rust_decimal` is a
+//! for the whole binary. The `decimal` feature adds the `Dec` store (`rust_decimal` is a
 //! public dependency for `Decimal` in signatures). `serde` implies `alloc` and
 //! serializes `{ "currency", "amount" }`; unregistered codes deserialize as
 //! [`MoneyError::InvalidCurrency`] for [`AnyMoney`].
@@ -81,14 +81,10 @@ pub mod iso;
 mod serde_impl;
 
 /// Supported [`generativity`](https://docs.rs/generativity) surface.
-///
-/// `Dec` uses [`rust_decimal::Decimal`] as its raw value; `Eq`, `Hash`, and
-/// `Ord` follow numerical equality (so `1.50` and `1.500` compare equal).
-/// `Display` keeps each value's own scale. A major bump of either dependency is
-/// a major bump of `karats`.
 pub mod generativity {
     pub use ::generativity::Guard;
-    #[doc(hidden)]
+    /// Safe way to mint a unique [`generativity::Guard`] for
+    /// [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).
     pub use ::generativity::make_guard;
 }
 

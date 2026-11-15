@@ -4,14 +4,18 @@
 //! undefined exponent, and test codes) are omitted. `Minor` is not given a
 //! pretend scale for those.
 
-#![allow(dead_code, unused_doc_comments)]
+#![allow(dead_code)]
 
 use crate::define_currency;
 
 define_currency!(Aed, "AED", 2);
 define_currency!(Afn, "AFN", 2);
-/// Albanian lek (ISO code `ALL`; the marker name is `All`).
-define_currency!(All, "ALL", 2);
+define_currency!(
+    #[doc = "Albanian lek (ISO code `ALL`; the marker name is `All`)."]
+    All,
+    "ALL",
+    2
+);
 define_currency!(Amd, "AMD", 2);
 define_currency!(Ang, "ANG", 2);
 define_currency!(Aoa, "AOA", 2);
@@ -142,8 +146,12 @@ define_currency!(Tjs, "TJS", 2);
 define_currency!(Tmt, "TMT", 2);
 define_currency!(Tnd, "TND", 3);
 define_currency!(Top, "TOP", 2);
-/// Turkish lira (ISO code `TRY`).
-define_currency!(Try, "TRY", 2);
+define_currency!(
+    #[doc = "Turkish lira (ISO code `TRY`; the marker name is `Try`)."]
+    Try,
+    "TRY",
+    2
+);
 define_currency!(Ttd, "TTD", 2);
 define_currency!(Twd, "TWD", 2);
 define_currency!(Tzs, "TZS", 2);

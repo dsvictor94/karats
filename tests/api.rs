@@ -137,25 +137,124 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
     let price = guard.parse("19.99", Round::Unnecessary).unwrap();
-    let fee = guard.from_minor(50i64);
+    let fee = guard.from_raw(50i64);
     let total = price.checked_add(fee).unwrap();
-    assert_eq!(guard.format_minor(&total), "20.49");
+    assert_eq!(guard.format(&total), "20.49");
 
     karats::generativity::make_guard!(other);
     let eur = CurrencyGuard::bind(other, *Eur::INFO);
-    let foreign = eur.from_minor(1i64);
+    let foreign = eur.from_raw(1i64);
     assert_eq!(
         guard.try_adopt(&eur, foreign),
         Err(MoneyError::CurrencyMismatch)
     );
 
     let typed = guard.try_from_static(usd(199)).unwrap();
-    let back = guard.try_into_static::<Usd, _>(typed).unwrap();
+    let back = guard.try_into_static::<Usd>(typed).unwrap();
     assert_eq!(back.minor(), 199);
-    let any = guard.to_any(guard.from_minor(7i64));
+    let any = guard.to_any(guard.from_raw(7i64));
     assert_eq!(any.currency().code(), "USD");
     let rebound = any.try_bind::<Usd>().unwrap();
     assert_eq!(rebound.minor(), 7);
+
+    assert_eq!(guard.try_sum([]).unwrap().raw(), 0);
+    assert_eq!(guard.sum([]).raw(), 0);
+    let items = [guard.from_raw(10i64), guard.from_raw(20i64)];
+    assert_eq!(guard.try_sum(items).unwrap().raw(), 30);
+    assert_eq!(guard.sum(items).raw(), 30);
+
+    let quote = guard
+        .with_store::<Fixed<i64, 4>>()
+        .parse("19.9900", Round::Unnecessary)
+        .unwrap();
+    let back = guard
+        .with_store::<Fixed<i64, 4>>()
+        .to_minor_i64(quote, Round::HalfEven)
+        .unwrap();
+    assert_eq!(back.minor(), 1_999);
+}
+
+#[test]
+fn guard_per_store_api_is_symmetric() {
+    let currency = *Currency::find("usd").unwrap();
+    karats::generativity::make_guard!(g);
+    let guard = CurrencyGuard::bind(g, currency);
+
+    let minor_i128 = guard.with_store::<Minor<i128>>();
+    let wide = minor_i128.from_major(1).unwrap();
+    assert_eq!(wide.raw(), 100);
+    assert_eq!(
+        minor_i128.parse("19.99", Round::Unnecessary).unwrap().raw(),
+        1_999
+    );
+    assert_eq!(minor_i128.try_sum([]).unwrap().raw(), 0i128);
+    assert_eq!(
+        minor_i128
+            .to_minor_i64(
+                minor_i128.parse("1.00", Round::Unnecessary).unwrap(),
+                Round::Unnecessary
+            )
+            .unwrap()
+            .raw(),
+        100
+    );
+
+    let fixed = guard.with_store::<Fixed<i64, 4>>();
+    let via_major = fixed.from_major(1).unwrap();
+    assert_eq!(via_major.raw(), 10_000);
+    assert_eq!(
+        fixed.parse("19.9900", Round::Unnecessary).unwrap().raw(),
+        19_9900
+    );
+    assert_eq!(fixed.sum([]).raw(), 0);
+    assert_eq!(
+        fixed
+            .to_minor_i64(
+                fixed.parse("1.0000", Round::Unnecessary).unwrap(),
+                Round::Unnecessary
+            )
+            .unwrap()
+            .raw(),
+        100
+    );
+
+    let fixed_wide = guard.with_store::<Fixed<i128, 4>>();
+    assert_eq!(fixed_wide.from_major(1).unwrap().raw(), 10_000i128);
+    assert_eq!(
+        fixed_wide
+            .to_fixed_i64::<4>(
+                fixed_wide.parse("1.0000", Round::Unnecessary).unwrap(),
+                Round::Unnecessary
+            )
+            .unwrap()
+            .raw(),
+        10_000
+    );
+
+    #[cfg(feature = "decimal")]
+    {
+        use karats::Dec;
+        let dec = guard.with_store::<Dec>();
+        let major_dec = dec.from_major(2).unwrap();
+        assert_eq!(major_dec.decimal().mantissa(), 200);
+        let parsed = dec.parse("19.99", Round::Unnecessary).unwrap();
+        assert_eq!(parsed.decimal().mantissa(), 1_999);
+        assert_eq!(
+            dec.to_dec(parsed, Round::Unnecessary).unwrap().raw(),
+            parsed.raw()
+        );
+        assert_eq!(
+            dec.to_minor_i64(parsed, Round::Unnecessary).unwrap().raw(),
+            1_999
+        );
+    }
+}
+
+#[test]
+fn anymoney_from_str_matches_display() {
+    let row = usd(1_999).as_any();
+    let parsed: AnyMoney<Minor<i64>> = row.to_string().parse().unwrap();
+    assert_eq!(parsed.raw(), row.raw());
 }
 
 #[test]
@@ -308,6 +407,77 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
             .raw()
             .scale(),
         4
+    );
+}
+
+#[cfg(feature = "decimal")]
+#[test]
+fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
+    use karats::Dec;
+
+    let usd = *Currency::find("usd").unwrap();
+    let exact_28 = format!("1.{}", "0".repeat(28));
+    let fits = usd.parse_dec(&exact_28, Round::Unnecessary).unwrap();
+    assert_eq!(fits.scale(), 28);
+
+    let over_28 = format!("1.{}", "0".repeat(28) + "5");
+    assert_eq!(
+        usd.parse_dec(&over_28, Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+    assert_eq!(
+        usd.parse_dec(&over_28, Round::Down).unwrap().scale(),
+        28
+    );
+    assert_eq!(
+        usd.parse_dec(&over_28, Round::Down).unwrap().mantissa(),
+        fits.mantissa()
+    );
+
+    for round in [
+        Round::HalfEven,
+        Round::HalfUp,
+        Round::HalfDown,
+        Round::HalfCeiling,
+        Round::HalfFloor,
+        Round::Up,
+        Round::Down,
+        Round::Ceiling,
+        Round::Floor,
+    ] {
+        let _ = usd.parse_dec(&over_28, round).unwrap();
+        let _ = Money::<Usd>::parse(&over_28, round).unwrap();
+    }
+
+    assert_eq!(
+        usd.parse_dec("79228162514264337593543950336", Round::Down),
+        Err(MoneyError::Overflow)
+    );
+
+    let static_fit = Money::<Usd>::from_minor(1)
+        .to_dec(Round::Unnecessary)
+        .unwrap();
+    assert_eq!(static_fit.decimal().mantissa(), 1);
+
+    let rounded = Money::<Usd, Dec>::parse(&over_28, Round::HalfEven).unwrap();
+    assert_eq!(rounded.to_dec(Round::Unnecessary).unwrap().decimal(), rounded.decimal());
+    assert_eq!(rounded.decimal().scale(), 28);
+
+    karats::generativity::make_guard!(g);
+    let guard = CurrencyGuard::bind(g, usd).with_store::<Dec>();
+    assert_eq!(
+        guard.parse(&over_28, Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+    let branded = guard.parse(&exact_28, Round::Unnecessary).unwrap();
+    assert_eq!(
+        guard.to_dec(branded, Round::Unnecessary).unwrap().decimal(),
+        branded.decimal()
+    );
+    let spilled = guard.parse(&over_28, Round::HalfEven).unwrap();
+    assert_eq!(
+        guard.to_dec(spilled, Round::Unnecessary).unwrap().decimal(),
+        spilled.decimal()
     );
 }
 

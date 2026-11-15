@@ -22,6 +22,10 @@ const fn code_char_valid(byte: u8) -> bool {
 impl<'a> Currency<'a> {
     /// Rejects codes that are not ASCII letters or digits, length outside `1..=16`,
     /// and scales above 38.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidCurrency`] when the code or scale is rejected.
     pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError> {
         if code.is_empty() || code.len() > 16 || scale > 38 || !code.is_ascii() {
             return Err(MoneyError::InvalidCurrency);
@@ -79,11 +83,80 @@ impl<'a> Currency<'a> {
     /// Parse an amount at this scale. Extra fractional digits are rounded
     /// with `round`. [`Round::Unnecessary`] fails with [`MoneyError::Inexact`]
     /// when a discarded digit is nonzero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse(&self, amount: &str, round: Round) -> Result<i64, MoneyError> {
         format::parse_i64(amount, u32::from(self.scale), round)
     }
 
+    /// Parse into a minor count as `i128` at this currency's scale.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::parse`].
+    pub fn parse_minor_i128(&self, amount: &str, round: Round) -> Result<i128, MoneyError> {
+        format::parse_i128(amount, u32::from(self.scale()), round)
+    }
+
+    /// Parse into [`Fixed<i64, SCALE>`](crate::Fixed) at scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::parse`].
+    pub fn parse_fixed_i64<const SCALE: u8>(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<i64, MoneyError> {
+        format::parse_i64(amount, u32::from(SCALE), round)
+    }
+
+    /// Parse into [`Fixed<i128, SCALE>`](crate::Fixed) at scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::parse`].
+    pub fn parse_fixed_i128<const SCALE: u8>(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<i128, MoneyError> {
+        format::parse_i128(amount, u32::from(SCALE), round)
+    }
+
+    /// Parse into a [`rust_decimal::Decimal`](rust_decimal::Decimal) amount.
+    ///
+    /// Keeps the exact value while scale ≤ 28 and the coefficient fits in 96 bits.
+    /// Otherwise rounds once with `round`. Returns [`MoneyError::Inexact`] under
+    /// [`Round::Unnecessary`] when rounding would drop a nonzero digit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn parse_dec(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<rust_decimal::Decimal, MoneyError> {
+        let _ = self;
+        crate::scalar::parse_decimal_text(amount, round)
+    }
+
     #[cfg(feature = "alloc")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format_minor(&self, minor: i64) -> alloc::string::String {
         format_scaled(i128::from(minor), u32::from(self.scale))
     }
@@ -95,6 +168,11 @@ impl Currency<'static> {
     /// Two entries with the same spelling at different scales, or two different
     /// spellings that match case-insensitively, are
     /// [`MoneyError::ConflictingCurrency`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidCurrency`] when `code` is empty or unknown,
+    /// and [`MoneyError::ConflictingCurrency`] on ambiguous registration.
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError> {
         if code.is_empty() {
             return Err(MoneyError::InvalidCurrency);
@@ -145,11 +223,12 @@ pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
 /// ```
 #[macro_export]
 macro_rules! define_currency {
-    ($name:ident, $code:literal, $scale:expr) => {
-        $crate::define_currency!(pub $name, $code, $scale);
+    ($(#[$attr:meta])* $name:ident, $code:literal, $scale:expr) => {
+        $crate::define_currency!($(#[$attr])* pub $name, $code, $scale);
     };
-    ($vis:vis $name:ident, $code:literal, $scale:expr) => {
+    ($(#[$attr:meta])* $vis:vis $name:ident, $code:literal, $scale:expr) => {
         $crate::paste::paste! {
+            $(#[$attr])*
             #[doc = concat!($code, ", scale ", stringify!($scale))]
             #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
             $vis struct $name;
@@ -157,7 +236,7 @@ macro_rules! define_currency {
             impl $crate::CurrencyKind for $name {}
 
             #[allow(non_snake_case)]
-            mod [<$name _karats_priv>] {
+            mod [<__karats_currency_mod_ $name>] {
                 #[allow(non_upper_case_globals)]
                 pub(super) static [<$name _INFO>]: $crate::Currency<'static> =
                     match $crate::Currency::new($code, $scale) {
@@ -175,7 +254,7 @@ macro_rules! define_currency {
 
             impl $crate::StaticCurrency for $name {
                 const INFO: &'static $crate::Currency<'static> =
-                    &[<$name _karats_priv>]::[<$name _INFO>];
+                    &[<__karats_currency_mod_ $name>]::[<$name _INFO>];
             }
 
             impl $name {

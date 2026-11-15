@@ -166,6 +166,17 @@ pub(crate) fn strip_code_prefix<'t>(text: &'t str, code: &str) -> &'t str {
     text
 }
 
+/// Splits `code amount` display text. Both parts must be nonempty.
+pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
+    let Some((code, rest)) = text.split_once(' ') else {
+        return Err(MoneyError::InvalidAmount);
+    };
+    if code.is_empty() || rest.is_empty() {
+        return Err(MoneyError::InvalidAmount);
+    }
+    Ok((code, rest))
+}
+
 fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Out, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
