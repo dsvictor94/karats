@@ -15,6 +15,9 @@ use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
+
+#[cfg(feature = "alloc")]
+use alloc::string::ToString;
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -263,7 +266,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(i128::from(self.raw), u32::from(SCALE))
+        self.display_amount().to_string()
     }
 
     fn same(&self, other: &AnyMoney<'_, Fixed<i64, SCALE>>) -> Result<(), MoneyError> {
@@ -921,7 +924,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(self.raw, u32::from(SCALE))
+        self.display_amount().to_string()
     }
 
     fn same(&self, other: &AnyMoney<'_, Fixed<i128, SCALE>>) -> Result<(), MoneyError> {
@@ -1473,7 +1476,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(i128::from(self.raw()), u32::from(SCALE))
+        self.display_amount().to_string()
     }
 
     /// Empty input is zero in `C`.
@@ -1545,7 +1548,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(self.raw(), u32::from(SCALE))
+        self.display_amount().to_string()
     }
 
     /// Empty input is zero in `C`.

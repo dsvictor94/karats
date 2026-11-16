@@ -6,7 +6,11 @@ use crate::format;
 use crate::round::Round;
 
 #[cfg(feature = "alloc")]
-use crate::format::format_scaled;
+use alloc::string::ToString;
+#[cfg(feature = "alloc")]
+use crate::money::AnyMoney;
+#[cfg(feature = "alloc")]
+use crate::store::Minor;
 
 /// Largest supported currency scale. Scales fit in four bits (`0..=15`).
 pub const MAX_CURRENCY_SCALE: u8 = 15;
@@ -149,7 +153,7 @@ impl<'a> Currency<'a> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub(crate) fn format_minor(&self, minor: i64) -> alloc::string::String {
-        format_scaled(i128::from(minor), u32::from(self.scale))
+        AnyMoney::<Minor<i64>>::from_minor(*self, minor).display_amount().to_string()
     }
 }
 

@@ -8,6 +8,9 @@ use core::marker::PhantomData;
 
 use generativity::Id;
 
+#[cfg(feature = "alloc")]
+use alloc::string::ToString;
+
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::money::{AnyMoney, Money};
@@ -210,7 +213,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self, money: &Money<BrandedCurrency<'id>, Minor<i64>>) -> alloc::string::String {
-        crate::format::format_scaled(i128::from(money.raw()), u32::from(self.currency.scale()))
+        self.to_any(*money).display_amount().to_string()
     }
 
     /// Widens to [`Minor<i128>`](crate::Minor).
@@ -344,7 +347,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         &self,
         money: &Money<BrandedCurrency<'id>, Minor<i128>>,
     ) -> alloc::string::String {
-        crate::format::format_scaled(money.raw(), u32::from(self.currency.scale()))
+        self.to_any(*money).display_amount().to_string()
     }
 
       /// Narrows to [`Minor<i64>`](crate::Minor).
@@ -507,8 +510,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         &self,
         money: &Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
     ) -> alloc::string::String {
-        let _ = self;
-        crate::format::format_scaled(i128::from(money.raw()), u32::from(SCALE))
+        self.to_any(*money).display_amount().to_string()
     }
 
     /// # Errors
@@ -670,8 +672,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         &self,
         money: &Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
     ) -> alloc::string::String {
-        let _ = self;
-        crate::format::format_scaled(money.raw(), u32::from(SCALE))
+        self.to_any(*money).display_amount().to_string()
     }
 
     /// # Errors
@@ -821,9 +822,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self, money: &Money<BrandedCurrency<'id>, Dec>) -> alloc::string::String {
-        let _ = self;
-        let dec = money.raw();
-        crate::format::format_scaled(dec.mantissa(), dec.scale())
+        self.to_any(*money).display_amount().to_string()
     }
 
     /// # Errors

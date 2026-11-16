@@ -16,9 +16,6 @@ use crate::pow10::{pow10_u64, pow10_u128};
 use crate::round::Round;
 use crate::wide::{fit_i64_u64, fit_i128_u128};
 
-#[cfg(feature = "alloc")]
-use alloc::string::String;
-
 /// Digits past the target scale, compared with half a minor unit.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Tail {
@@ -371,24 +368,6 @@ pub(crate) fn write_display_to_buf<T: fmt::Display>(value: T, buf: &mut [u8; 128
     writer.pos
 }
 
-#[cfg(feature = "alloc")]
-pub(crate) fn format_scaled(minor: i128, scale: u32) -> String {
-    use core::fmt::Write;
-    let mut out = String::new();
-    let _ = write!(out, "{}", Scaled(minor, scale));
-    out
-}
-
-#[cfg(feature = "alloc")]
-struct Scaled(i128, u32);
-
-#[cfg(feature = "alloc")]
-impl fmt::Display for Scaled {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        display_amount_scaled(self.0, self.1, f)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -474,14 +453,33 @@ mod tests {
     }
 
     #[cfg(feature = "alloc")]
+    mod amount_digits {
+        use super::*;
+        use alloc::string::String;
+
+        struct AmountDigits(i128, u32);
+
+        impl fmt::Display for AmountDigits {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                display_amount_scaled(self.0, self.1, f)
+            }
+        }
+
+        pub(super) fn string(raw: i128, scale: u32) -> String {
+            alloc::format!("{}", AmountDigits(raw, scale))
+        }
+    }
+
+    #[cfg(feature = "alloc")]
     #[test]
     fn formats_design_examples() {
-        assert_eq!(format_scaled(-199, 2), "-1.99");
-        assert_eq!(format_scaled(1999, 2), "19.99");
-        assert_eq!(format_scaled(500, 0), "500");
-        assert_eq!(format_scaled(1234, 3), "1.234");
-        assert_eq!(format_scaled(0, 2), "0.00");
-        assert_eq!(format_scaled(5, 2), "0.05");
-        assert_eq!(format_scaled(-5, 2), "-0.05");
+        use amount_digits::string;
+        assert_eq!(string(-199, 2), "-1.99");
+        assert_eq!(string(1999, 2), "19.99");
+        assert_eq!(string(500, 0), "500");
+        assert_eq!(string(1234, 3), "1.234");
+        assert_eq!(string(0, 2), "0.00");
+        assert_eq!(string(5, 2), "0.05");
+        assert_eq!(string(-5, 2), "-0.05");
     }
 }
