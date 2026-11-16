@@ -15,7 +15,7 @@ use super::sealed::Sealed;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
-use crate::format::{self, display_amount_decimal, write_scaled};
+use crate::format::{self, display_amount_scaled, write_scaled};
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -139,7 +139,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 
 impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Dec>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        display_amount_decimal(self.0.raw, f)
+        display_amount_scaled(self.0.raw.mantissa(), self.0.raw.scale(), f)
     }
 }
 
@@ -337,7 +337,7 @@ impl fmt::Display for AnyMoney<'_, Dec> {
 
 impl fmt::Display for AmountDisplay<&AnyMoney<'_, Dec>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        display_amount_decimal(self.0.raw, f)
+        display_amount_scaled(self.0.raw.mantissa(), self.0.raw.scale(), f)
     }
 }
 
@@ -721,6 +721,14 @@ mod display_amount_tests {
         assert_show("1.5", one_five.display_amount());
         assert_show("1.50", one_fifty.display_amount());
         assert_show("0", Money::<DaUsd, Dec>::zero().display_amount());
+        assert_show(
+            "42",
+            Money::<DaUsd, Dec>::from_raw(Decimal::new(42, 0)).display_amount(),
+        );
+        assert_show(
+            "-0.05",
+            Money::<DaUsd, Dec>::from_raw(Decimal::new(-5, 2)).display_amount(),
+        );
     }
 
     #[test]
@@ -728,5 +736,24 @@ mod display_amount_tests {
         let c = *DaUsd::INFO;
         let any = AnyMoney::<Dec>::from_raw(c, Decimal::new(-125, 2));
         assert_show("-1.25", any.display_amount());
+    }
+
+    #[test]
+    fn dec_display_amount_honors_sign_plus_and_width() {
+        let m = Money::<DaUsd, Dec>::from_raw(Decimal::new(100, 2));
+        assert_show("+1.00", format_args!("{:+}", m.display_amount()));
+        assert_show("0000001.00", format_args!("{:010}", m.display_amount()));
+        assert_show("1.00", format_args!("{:.0}", m.display_amount()));
+    }
+
+    #[test]
+    fn dec_display_amount_max_mantissa_at_scale_28() {
+        const MAX_MANTISSA: i128 = 79_228_162_514_264_337_593_543_950_335;
+        let max = Decimal::try_from_i128_with_scale(MAX_MANTISSA, 28).unwrap();
+        let m = Money::<DaUsd, Dec>::from_raw(max);
+        assert_show(
+            "7.9228162514264337593543950335",
+            m.display_amount(),
+        );
     }
 }

@@ -44,11 +44,7 @@ pub struct Fixed<I, const SCALE: u8> {
     _i: PhantomData<fn() -> I>,
 }
 
-impl<const SCALE: u8> Sealed for Fixed<i64, SCALE> {
-    const SCALE_CHECK: () = assert!(SCALE <= crate::MAX_CURRENCY_SCALE);
-}
-
-impl<const SCALE: u8> Sealed for Fixed<i128, SCALE> {
+impl<I, const SCALE: u8> Sealed for Fixed<I, SCALE> {
     const SCALE_CHECK: () = assert!(SCALE <= crate::MAX_CURRENCY_SCALE);
 }
 

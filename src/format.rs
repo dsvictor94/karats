@@ -363,25 +363,6 @@ pub(crate) fn display_amount_scaled(
     f.pad_integral(raw >= 0, "", digits)
 }
 
-#[cfg(feature = "decimal")]
-/// Amount-only text for the [`Dec`](crate::Dec) store at the decimal's stored scale.
-pub(crate) fn display_amount_decimal(
-    raw: rust_decimal::Decimal,
-    f: &mut fmt::Formatter<'_>,
-) -> fmt::Result {
-    let mut buf = [0u8; 48];
-    let mut writer = StackWrite {
-        buf: &mut buf,
-        pos: 0,
-    };
-    core::fmt::Write::write_fmt(&mut writer, format_args!("{raw}"))?;
-    let len = writer.pos;
-    let text = core::str::from_utf8(&buf[..len]).map_err(|_| fmt::Error)?;
-    let digits = text.strip_prefix('-').unwrap_or(text);
-    let nonnegative = !raw.is_sign_negative() || raw.is_zero();
-    f.pad_integral(nonnegative, "", digits)
-}
-
 #[cfg(test)]
 pub(crate) fn write_display_to_buf<T: fmt::Display>(value: T, buf: &mut [u8; 128]) -> usize {
     let mut writer = StackWrite { buf, pos: 0 };
