@@ -89,28 +89,45 @@ fn currency_lookup_is_case_insensitive_and_reports_conflicts() {
 
 #[test]
 fn parse_uses_one_function_and_a_round() {
-    assert_eq!(Money::<Usd>::parse("1", Round::Down).unwrap().raw(), 100);
+    assert_eq!(Money::<Usd>::parse("USD 1", Round::Down).unwrap().raw(), 100);
     assert_eq!(
-        Money::<Usd>::parse("1.005", Round::HalfUp).unwrap().raw(),
+        Money::<Usd>::parse("USD 1.005", Round::HalfUp).unwrap().raw(),
         101
     );
     assert_eq!(
-        Money::<Usd>::parse("1.005", Round::HalfEven).unwrap().raw(),
+        Money::<Usd>::parse("USD 1.005", Round::HalfEven).unwrap().raw(),
         100
     );
     assert_eq!(
-        Money::<Usd>::parse("1.990", Round::Unnecessary)
+        Money::<Usd>::parse("USD 1.990", Round::Unnecessary)
             .unwrap()
             .raw(),
         199
     );
     assert_eq!(
-        Money::<Jpy>::parse("-1.9", Round::Down).unwrap().raw(),
+        Money::<Jpy>::parse("JPY -1.9", Round::Down).unwrap().raw(),
         -1
     );
     assert_eq!(
-        Money::<Jpy>::parse("-1.9", Round::Unnecessary),
+        Money::<Jpy>::parse("JPY -1.9", Round::Unnecessary),
         Err(MoneyError::Inexact)
+    );
+    assert_eq!(
+        Money::<Usd>::parse("19.99", Round::Unnecessary),
+        Err(MoneyError::InvalidAmount)
+    );
+    assert_eq!(
+        Money::<Usd>::parse("EUR 19.99", Round::Unnecessary),
+        Err(MoneyError::InvalidAmount)
+    );
+    assert_eq!(
+        Money::<Usd>::parse("usd 19.99", Round::Unnecessary),
+        Err(MoneyError::InvalidAmount)
+    );
+    let row = usd(1_999);
+    assert_eq!(
+        Money::<Usd>::parse(&row.to_string(), Round::Unnecessary).unwrap().raw(),
+        row.raw()
     );
     assert!("19.99".parse::<Money<Usd>>().unwrap().raw() == 1_999);
     assert_eq!("USD 19.99".parse::<Money<Usd>>().unwrap().raw(), 1_999);
@@ -185,7 +202,7 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
     let currency = *Currency::find("usd").unwrap();
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
-    let price = guard.parse("19.99", Round::Unnecessary).unwrap();
+    let price = guard.parse("USD 19.99", Round::Unnecessary).unwrap();
     let fee = guard.from_raw(50i64);
     let total = price.checked_add(fee).unwrap();
     assert_eq!(
@@ -217,7 +234,7 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 
     let quote = guard
         .with_store::<Fixed<i64, 4>>()
-        .parse("19.9900", Round::Unnecessary)
+        .parse("USD 19.9900", Round::Unnecessary)
         .unwrap();
     let back = guard
         .with_store::<Fixed<i64, 4>>()
@@ -236,13 +253,13 @@ fn guard_per_store_api_is_symmetric() {
     let wide = minor_i128.from_major(1);
     assert_eq!(wide.raw(), 100);
     assert_eq!(
-        minor_i128.parse("19.99", Round::Unnecessary).unwrap().raw(),
+        minor_i128.parse("USD 19.99", Round::Unnecessary).unwrap().raw(),
         1_999
     );
     assert_eq!(minor_i128.try_sum([]).unwrap().raw(), 0i128);
     assert_eq!(
         minor_i128
-            .to_minor_i64(minor_i128.parse("1.00", Round::Unnecessary).unwrap())
+            .to_minor_i64(minor_i128.parse("USD 1.00", Round::Unnecessary).unwrap())
             .unwrap()
             .raw(),
         100
@@ -252,14 +269,14 @@ fn guard_per_store_api_is_symmetric() {
     let via_major = fixed.from_major(1);
     assert_eq!(via_major.raw(), 10_000);
     assert_eq!(
-        fixed.parse("19.9900", Round::Unnecessary).unwrap().raw(),
+        fixed.parse("USD 19.9900", Round::Unnecessary).unwrap().raw(),
         19_9900
     );
     assert_eq!(fixed.sum([]).raw(), 0);
     assert_eq!(
         fixed
             .to_minor_i64(
-                fixed.parse("1.0000", Round::Unnecessary).unwrap(),
+                fixed.parse("USD 1.0000", Round::Unnecessary).unwrap(),
                 Round::Unnecessary
             )
             .unwrap()
@@ -272,7 +289,7 @@ fn guard_per_store_api_is_symmetric() {
     assert_eq!(
         fixed_wide
             .to_fixed_i64::<4>(
-                fixed_wide.parse("1.0000", Round::Unnecessary).unwrap(),
+                fixed_wide.parse("USD 1.0000", Round::Unnecessary).unwrap(),
                 Round::Unnecessary
             )
             .unwrap()
@@ -286,7 +303,7 @@ fn guard_per_store_api_is_symmetric() {
         let dec = guard.with_store::<Dec>();
         let major_dec = dec.from_major(2);
         assert_eq!(major_dec.raw().mantissa(), 2);
-        let parsed = dec.parse("19.99", Round::Unnecessary).unwrap();
+        let parsed = dec.parse("USD 19.99", Round::Unnecessary).unwrap();
         assert_eq!(parsed.raw().mantissa(), 1_999);
         assert_eq!(
             dec.to_minor_i64(parsed, Round::Unnecessary).unwrap().raw(),
@@ -564,11 +581,11 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
 fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
     use karats::Dec;
 
-    let exact_28 = format!("1.{}", "0".repeat(28));
+    let exact_28 = format!("USD 1.{}", "0".repeat(28));
     let fits = Money::<Usd, Dec>::parse(&exact_28, Round::Unnecessary).unwrap();
     assert_eq!(fits.raw().scale(), 28);
 
-    let over_28 = format!("1.{}", "0".repeat(28) + "5");
+    let over_28 = format!("USD 1.{}", "0".repeat(28) + "5");
     assert_eq!(
         Money::<Usd, Dec>::parse(&over_28, Round::Unnecessary),
         Err(MoneyError::Inexact)
@@ -593,7 +610,7 @@ fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
     }
 
     assert_eq!(
-        Money::<Usd, Dec>::parse("79228162514264337593543950336", Round::Down),
+        Money::<Usd, Dec>::parse("USD 79228162514264337593543950336", Round::Down),
         Err(MoneyError::Overflow)
     );
 
@@ -717,64 +734,64 @@ fn parse_keeps_sign_when_truncated_magnitude_is_zero() {
 
     for (round, neg, pos) in half {
         assert_eq!(
-            Money::<Jpy>::parse("-0.5", round).map(|m| m.raw()),
+            Money::<Jpy>::parse("JPY -0.5", round).map(|m| m.raw()),
             neg,
             "jpy -0.5 {round:?}"
         );
         assert_eq!(
-            Money::<Jpy>::parse("0.5", round).map(|m| m.raw()),
+            Money::<Jpy>::parse("JPY 0.5", round).map(|m| m.raw()),
             pos,
             "jpy 0.5 {round:?}"
         );
         assert_eq!(
-            jpy_guard.parse("-0.5", round).map(|money| money.raw()),
+            jpy_guard.parse("JPY -0.5", round).map(|money| money.raw()),
             neg,
             "guard jpy -0.5 {round:?}"
         );
         assert_eq!(
-            jpy_guard.parse("0.5", round).map(|money| money.raw()),
+            jpy_guard.parse("JPY 0.5", round).map(|money| money.raw()),
             pos,
             "guard jpy 0.5 {round:?}"
         );
         assert_eq!(
-            Money::<Usd>::parse("-0.005", round).map(|m| m.raw()),
+            Money::<Usd>::parse("USD -0.005", round).map(|m| m.raw()),
             neg,
             "usd -0.005 {round:?}"
         );
         assert_eq!(
-            Money::<Usd>::parse("0.005", round).map(|m| m.raw()),
+            Money::<Usd>::parse("USD 0.005", round).map(|m| m.raw()),
             pos,
             "usd 0.005 {round:?}"
         );
         assert_eq!(
-            usd_guard.parse("-0.005", round).map(|money| money.raw()),
+            usd_guard.parse("USD -0.005", round).map(|money| money.raw()),
             neg,
             "guard usd -0.005 {round:?}"
         );
         assert_eq!(
-            usd_guard.parse("0.005", round).map(|money| money.raw()),
+            usd_guard.parse("USD 0.005", round).map(|money| money.raw()),
             pos,
             "guard usd 0.005 {round:?}"
         );
     }
     for (round, neg, pos) in below {
         assert_eq!(
-            Money::<Usd>::parse("-0.004", round).map(|m| m.raw()),
+            Money::<Usd>::parse("USD -0.004", round).map(|m| m.raw()),
             neg,
             "usd -0.004 {round:?}"
         );
         assert_eq!(
-            Money::<Usd>::parse("0.004", round).map(|m| m.raw()),
+            Money::<Usd>::parse("USD 0.004", round).map(|m| m.raw()),
             pos,
             "usd 0.004 {round:?}"
         );
         assert_eq!(
-            usd_guard.parse("-0.004", round).map(|money| money.raw()),
+            usd_guard.parse("USD -0.004", round).map(|money| money.raw()),
             neg,
             "guard usd -0.004 {round:?}"
         );
         assert_eq!(
-            usd_guard.parse("0.004", round).map(|money| money.raw()),
+            usd_guard.parse("USD 0.004", round).map(|money| money.raw()),
             pos,
             "guard usd 0.004 {round:?}"
         );
@@ -818,9 +835,9 @@ fn minor_i128_from_major_scales_in_i128() {
 fn parse_dec_many_fractional_digits() {
     use karats::Dec;
 
-    let frac39 = format!("0.{}", "1".repeat(39));
-    let frac40 = format!("0.{}", "1".repeat(40));
-    let frac100 = format!("0.{}", "1".repeat(100));
+    let frac39 = format!("USD 0.{}", "1".repeat(39));
+    let frac40 = format!("USD 0.{}", "1".repeat(40));
+    let frac100 = format!("USD 0.{}", "1".repeat(100));
     for round in [
         Round::HalfEven,
         Round::HalfUp,

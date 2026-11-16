@@ -163,17 +163,25 @@ impl<'a> AnyMoney<'a, Dec> {
         Self::from_raw(currency, raw)
     }
 
+    /// Parses display text `CODE amount` for the given `currency` (case-sensitive code).
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
-    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
-    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// or extra spaces in the tag; [`MoneyError::Overflow`] when the integer part overflows
+    /// or the rounded value does not fit; and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
     /// when rounding would be required.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
     }
 
@@ -556,13 +564,21 @@ impl<C: StaticCurrency> Money<C, Dec> {
 
     /// Parse into [`Dec`](crate::Dec).
     ///
+    /// Parses display text `CODE amount` for `C` (case-sensitive code).
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
-    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
-    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// or extra spaces in the tag; [`MoneyError::Overflow`] when the integer part overflows
+    /// or the rounded value does not fit; and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
     /// when rounding would be required.
-    pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+    pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         parse_decimal_amount(amount, round).map(Self::new_raw)
     }
 
@@ -695,8 +711,11 @@ pub(crate) fn decimal_to_int(raw: Decimal, to_scale: u8, round: Round) -> Result
 impl<C: StaticCurrency> FromStr for Money<C, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let amount = format::strip_code_prefix(text, C::INFO.code());
-        parse_decimal_amount(amount, Round::Unnecessary).map(Self::new_raw)
+        if format::strip_code_prefix(text, C::INFO.code()) != text {
+            Self::parse(text, Round::Unnecessary)
+        } else {
+            Self::parse_amount(text, Round::Unnecessary)
+        }
     }
 }
 
@@ -705,7 +724,11 @@ impl FromStr for AnyMoney<'_, Dec> {
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        parse_decimal_amount(amount, Round::Unnecessary).map(|raw| Self::from_raw(currency, raw))
+        if code == currency.code() {
+            Self::parse(currency, text, Round::Unnecessary)
+        } else {
+            Self::parse_amount(currency, amount, Round::Unnecessary)
+        }
     }
 }
 

@@ -189,19 +189,25 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         self.from_raw(minor)
     }
 
-    /// Parse at this currency's scale into [`Minor<i64>`](crate::Minor) (the default store).
+    /// Parses display text `CODE amount` for this guard's currency (case-sensitive code).
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
-    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
+    /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         self.currency
             .parse(amount, round)
             .map(|minor| self.from_raw(minor))
@@ -324,9 +330,15 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         self.currency
             .parse_minor_i128(amount, round)
             .map(|minor| self.from_raw(minor))
@@ -478,9 +490,15 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         self.currency
             .parse_fixed_i64::<SCALE>(amount, round)
             .map(|raw| self.from_raw(raw))
@@ -631,9 +649,15 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         self.currency
             .parse_fixed_i128::<SCALE>(amount, round)
             .map(|raw| self.from_raw(raw))
@@ -775,9 +799,15 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     /// when rounding would be required.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         self.currency
             .parse_dec(amount, round)
             .map(|raw| self.from_raw(raw))

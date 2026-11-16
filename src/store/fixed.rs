@@ -248,9 +248,15 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         currency
             .parse_fixed_i64::<SCALE>(amount, round)
             .map(|raw| Self::from_raw(currency, raw))
@@ -918,9 +924,15 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         currency
             .parse_fixed_i128::<SCALE>(amount, round)
             .map(|raw| Self::from_raw(currency, raw))
@@ -1484,7 +1496,13 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
-    pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+    pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         C::INFO
             .parse_fixed_i64::<SCALE>(amount, round)
             .map(Self::new_raw)
@@ -1564,7 +1582,13 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
-    pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+    pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
+        let Some((code, amount)) = text.split_once(' ') else {
+            return Err(MoneyError::InvalidAmount);
+        };
+        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+            return Err(MoneyError::InvalidAmount);
+        }
         C::INFO
             .parse_fixed_i128::<SCALE>(amount, round)
             .map(Self::new_raw)
@@ -1606,16 +1630,22 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let amount = format::strip_code_prefix(text, C::INFO.code());
-        format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary).map(Self::new_raw)
+        if format::strip_code_prefix(text, C::INFO.code()) != text {
+            Self::parse(text, Round::Unnecessary)
+        } else {
+            Self::parse_amount(text, Round::Unnecessary)
+        }
     }
 }
 
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let amount = format::strip_code_prefix(text, C::INFO.code());
-        format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary).map(Self::new_raw)
+        if format::strip_code_prefix(text, C::INFO.code()) != text {
+            Self::parse(text, Round::Unnecessary)
+        } else {
+            Self::parse_amount(text, Round::Unnecessary)
+        }
     }
 }
 
@@ -1624,8 +1654,11 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        let raw = format::parse_i64(amount, u32::from(SCALE), Round::Unnecessary)?;
-        Ok(Self::from_raw(currency, raw))
+        if code == currency.code() {
+            Self::parse(currency, text, Round::Unnecessary)
+        } else {
+            Self::parse_amount(currency, amount, Round::Unnecessary)
+        }
     }
 }
 
@@ -1634,8 +1667,11 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        let raw = format::parse_i128(amount, u32::from(SCALE), Round::Unnecessary)?;
-        Ok(Self::from_raw(currency, raw))
+        if code == currency.code() {
+            Self::parse(currency, text, Round::Unnecessary)
+        } else {
+            Self::parse_amount(currency, amount, Round::Unnecessary)
+        }
     }
 }
 

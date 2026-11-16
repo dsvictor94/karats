@@ -155,7 +155,7 @@ impl<C: StaticCurrency, R: Store> Money<C, R> {
 
 Adding `Money<Usd, _>` to `Money<Eur, _>` does not compile. A static `Money<C, _>` has no `CurrencyMismatch`.
 
-`parse` accepts an optional sign and one dot, plus a `Round`. A missing fraction is zeros, so `"1"` at scale 2 is `100` for every mode. Extra fractional digits are rounded into the scale. `"1.005"` at scale 2 is `100.5` minor units: `HalfUp` yields `101`, `HalfEven` yields `100`. `"-1.9"` at scale 0 with `Down` is `-1`. The same text with `Unnecessary` is `Inexact`, because a nonzero digit would be discarded. `"1.990"` at scale 2 with `Unnecessary` is `199`: a trailing zero is not a discarded digit. `parse` rejects a code prefix, spaces, and thousands separators. The caller already has a `Currency`. `display_amount()` at scale 2 for `-199` minor is `"-1.99"`. Display for a static amount is the code, a space, and that text: `USD 19.99`, `USD -1.99`, `JPY 500`.
+[`parse_amount`](crate::Money::parse_amount) accepts an optional sign and one dot, plus a `Round`. A missing fraction is zeros, so `"1"` at scale 2 is `100` for every mode. Extra fractional digits are rounded into the scale. `"1.005"` at scale 2 is `100.5` minor units: `HalfUp` yields `101`, `HalfEven` yields `100`. `"-1.9"` at scale 0 with `Down` is `-1`. The same text with `Unnecessary` is `Inexact`, because a nonzero digit would be discarded. `"1.990"` at scale 2 with `Unnecessary` is `199`: a trailing zero is not a discarded digit. `parse_amount` rejects currency codes, spaces, and thousands separators in the amount. [`parse`](crate::Money::parse) is the inverse of [`Display`](core::fmt::Display): it requires `CODE amount` with a single ASCII space and a case-sensitive code match. `display_amount()` at scale 2 for `-199` minor is `"-1.99"`. Display for a static amount is the code, a space, and that text: `USD 19.99`, `USD -1.99`, `JPY 500.
 
 ### `CurrencyGuard`
 
@@ -210,7 +210,7 @@ let currency = *Currency::find(request.currency())?;
 
 karats::generativity::make_guard!(g);
 let guard = CurrencyGuard::bind(g, currency);
-let price = guard.parse("19.99", Round::Unnecessary)?;
+let price = guard.parse("USD 19.99", Round::Unnecessary)?;
 let fee = guard.from_raw(50i64);
 let total = price.checked_add(fee)?; // same 'id, no runtime currency check
 assert_eq!(guard.to_any(total).display_amount().to_string(), "20.49");
@@ -556,7 +556,7 @@ Phase 4, after the arithmetic is settled.
 
 `Display` for a static amount is karat's form: the code, a space, and `display_amount()`. Examples: `USD 19.99`, `USD -1.99`, `JPY 500`, `BHD 1.234`. No thousands separator, no symbol, and no locale. Symbols stay in a separate formatting crate, which is where karats already puts them.
 
-`Currency::parse` and `CurrencyGuard::parse` take the amount text and a `Round`. They reject a code prefix. `FromStr` for `Money<C, _>` is `C::INFO.parse(text, Round::Unnecessary)`, so a nonzero digit past the scale is `Inexact`. A caller who wants half-even or truncation passes that mode to `parse`.
+`Currency::parse` (crate-internal) is amount-only text. `Money::parse`, `AnyMoney::parse`, and `CurrencyGuard::parse` take display text `CODE amount` and a `Round`; a wrong or missing tag is [`MoneyError::InvalidAmount`]. `FromStr` keeps accepting bare amounts via `parse_amount` when the code tag is absent or case-mismatched; a matching tag uses `parse`. A nonzero digit past the scale with `Unnecessary` is still `Inexact`.
 
 Serde, behind the `serde` feature, writes a currency code and the amount at the store's scale. The amount is a string so trailing zeros survive. No rounding happens on this path. The fractional length is the scale.
 
