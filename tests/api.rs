@@ -188,7 +188,10 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
     let price = guard.parse("19.99", Round::Unnecessary).unwrap();
     let fee = guard.from_raw(50i64);
     let total = price.checked_add(fee).unwrap();
-    assert_eq!(guard.format(&total), "20.49");
+    assert_eq!(
+        guard.to_any(total).display_amount().to_string(),
+        "20.49"
+    );
 
     karats::generativity::make_guard!(other);
     let eur = CurrencyGuard::bind(other, *Eur::INFO);

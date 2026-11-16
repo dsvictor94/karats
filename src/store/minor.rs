@@ -15,8 +15,6 @@ use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
 
-#[cfg(feature = "alloc")]
-use alloc::string::ToString;
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -246,12 +244,6 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        self.display_amount().to_string()
     }
 
     fn same(&self, other: &AnyMoney<'_, Minor<i64>>) -> Result<(), MoneyError> {
@@ -907,12 +899,6 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         AmountDisplay(self)
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        self.display_amount().to_string()
-    }
-
     fn same(&self, other: &AnyMoney<'_, Minor<i128>>) -> Result<(), MoneyError> {
         if self.currency == other.currency {
             Ok(())
@@ -1405,12 +1391,6 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         AmountDisplay(self)
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        C::INFO.format_minor(self.raw())
-    }
-
     /// # Panics
     ///
     /// Panics when the scaled major does not fit in `i64`.
@@ -1445,12 +1425,6 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        self.display_amount().to_string()
     }
 
     pub const fn from_major(major: i64) -> Self {

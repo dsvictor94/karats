@@ -17,8 +17,6 @@ use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
 
-#[cfg(feature = "alloc")]
-use alloc::string::ToString;
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -182,12 +180,6 @@ impl<'a> AnyMoney<'a, Dec> {
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        self.display_amount().to_string()
     }
 
     fn same(&self, other: &AnyMoney<'_, Dec>) -> Result<(), MoneyError> {
@@ -561,12 +553,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        self.display_amount().to_string()
     }
 
     /// Empty input is zero in `C`.

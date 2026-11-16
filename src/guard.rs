@@ -8,9 +8,6 @@ use core::marker::PhantomData;
 
 use generativity::Id;
 
-#[cfg(feature = "alloc")]
-use alloc::string::ToString;
-
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::money::{AnyMoney, Money};
@@ -210,12 +207,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
             .map(|minor| self.from_raw(minor))
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self, money: &Money<BrandedCurrency<'id>, Minor<i64>>) -> alloc::string::String {
-        self.to_any(*money).display_amount().to_string()
-    }
-
     /// Widens to [`Minor<i128>`](crate::Minor).
     #[must_use]
     pub fn to_minor_i128(
@@ -339,15 +330,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         self.currency
             .parse_minor_i128(amount, round)
             .map(|minor| self.from_raw(minor))
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(
-        &self,
-        money: &Money<BrandedCurrency<'id>, Minor<i128>>,
-    ) -> alloc::string::String {
-        self.to_any(*money).display_amount().to_string()
     }
 
       /// Narrows to [`Minor<i64>`](crate::Minor).
@@ -504,15 +486,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
             .map(|raw| self.from_raw(raw))
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(
-        &self,
-        money: &Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>,
-    ) -> alloc::string::String {
-        self.to_any(*money).display_amount().to_string()
-    }
-
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -666,15 +639,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
             .map(|raw| self.from_raw(raw))
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(
-        &self,
-        money: &Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
-    ) -> alloc::string::String {
-        self.to_any(*money).display_amount().to_string()
-    }
-
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -817,12 +781,6 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         self.currency
             .parse_dec(amount, round)
             .map(|raw| self.from_raw(raw))
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self, money: &Money<BrandedCurrency<'id>, Dec>) -> alloc::string::String {
-        self.to_any(*money).display_amount().to_string()
     }
 
     /// # Errors
