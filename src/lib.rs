@@ -61,6 +61,7 @@ extern crate alloc;
 #[cfg(feature = "std")]
 extern crate std;
 
+mod amount_display;
 mod cast;
 mod currency;
 
@@ -99,6 +100,7 @@ pub use linkme;
 #[doc(hidden)]
 pub use currency::CURRENCY_REGISTRY;
 pub use currency::{Currency, CurrencyKind, StaticCurrency, MAX_CURRENCY_SCALE};
+pub use amount_display::AmountDisplay;
 pub use error::MoneyError;
 pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use money::{AnyMoney, Money};

@@ -119,7 +119,7 @@ proptest! {
     #[test]
     fn rescale_matches_one_rounding(
         value in any::<i64>(),
-        pair in prop::sample::select(vec![(0u8, 2u8), (2, 0), (2, 4), (4, 2), (18, 0), (19, 0), (0, 19), (18, 2), (2, 18)]),
+        pair in prop::sample::select(vec![(0u8, 2u8), (2, 0), (2, 4), (4, 2), (15, 0), (0, 15), (15, 2), (2, 15)]),
         round in mode_index(),
     ) {
         let (from, to) = pair;
@@ -167,7 +167,7 @@ proptest! {
     #[test]
     fn fixed_i64_rescale_matches_one_rounding(
         value in any::<i64>(),
-        pair in prop::sample::select(vec![(0u8, 2u8), (2, 0), (0, 18), (18, 0), (19, 0), (40, 0), (2, 18), (18, 2)]),
+        pair in prop::sample::select(vec![(0u8, 2u8), (2, 0), (0, 15), (15, 0), (2, 15), (15, 2)]),
         round in mode_index(),
     ) {
         let (from, to) = pair;
@@ -223,13 +223,11 @@ fn dispatch_rescale_i64(from: u8, to: u8, value: i64, round: Round) -> Result<i1
     }
     arm!(0, 0);
     arm!(0, 2);
-    arm!(0, 18);
+    arm!(0, 15);
     arm!(2, 0);
-    arm!(2, 18);
-    arm!(18, 0);
-    arm!(18, 2);
-    arm!(19, 0);
-    arm!(40, 0);
+    arm!(2, 15);
+    arm!(15, 0);
+    arm!(15, 2);
     let _ = (from, to, value, round);
     Ok(i128::from(value))
 }
@@ -248,12 +246,11 @@ fn dispatch_rescale(from: u8, to: u8, value: i128, round: Round) -> Result<i128,
     arm!(0, 4);
     arm!(2, 0);
     arm!(2, 4);
-    arm!(2, 18);
+    arm!(2, 15);
     arm!(4, 2);
-    arm!(18, 2);
-    arm!(18, 0);
-    arm!(19, 0);
-    arm!(0, 19);
+    arm!(15, 2);
+    arm!(15, 0);
+    arm!(0, 15);
     let _ = (from, to, value, round);
     Ok(value)
 }

@@ -12,8 +12,10 @@ pub use minor::Minor;
 #[cfg(feature = "decimal")]
 pub use decimal::Dec;
 
-mod sealed {
-    pub trait Sealed {}
+pub(crate) mod sealed {
+    pub trait Sealed {
+        const SCALE_CHECK: () = ();
+    }
 }
 
 /// How an amount is stored. The raw value is the only word inside [`crate::Money`].
