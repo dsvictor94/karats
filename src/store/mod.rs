@@ -13,7 +13,7 @@ pub use minor::Minor;
 pub use decimal::Dec;
 
 pub(crate) mod sealed {
-    pub(crate) trait Sealed {
+    pub trait Sealed {
         const SCALE_CHECK: () = ();
     }
 }
