@@ -256,6 +256,24 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        currency
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(|raw| Self::from_raw(currency, raw))
+    }
+
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -908,6 +926,24 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        currency
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(|raw| Self::from_raw(currency, raw))
+    }
+
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -1454,6 +1490,20 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
             .map(Self::new_raw)
     }
 
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        C::INFO
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(Self::new_raw)
+    }
+
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -1515,6 +1565,20 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        C::INFO
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(Self::new_raw)
+    }
+
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
         C::INFO
             .parse_fixed_i128::<SCALE>(amount, round)
             .map(Self::new_raw)
@@ -1669,5 +1733,45 @@ mod display_amount_tests {
         let m = Money::<DaUsd, Fixed<i64, 4>>::from_raw(10_000);
         assert_show("FAUSD +1.0000", format_args!("{:+}", m));
         assert_show("FAUSD 00001.0000", format_args!("{:010}", m));
+    }
+}
+
+#[cfg(test)]
+mod parse_amount_tests {
+    use super::*;
+    use crate::format::write_display_to_buf;
+    use crate::{define_currency, AnyMoney, Money};
+
+    define_currency!(DaUsd, "FAUSD", 2);
+
+    const SCALE: u8 = 4;
+
+    #[test]
+    fn fixed_parse_amount() {
+        let c = *DaUsd::INFO;
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("1.00001", Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("USD 1.0000", Round::Unnecessary),
+            Err(MoneyError::InvalidAmount)
+        );
+        let m = Money::<DaUsd, Fixed<i128, SCALE>>::from_raw(199_950_i128);
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(m.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        assert_eq!(
+            Money::<DaUsd, Fixed<i128, SCALE>>::parse_amount(text, Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            m.raw()
+        );
+        assert_eq!(
+            AnyMoney::<Fixed<i64, SCALE>>::parse_amount(c, "19.9950", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            199_950
+        );
     }
 }

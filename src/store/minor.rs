@@ -241,6 +241,23 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(Self::from_raw(currency, minor))
     }
 
+    /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        let minor = currency.parse(amount, round)?;
+        Ok(Self::from_raw(currency, minor))
+    }
+
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -894,6 +911,23 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Ok(Self::from_raw(currency, minor))
     }
 
+    /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        let minor = currency.parse_minor_i128(amount, round)?;
+        Ok(Self::from_raw(currency, minor))
+    }
+
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -1386,6 +1420,18 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         C::INFO.parse(amount, round).map(Self::from_minor)
     }
 
+    /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        C::INFO.parse(amount, round).map(Self::from_minor)
+    }
+
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -1420,6 +1466,18 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         crate::format::parse_i128(amount, u32::from(C::INFO.scale()), round)
             .map(Self::new_raw)
+    }
+
+    /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        crate::format::parse_i128(amount, u32::from(C::INFO.scale()), round).map(Self::new_raw)
     }
 
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
@@ -1599,5 +1657,58 @@ mod display_amount_tests {
         assert_show("DAUSD +1.00", format_args!("{:+}", usd));
         assert_show("DAUSD 0000001.00", format_args!("{:010}", usd));
         assert_show("DAUSD 1.00", format_args!("{:.0}", usd));
+    }
+}
+
+#[cfg(test)]
+mod parse_amount_tests {
+    use super::*;
+    use crate::format::write_display_to_buf;
+    use crate::{define_currency, AnyMoney, Money};
+
+    define_currency!(DaUsd, "DAUSD", 2);
+
+    #[test]
+    fn minor_parse_amount() {
+        let c = *DaUsd::INFO;
+        assert_eq!(
+            Money::<DaUsd>::parse_amount("1.005", Round::HalfUp).unwrap().raw(),
+            101
+        );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount("1.001", Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount("USD 1.00", Round::Unnecessary),
+            Err(MoneyError::InvalidAmount)
+        );
+        let m = Money::<DaUsd>::from_minor(1_999);
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(m.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        assert_eq!(
+            Money::<DaUsd>::parse_amount(text, Round::Unnecessary).unwrap().raw(),
+            m.raw()
+        );
+        assert_eq!(
+            AnyMoney::<Minor<i128>>::parse_amount(c, "19.99", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            1_999_i128
+        );
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn minor_parse_amount_to_string() {
+        use alloc::string::ToString;
+        let m = Money::<DaUsd>::from_minor(100);
+        assert_eq!(
+            Money::<DaUsd>::parse_amount(&m.display_amount().to_string(), Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            m.raw()
+        );
     }
 }

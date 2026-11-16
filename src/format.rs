@@ -433,7 +433,7 @@ mod tests {
 
     #[test]
     fn rejects_junk() {
-        for text in ["", "USD 1", "1,00", "1 00", "1.2.3", "-", ".", "1e2"] {
+        for text in ["", "USD 1", "USD 1.00", "1,00", "1 00", "1.2.3", "-", ".", "1e2"] {
             assert_eq!(
                 parse_i128(text, 2, Round::Down),
                 Err(MoneyError::InvalidAmount),

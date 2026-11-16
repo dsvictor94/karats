@@ -177,6 +177,22 @@ impl<'a> AnyMoney<'a, Dec> {
         parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
     }
 
+    /// Parses a plain decimal amount with no currency code; scale is kept in the [`Dec`](crate::Dec) store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
+    }
+
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -550,6 +566,18 @@ impl<C: StaticCurrency> Money<C, Dec> {
         parse_decimal_amount(amount, round).map(Self::new_raw)
     }
 
+    /// Parses a plain decimal amount with no currency code; scale is kept in the [`Dec`](crate::Dec) store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        parse_decimal_amount(amount, round).map(Self::new_raw)
+    }
+
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -770,5 +798,32 @@ mod display_amount_tests {
         let m = Money::<DaUsd, Dec>::from_raw(Decimal::new(100, 2));
         assert_show("DAUSX +1.00", format_args!("{:+}", m));
         assert_show("DAUSX 0000001.00", format_args!("{:010}", m));
+    }
+}
+
+#[cfg(test)]
+mod parse_amount_tests {
+    use super::*;
+    use crate::format::write_display_to_buf;
+    use crate::{define_currency, Money};
+
+    define_currency!(DaUsd, "DAUSX", 2);
+
+    #[test]
+    fn dec_parse_amount() {
+        assert_eq!(
+            Money::<DaUsd, Dec>::parse_amount("USD 1.00", Round::Unnecessary),
+            Err(MoneyError::InvalidAmount)
+        );
+        let m = Money::<DaUsd, Dec>::from_raw(Decimal::new(150, 2));
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(m.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        assert_eq!(
+            Money::<DaUsd, Dec>::parse_amount(text, Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            m.raw()
+        );
     }
 }
