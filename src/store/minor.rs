@@ -13,7 +13,7 @@ use super::{Fixed, Store};
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
-use crate::format::{self, display_amount_scaled, write_scaled};
+use crate::format::{self, display_amount_scaled};
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -194,9 +194,8 @@ impl<C: CurrencyKind> Money<C, Minor<i64>> {
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(C::INFO.code())?;
-        f.write_str(" ")?;
-        write_scaled(i128::from(self.raw), u32::from(C::INFO.scale()), f)
+        write!(f, "{} ", C::INFO.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -467,9 +466,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 
 impl fmt::Display for AnyMoney<'_, Minor<i64>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.currency.code())?;
-        f.write_str(" ")?;
-        write_scaled(i128::from(self.raw), u32::from(self.currency.scale()), f)
+        write!(f, "{} ", self.currency.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -860,9 +858,8 @@ impl<C: CurrencyKind> Money<C, Minor<i128>> {
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(C::INFO.code())?;
-        f.write_str(" ")?;
-        write_scaled(self.raw, u32::from(C::INFO.scale()), f)
+        write!(f, "{} ", C::INFO.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -1128,9 +1125,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
 
 impl fmt::Display for AnyMoney<'_, Minor<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.currency.code())?;
-        f.write_str(" ")?;
-        write_scaled(self.raw, u32::from(self.currency.scale()), f)
+        write!(f, "{} ", self.currency.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -1578,5 +1574,53 @@ mod display_amount_tests {
         assert_show("+1.00", format_args!("{:+}", usd.display_amount()));
         assert_show("0000001.00", format_args!("{:010}", usd.display_amount()));
         assert_show("1.00", format_args!("{:.0}", usd.display_amount()));
+    }
+
+    #[test]
+    fn minor_i64_money_display() {
+        assert_show("DAUSD 19.99", Money::<DaUsd>::from_minor(1_999));
+        assert_show("DAUSD -0.05", Money::<DaUsd>::from_minor(-5));
+        assert_show("DAUSD 0.00", Money::<DaUsd>::zero());
+        assert_show(
+            "DAUSD -92233720368547758.08",
+            Money::<DaUsd>::from_raw(i64::MIN),
+        );
+        assert_show("DAJPY 500", Money::<DaJpy>::from_minor(500));
+    }
+
+    #[test]
+    fn minor_i64_any_display() {
+        let c = *DaUsd::INFO;
+        assert_show("DAUSD 19.99", AnyMoney::<Minor<i64>>::from_minor(c, 1_999));
+        assert_show("DAUSD -0.05", AnyMoney::<Minor<i64>>::from_minor(c, -5));
+        let jpy = *DaJpy::INFO;
+        assert_show("DAJPY 500", AnyMoney::<Minor<i64>>::from_minor(jpy, 500));
+    }
+
+    #[test]
+    fn minor_i128_money_display() {
+        assert_show("DAUSD 19.99", Money::<DaUsd, Minor<i128>>::from_minor(1_999));
+        assert_show(
+            "DAUSD -1701411834604692317316873037158841057.28",
+            Money::<DaUsd, Minor<i128>>::from_raw(i128::MIN),
+        );
+    }
+
+    #[test]
+    fn minor_i128_any_display() {
+        let c = *DaUsd::INFO;
+        assert_show("DAUSD 19.99", AnyMoney::<Minor<i128>>::from_raw(c, 1_999_i128));
+        assert_show(
+            "DAUSD -1701411834604692317316873037158841057.28",
+            AnyMoney::<Minor<i128>>::from_raw(c, i128::MIN),
+        );
+    }
+
+    #[test]
+    fn display_honors_sign_plus_and_width_on_amount_only() {
+        let usd = Money::<DaUsd>::from_minor(100);
+        assert_show("DAUSD +1.00", format_args!("{:+}", usd));
+        assert_show("DAUSD 0000001.00", format_args!("{:010}", usd));
+        assert_show("DAUSD 1.00", format_args!("{:.0}", usd));
     }
 }

@@ -371,6 +371,7 @@ pub(crate) fn write_display_to_buf<T: fmt::Display>(value: T, buf: &mut [u8; 128
     writer.pos
 }
 
+#[cfg(feature = "alloc")]
 pub(crate) fn write_scaled(
     minor: i128,
     scale: u32,
@@ -432,6 +433,7 @@ pub(crate) fn write_scaled(
     }
 }
 
+#[cfg(feature = "alloc")]
 fn write_int(neg: bool, abs: u128, f: &mut (impl fmt::Write + ?Sized)) -> fmt::Result {
     let mut buf = [0u8; 40];
     let mut n = abs;
@@ -453,6 +455,7 @@ fn write_int(neg: bool, abs: u128, f: &mut (impl fmt::Write + ?Sized)) -> fmt::R
     Ok(())
 }
 
+#[cfg(feature = "alloc")]
 fn write_wide(
     neg: bool,
     digits_le: &[u8],
