@@ -240,17 +240,11 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != currency.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        let minor = currency.parse(amount, round)?;
-        Ok(Self::from_raw(currency, minor))
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses tagged display text `CODE amount`, resolving the currency with [`Currency::find`](crate::Currency::find).
@@ -267,9 +261,9 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// after a successful `find`);
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let (code, _) = format::split_code_amount(text)?;
+        let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        Self::parse(currency, text, round)
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
@@ -941,17 +935,11 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != currency.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        let minor = currency.parse_minor_i128(amount, round)?;
-        Ok(Self::from_raw(currency, minor))
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses tagged display text `CODE amount`, resolving the currency with [`Currency::find`](crate::Currency::find).
@@ -966,9 +954,9 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let (code, _) = format::split_code_amount(text)?;
+        let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        Self::parse(currency, text, round)
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
@@ -1480,16 +1468,11 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        C::INFO.parse(amount, round).map(Self::from_minor)
+        Self::parse_amount(amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.
@@ -1539,16 +1522,11 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        crate::format::parse_i128(amount, u32::from(C::INFO.scale()), round).map(Self::new_raw)
+        Self::parse_amount(amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to the currency's minor scale.

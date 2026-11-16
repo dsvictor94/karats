@@ -153,12 +153,13 @@ impl Digits for u128 {
     }
 }
 
-/// Splits `code amount` display text. Both parts must be nonempty.
+/// Splits strict `CODE amount` display text: one ASCII space, nonempty code and amount, no
+/// further spaces in the amount.
 pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
     let Some((code, rest)) = text.split_once(' ') else {
         return Err(MoneyError::InvalidAmount);
     };
-    if code.is_empty() || rest.is_empty() {
+    if code.is_empty() || rest.is_empty() || rest.contains(' ') {
         return Err(MoneyError::InvalidAmount);
     }
     Ok((code, rest))

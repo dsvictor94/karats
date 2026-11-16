@@ -251,18 +251,11 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
         text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != currency.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        currency
-            .parse_fixed_i64::<SCALE>(amount, round)
-            .map(|raw| Self::from_raw(currency, raw))
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses tagged display text `CODE amount`, resolving the currency with [`Currency::find`](crate::Currency::find).
@@ -277,9 +270,9 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let (code, _) = format::split_code_amount(text)?;
+        let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        Self::parse(currency, text, round)
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
@@ -947,18 +940,11 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
         text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != currency.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        currency
-            .parse_fixed_i128::<SCALE>(amount, round)
-            .map(|raw| Self::from_raw(currency, raw))
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses tagged display text `CODE amount`, resolving the currency with [`Currency::find`](crate::Currency::find).
@@ -973,9 +959,9 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let (code, _) = format::split_code_amount(text)?;
+        let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
-        Self::parse(currency, text, round)
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
@@ -1537,18 +1523,11 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        C::INFO
-            .parse_fixed_i64::<SCALE>(amount, round)
-            .map(Self::new_raw)
+        Self::parse_amount(amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
@@ -1626,18 +1605,11 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
-        let Some((code, amount)) = text.split_once(' ') else {
-            return Err(MoneyError::InvalidAmount);
-        };
-        if amount.is_empty() || amount.contains(' ') {
-            return Err(MoneyError::InvalidAmount);
-        }
+        let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
             return Err(MoneyError::CurrencyMismatch);
         }
-        C::INFO
-            .parse_fixed_i128::<SCALE>(amount, round)
-            .map(Self::new_raw)
+        Self::parse_amount(amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
