@@ -145,7 +145,7 @@ impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Dec>> {
 
 impl<'a> AnyMoney<'a, Dec> {
     /// Zero in `currency`.
-    pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
+    pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, Decimal::ZERO)
     }
 
@@ -222,8 +222,8 @@ impl<'a> AnyMoney<'a, Dec> {
         AmountDisplay(self)
     }
 
-    fn same(&self, other: &AnyMoney<'_, Dec>) -> Result<(), MoneyError> {
-        if self.currency == other.currency {
+    fn same(lhs: crate::currency::Currency<'a>, rhs: crate::currency::Currency<'_>) -> Result<(), MoneyError> {
+        if lhs == rhs {
             Ok(())
         } else {
             Err(MoneyError::CurrencyMismatch)
@@ -234,7 +234,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// # Errors
     ///
     /// Never returns `Err`.
-    pub fn checked_neg(&self) -> Result<Self, MoneyError> {
+    pub fn checked_neg(self) -> Result<Self, MoneyError> {
         Ok(Self {
             currency: self.currency,
             raw: -self.raw,
@@ -244,8 +244,8 @@ impl<'a> AnyMoney<'a, Dec> {
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
     /// [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_add(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
-        self.same(rhs)?;
+    pub fn checked_add(self, rhs: AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
+        Self::same(self.currency, rhs.currency)?;
         self.raw
             .checked_add(rhs.raw)
             .map(|raw| Self {
@@ -258,8 +258,8 @@ impl<'a> AnyMoney<'a, Dec> {
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
     /// [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_sub(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
-        self.same(rhs)?;
+    pub fn checked_sub(self, rhs: AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
+        Self::same(self.currency, rhs.currency)?;
         self.raw
             .checked_sub(rhs.raw)
             .map(|raw| Self {
@@ -273,7 +273,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
     /// does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<S: ScalarFor<Dec>>(
-        &self,
+        self,
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
@@ -288,7 +288,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<S: ScalarFor<Dec>>(
-        &self,
+        self,
         scalar: S,
         round: Round,
     ) -> Result<Self, MoneyError> {
@@ -301,8 +301,8 @@ impl<'a> AnyMoney<'a, Dec> {
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
     /// [`MoneyError::DivisionByZero`] when the divisor is zero.
-    pub fn checked_rem(&self, rhs: &AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
-        self.same(rhs)?;
+    pub fn checked_rem(self, rhs: AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
+        Self::same(self.currency, rhs.currency)?;
         rem_dec(self.raw, rhs.raw).map(|raw| Self {
             currency: self.currency,
             raw,
@@ -310,19 +310,19 @@ impl<'a> AnyMoney<'a, Dec> {
     }
 
     /// True when the decimal value is zero.
-    pub fn is_zero(&self) -> bool {
+    pub fn is_zero(self) -> bool {
         self.raw.is_zero()
     }
     /// True when the decimal value is positive.
-    pub fn is_positive(&self) -> bool {
+    pub fn is_positive(self) -> bool {
         !self.raw.is_zero() && !self.raw.is_sign_negative()
     }
     /// True when the decimal value is negative.
-    pub fn is_negative(&self) -> bool {
+    pub fn is_negative(self) -> bool {
         !self.raw.is_zero() && self.raw.is_sign_negative()
     }
     /// Returns `-1`, `0`, or `1`.
-    pub fn signum(&self) -> i8 {
+    pub fn signum(self) -> i8 {
         if self.raw.is_zero() {
             0
         } else if self.raw.is_sign_negative() {
@@ -334,7 +334,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// # Errors
     ///
     /// Never returns `Err`.
-    pub fn checked_abs(&self) -> Result<Self, MoneyError> {
+    pub fn checked_abs(self) -> Result<Self, MoneyError> {
         Ok(Self {
             currency: self.currency,
             raw: self.raw.abs(),
@@ -380,7 +380,7 @@ impl<'a> Neg for AnyMoney<'a, Dec> {
     ///
     /// Never panics (same as `checked_neg`).
     fn neg(self) -> Self {
-        Self::checked_neg(&self).expect("decimal negation")
+        self.checked_neg().expect("decimal negation")
     }
 }
 
@@ -560,7 +560,7 @@ impl<C: StaticCurrency> Sum for Money<C, Dec> {
 impl<C: StaticCurrency> Money<C, Dec> {
     /// Zero in `C`.
     #[must_use]
-    pub const fn zero() -> Self {
+    pub fn zero() -> Self {
         Self::new_raw(Decimal::ZERO)
     }
 

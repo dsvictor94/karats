@@ -11,8 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/store/minor.rs
   |
-  |     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-  |                  ^^^^^^^^^^^
+  |     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+  |            ^^^^^^^^^^^
 
 error[E0308]: mismatched types
  --> tests/ui/cross_store.rs:8:21

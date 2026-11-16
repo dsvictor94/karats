@@ -37,7 +37,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
     /// Stored raw amount for store `R`: subunit count for [`Minor`], scaled
     /// integer for [`Fixed`](crate::Fixed); with the `decimal` feature, `Dec` uses
     /// `rust_decimal::Decimal`.
-    pub const fn raw(self) -> R::Raw {
+    pub fn raw(self) -> R::Raw {
         self.raw
     }
 }
@@ -46,7 +46,7 @@ impl<C: StaticCurrency, R: Store> Money<C, R> {
     /// Infallible constructor from the store's raw representation.
     ///
     /// Branded amounts use [`CurrencyGuard::from_raw`](crate::CurrencyGuard::from_raw).
-    pub const fn from_raw(raw: R::Raw) -> Self {
+    pub fn from_raw(raw: R::Raw) -> Self {
         Self::new_raw(raw)
     }
 }
@@ -130,7 +130,8 @@ where
     C: StaticCurrency,
     R: Store,
 {
-    pub fn currency() -> &'static Currency<'static> {
+    pub fn currency(self) -> &'static Currency<'static> {
+        let _ = self;
         C::INFO
     }
 
@@ -165,16 +166,16 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 }
 
 impl<'a, R: Store> AnyMoney<'a, R> {
-    pub const fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
+    pub fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
         let _ = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
         Self { currency, raw }
     }
 
-    pub const fn currency(&self) -> Currency<'a> {
+    pub fn currency(self) -> Currency<'a> {
         self.currency
     }
 
-    pub const fn raw(self) -> R::Raw {
+    pub fn raw(self) -> R::Raw {
         self.raw
     }
 

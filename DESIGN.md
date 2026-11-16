@@ -64,15 +64,15 @@ impl<'a> Currency<'a> {
     /// Rejects an empty code, a code longer than 16 bytes, bytes outside ASCII
     /// letters and digits, and a scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE) (15).
     pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError>;
-    pub const fn code(self) -> &'a str;
+    pub fn code(self) -> &'a str;
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
-    pub const fn scale(self) -> u8;
+    pub fn scale(self) -> u8;
 
     /// `10^scale` as `i64`. `None` when `scale > 18`.
-    pub const fn scale_factor(self) -> Option<i64>;
-    pub const fn major_to_minor(self, major: i64) -> Option<i64>;
+    pub fn scale_factor(self) -> Option<i64>;
+    pub fn major_to_minor(self, major: i64) -> Option<i64>;
     /// Truncating division into major units and a remainder minor part.
-    pub const fn split_minor(self, minor: i64) -> (i64, i64);
+    pub fn split_minor(self, minor: i64) -> (i64, i64);
     /// Parse an amount at this scale. Extra fractional digits are rounded
     /// with `round`. `Round::Unnecessary` fails with `Inexact` when a
     /// discarded digit is nonzero.
@@ -139,16 +139,16 @@ let guard = CurrencyGuard::bind(g, currency);
 impl<C: CurrencyKind, R: Store> Money<C, R> {
     /// Stored value: subunit count for [`Minor`], scaled integer for [`Fixed`],
     /// [`Decimal`](rust_decimal::Decimal) for [`Dec`].
-    pub const fn raw(self) -> R::Raw;
+    pub fn raw(self) -> R::Raw;
 }
 
 impl<C: StaticCurrency, R: Store> Money<C, R> {
-    pub fn currency() -> &'static Currency<'static> {
+    pub fn currency(self) -> &'static Currency<'static> {
         C::INFO
     }
 
     /// Copy `C::INFO` beside this amount.
-    pub fn to_any(&self) -> AnyMoney<'static, R>;
+    pub fn to_any(self) -> AnyMoney<'static, R>;
 }
 ```
 
@@ -241,14 +241,14 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 
 // One `impl` per store (`Minor<i64>`, `Minor<i128>`, `Fixed<_, SCALE>`, `Dec`), not a generic `R: Store`.
 impl<'a> AnyMoney<'a, Minor<i64>> {
-    pub const fn zero(currency: Currency<'a>) -> Self;
+    pub fn zero(currency: Currency<'a>) -> Self;
     // … `from_minor`, `from_major`, `parse`, `format` (feature alloc), checked arithmetic,
     // sign/abs helpers, `Neg`, `Mul<i64>` / `MulAssign<i64>`, `PartialOrd` (on the struct) …
     pub fn try_into_static<C: StaticCurrency>(self) -> Result<Money<C, Minor<i64>>, MoneyError>;
     #[cfg(feature = "alloc")]
-    pub fn split_vec(&self, n: usize) -> Result<Vec<Self>, MoneyError>;
+    pub fn split_vec(self, n: usize) -> Result<Vec<Self>, MoneyError>;
     #[cfg(feature = "alloc")]
-    pub fn allocate_vec(&self, weights: &[u32]) -> Result<Vec<Self>, MoneyError>;
+    pub fn allocate_vec(self, weights: &[u32]) -> Result<Vec<Self>, MoneyError>;
 }
 // Same surface on `Minor<i128>` and `Fixed<_, SCALE>`; `Fixed` adds `rescale::<TO>`.
 // `Dec` has `zero`, scalar `Mul` (`i64` and `Decimal`), no `split_vec` / `allocate_vec`.
@@ -272,7 +272,7 @@ let doubled = row * 2i64;
 let typed = row.try_into_static::<Usd>()?;
 
 let eur = Money::<Eur>::from_minor(1).to_any();
-assert!(matches!(row.checked_add(&eur), Err(MoneyError::CurrencyMismatch)));
+assert!(matches!(row.checked_add(eur), Err(MoneyError::CurrencyMismatch)));
 ```
 
 ## Stores
@@ -465,16 +465,16 @@ let line = price * 3;                           // USD 59.97, or panic on overfl
 let total = line.checked_add(price)?;
 ```
 
-`from_minor`, `from_raw`, and `raw` are `const` on every store. So are `zero`, `checked_add`, `checked_sub`, and `checked_neg` for `Minor<i64>` and `Minor<i128>`, as inherent methods. `Minor<i64>::from_major` is `Currency::major_to_minor`. `Minor<i128>::from_major` multiplies in `i128`, so a product that does not fit in `i64` still succeeds when it fits in `i128`.
+`from_minor`, `from_raw`, and `raw` are inherent methods on every store, as are `zero`, `checked_add`, `checked_sub`, and `checked_neg` for `Minor<i64>` and `Minor<i128>`. `Minor<i64>::from_major` is `Currency::major_to_minor`. `Minor<i128>::from_major` multiplies in `i128`, so a product that does not fit in `i64` still succeeds when it fits in `i128`.
 
 ```rust
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
-    pub const fn zero() -> Self;
-    pub const fn from_minor(minor: i64) -> Self;
-    pub const fn from_raw(raw: i64) -> Self;
-    pub const fn raw(self) -> i64;
-    pub const fn from_major(major: i64) -> Self;
-    pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError>;
+    pub fn zero() -> Self;
+    pub fn from_minor(minor: i64) -> Self;
+    pub fn from_raw(raw: i64) -> Self;
+    pub fn raw(self) -> i64;
+    pub fn from_major(major: i64) -> Self;
+    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError>;
 }
 ```
 
