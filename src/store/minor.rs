@@ -1576,7 +1576,7 @@ mod display_amount_tests {
     fn display_amount_honors_sign_plus_and_width() {
         let usd = Money::<DaUsd>::from_minor(100);
         assert_show("+1.00", format_args!("{:+}", usd.display_amount()));
-        assert_show("******1.00", format_args!("{:*>10}", usd.display_amount()));
+        assert_show("0000001.00", format_args!("{:010}", usd.display_amount()));
         assert_show("1.00", format_args!("{:.0}", usd.display_amount()));
     }
 }

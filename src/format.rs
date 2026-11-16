@@ -331,42 +331,55 @@ impl fmt::Write for StackWrite<'_> {
     }
 }
 
-/// Writes scaled major-unit digits for [`AmountDisplay`](crate::AmountDisplay): `+`
-/// on non-negative values, width and fill via [`Formatter::pad`](fmt::Formatter::pad).
-/// Precision and the `0` flag do not alter the digit string.
+/// Writes scaled major-unit digits for [`AmountDisplay`](crate::AmountDisplay).
+///
+/// Signs, `+`, width, fill, and `0` (zero-fill after the sign) are handled by
+/// [`Formatter::pad_integral`](fmt::Formatter::pad_integral). Precision does not
+/// alter the digit string.
 pub(crate) fn display_amount_scaled(
-    minor: i128,
+    raw: i128,
     scale: u32,
     f: &mut fmt::Formatter<'_>,
 ) -> fmt::Result {
-    let mut buf = [0u8; 128];
+    let mut buf = [0u8; 48];
     let mut writer = StackWrite {
         buf: &mut buf,
         pos: 0,
     };
-    write_scaled(minor, scale, &mut writer)?;
-    let len = writer.pos;
-    let body = &buf[..len];
-    let neg = body.first() == Some(&b'-');
-    if f.sign_plus() && !neg {
-        let mut out = [0u8; 129];
-        out[0] = b'+';
-        out[1..body.len() + 1].copy_from_slice(body);
-        let text = core::str::from_utf8(&out[..body.len() + 1]).map_err(|_| fmt::Error)?;
-        emit_amount(text, f)
+    let abs = raw.unsigned_abs();
+    if scale == 0 {
+        core::fmt::Write::write_fmt(&mut writer, format_args!("{abs}"))?;
     } else {
-        let text = core::str::from_utf8(body).map_err(|_| fmt::Error)?;
-        emit_amount(text, f)
+        let factor = crate::pow10::pow10_u128(scale).map_err(|_| fmt::Error)?;
+        let int_part = abs / factor;
+        let frac_part = abs % factor;
+        core::fmt::Write::write_fmt(
+            &mut writer,
+            format_args!("{int_part}.{frac_part:0scale$}", scale = scale as usize),
+        )?;
     }
+    let len = writer.pos;
+    let digits = core::str::from_utf8(&buf[..len]).map_err(|_| fmt::Error)?;
+    f.pad_integral(raw >= 0, "", digits)
 }
 
-fn emit_amount(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-    if f.precision().is_some() {
-        // Precision does not shorten or round the canonical digit string.
-        f.write_str(text)
-    } else {
-        f.pad(text)
-    }
+#[cfg(feature = "decimal")]
+/// Amount-only text for the [`Dec`](crate::Dec) store at the decimal's stored scale.
+pub(crate) fn display_amount_decimal(
+    raw: rust_decimal::Decimal,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    let mut buf = [0u8; 48];
+    let mut writer = StackWrite {
+        buf: &mut buf,
+        pos: 0,
+    };
+    core::fmt::Write::write_fmt(&mut writer, format_args!("{raw}"))?;
+    let len = writer.pos;
+    let text = core::str::from_utf8(&buf[..len]).map_err(|_| fmt::Error)?;
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let nonnegative = !raw.is_sign_negative() || raw.is_zero();
+    f.pad_integral(nonnegative, "", digits)
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use super::sealed::Sealed;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
-use crate::format::{self, display_amount_scaled, write_scaled};
+use crate::format::{self, display_amount_decimal, write_scaled};
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -139,8 +139,7 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
 
 impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Dec>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let raw = self.0.raw;
-        display_amount_scaled(raw.mantissa(), raw.scale(), f)
+        display_amount_decimal(self.0.raw, f)
     }
 }
 
@@ -338,8 +337,7 @@ impl fmt::Display for AnyMoney<'_, Dec> {
 
 impl fmt::Display for AmountDisplay<&AnyMoney<'_, Dec>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let raw = self.0.raw;
-        display_amount_scaled(raw.mantissa(), raw.scale(), f)
+        display_amount_decimal(self.0.raw, f)
     }
 }
 
