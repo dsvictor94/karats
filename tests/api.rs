@@ -118,19 +118,42 @@ fn parse_uses_one_function_and_a_round() {
     );
     assert_eq!(
         Money::<Usd>::parse("EUR 19.99", Round::Unnecessary),
-        Err(MoneyError::InvalidAmount)
+        Err(MoneyError::CurrencyMismatch)
     );
     assert_eq!(
         Money::<Usd>::parse("usd 19.99", Round::Unnecessary),
-        Err(MoneyError::InvalidAmount)
+        Err(MoneyError::CurrencyMismatch)
     );
     let row = usd(1_999);
     assert_eq!(
         Money::<Usd>::parse(&row.to_string(), Round::Unnecessary).unwrap().raw(),
         row.raw()
     );
-    assert!("19.99".parse::<Money<Usd>>().unwrap().raw() == 1_999);
+    assert_eq!(
+        "19.99".parse::<Money<Usd>>(),
+        Err(MoneyError::InvalidAmount)
+    );
     assert_eq!("USD 19.99".parse::<Money<Usd>>().unwrap().raw(), 1_999);
+    assert_eq!(
+        "USD  19.99".parse::<Money<Usd>>(),
+        Err(MoneyError::InvalidAmount)
+    );
+    assert_eq!(
+        "ZZZ 1.00".parse::<AnyMoney<Minor<i64>>>(),
+        Err(MoneyError::InvalidCurrency)
+    );
+    assert_eq!(
+        "usd 1.00".parse::<AnyMoney<Minor<i64>>>(),
+        Err(MoneyError::InvalidCurrency)
+    );
+    assert_eq!(
+        "EUR 1.00".parse::<Money<Usd>>(),
+        Err(MoneyError::CurrencyMismatch)
+    );
+    assert_eq!(
+        "USD not-a-number".parse::<Money<Usd>>(),
+        Err(MoneyError::InvalidAmount)
+    );
 }
 
 #[test]
@@ -869,21 +892,23 @@ fn fixed_i128_parse_roundtrip() {
     ] {
         let money = Money::<Jpy, Fixed<i128, 4>>::from_raw(value);
         let shown = money.to_string();
-        let amount = shown.split_once(' ').unwrap().1;
-        assert_eq!(amount, scale_text, "{shown}");
-        let back = amount.parse::<Money<Jpy, Fixed<i128, 4>>>().unwrap();
+        assert_eq!(shown.split_once(' ').unwrap().1, scale_text, "{shown}");
+        let back = shown.parse::<Money<Jpy, Fixed<i128, 4>>>().unwrap();
         assert_eq!(back.raw(), value);
     }
     assert_eq!(
-        "1.23456".parse::<Money<Jpy, Fixed<i128, 4>>>(),
+        "JPY 1.23456".parse::<Money<Jpy, Fixed<i128, 4>>>(),
         Err(MoneyError::Inexact)
+    );
+    assert_eq!(
+        "1.23456".parse::<Money<Jpy, Fixed<i128, 4>>>(),
+        Err(MoneyError::InvalidAmount)
     );
 
     let min = Money::<Jpy, Fixed<i128, 0>>::from_raw(i128::MIN);
     let shown = min.to_string();
-    let amount = shown.split_once(' ').unwrap().1;
     assert_eq!(
-        amount
+        shown
             .parse::<Money<Jpy, Fixed<i128, 0>>>()
             .unwrap()
             .raw(),
@@ -891,9 +916,8 @@ fn fixed_i128_parse_roundtrip() {
     );
     let max = Money::<Usd, Fixed<i128, 2>>::from_raw(i128::MAX);
     let shown = max.to_string();
-    let amount = shown.split_once(' ').unwrap().1;
     assert_eq!(
-        amount
+        shown
             .parse::<Money<Usd, Fixed<i128, 2>>>()
             .unwrap()
             .raw(),
@@ -901,9 +925,8 @@ fn fixed_i128_parse_roundtrip() {
     );
     let min_scaled = Money::<Usd, Fixed<i128, 2>>::from_raw(i128::MIN);
     let shown = min_scaled.to_string();
-    let amount = shown.split_once(' ').unwrap().1;
     assert_eq!(
-        amount
+        shown
             .parse::<Money<Usd, Fixed<i128, 2>>>()
             .unwrap()
             .raw(),

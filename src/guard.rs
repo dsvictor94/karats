@@ -193,7 +193,8 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
     /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
@@ -205,8 +206,11 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         self.currency
             .parse(amount, round)
@@ -336,8 +340,11 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         self.currency
             .parse_minor_i128(amount, round)
@@ -496,8 +503,11 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         self.currency
             .parse_fixed_i64::<SCALE>(amount, round)
@@ -655,8 +665,11 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         self.currency
             .parse_fixed_i128::<SCALE>(amount, round)
@@ -805,8 +818,11 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != self.currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         self.currency
             .parse_dec(amount, round)

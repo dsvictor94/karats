@@ -279,7 +279,7 @@ fn regressions_for_false_overflow_and_false_ties() {
         MoneyError::Inexact
     );
 
-    let text = format!("1.{}", "0".repeat(80));
+    let text = format!("USD 1.{}", "0".repeat(80));
     let parsed = Money::<Usd, Minor<i128>>::from_str(&text).unwrap();
     assert_eq!(parsed.raw(), 100);
     assert_eq!(

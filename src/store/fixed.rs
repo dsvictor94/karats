@@ -254,8 +254,11 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         currency
             .parse_fixed_i64::<SCALE>(amount, round)
@@ -930,8 +933,11 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         currency
             .parse_fixed_i128::<SCALE>(amount, round)
@@ -1500,8 +1506,11 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != C::INFO.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         C::INFO
             .parse_fixed_i64::<SCALE>(amount, round)
@@ -1586,8 +1595,11 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != C::INFO.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         C::INFO
             .parse_fixed_i128::<SCALE>(amount, round)
@@ -1630,48 +1642,46 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        if format::strip_code_prefix(text, C::INFO.code()) != text {
-            Self::parse(text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(text, Round::Unnecessary)
-        }
+        Self::parse(text, Round::Unnecessary)
     }
 }
 
 impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        if format::strip_code_prefix(text, C::INFO.code()) != text {
-            Self::parse(text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(text, Round::Unnecessary)
-        }
+        Self::parse(text, Round::Unnecessary)
     }
 }
 
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let (code, amount) = format::split_code_amount(text)?;
-        let currency = *crate::currency::Currency::find(code)?;
-        if code == currency.code() {
-            Self::parse(currency, text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(currency, amount, Round::Unnecessary)
+        let (code, _) = format::split_code_amount(text)?;
+        let mut found = None;
+        for &entry in crate::CURRENCY_REGISTRY {
+            if entry.code() == code {
+                found = Some(entry);
+                break;
+            }
         }
+        let currency = *found.ok_or(MoneyError::InvalidCurrency)?;
+        Self::parse(currency, text, Round::Unnecessary)
     }
 }
 
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let (code, amount) = format::split_code_amount(text)?;
-        let currency = *crate::currency::Currency::find(code)?;
-        if code == currency.code() {
-            Self::parse(currency, text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(currency, amount, Round::Unnecessary)
+        let (code, _) = format::split_code_amount(text)?;
+        let mut found = None;
+        for &entry in crate::CURRENCY_REGISTRY {
+            if entry.code() == code {
+                found = Some(entry);
+                break;
+            }
         }
+        let currency = *found.ok_or(MoneyError::InvalidCurrency)?;
+        Self::parse(currency, text, Round::Unnecessary)
     }
 }
 

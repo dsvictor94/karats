@@ -556,7 +556,16 @@ Phase 4, after the arithmetic is settled.
 
 `Display` for a static amount is karat's form: the code, a space, and `display_amount()`. Examples: `USD 19.99`, `USD -1.99`, `JPY 500`, `BHD 1.234`. No thousands separator, no symbol, and no locale. Symbols stay in a separate formatting crate, which is where karats already puts them.
 
-`Currency::parse` (crate-internal) is amount-only text. `Money::parse`, `AnyMoney::parse`, and `CurrencyGuard::parse` take display text `CODE amount` and a `Round`; a wrong or missing tag is [`MoneyError::InvalidAmount`]. `FromStr` keeps accepting bare amounts via `parse_amount` when the code tag is absent or case-mismatched; a matching tag uses `parse`. A nonzero digit past the scale with `Unnecessary` is still `Inexact`.
+`Currency::parse` (crate-internal) is amount-only text. `Money::parse`, `AnyMoney::parse`, and `CurrencyGuard::parse` take display text `CODE amount` with a single ASCII space, a case-sensitive code match to the expected currency, and a `Round`. A missing tag, bad spacing, or malformed amount is [`MoneyError::InvalidAmount`]; a present code that does not match the expected currency is [`MoneyError::CurrencyMismatch`]. `FromStr` on `Money` and `AnyMoney` calls `parse` with [`Round::Unnecessary`] only (same shape as `Display`, no bare amounts). `AnyMoney::from_str` resolves the code with a case-sensitive registry lookup; an unknown code is [`MoneyError::InvalidCurrency`]. A nonzero digit past the scale with `Unnecessary` is still `Inexact`.
+
+| Situation | `Money::parse` / `FromStr` | `AnyMoney::parse` | `AnyMoney::FromStr` |
+|---|---|---|---|
+| No `CODE ` prefix / bare amount | `InvalidAmount` | `InvalidAmount` | `InvalidAmount` |
+| Extra space / no amount / amount contains space | `InvalidAmount` | `InvalidAmount` | `InvalidAmount` |
+| Malformed number | `InvalidAmount` | `InvalidAmount` | `InvalidAmount` |
+| Known code, wrong currency (static) | `CurrencyMismatch` | `CurrencyMismatch` when `currency` matches code | — |
+| Code tag not in registry (exact) | — | — | `InvalidCurrency` |
+| Wrong-case code tag | `CurrencyMismatch` | `CurrencyMismatch` | `InvalidCurrency` |
 
 Serde, behind the `serde` feature, writes a currency code and the amount at the store's scale. The amount is a string so trailing zeros survive. No rounding happens on this path. The fractional length is the scale.
 

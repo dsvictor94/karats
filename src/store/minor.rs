@@ -230,7 +230,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
     /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
@@ -242,8 +243,11 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         let minor = currency.parse(amount, round)?;
         Ok(Self::from_raw(currency, minor))
@@ -908,7 +912,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
     /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
@@ -920,8 +925,11 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != currency.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         let minor = currency.parse_minor_i128(amount, round)?;
         Ok(Self::from_raw(currency, minor))
@@ -1430,7 +1438,8 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
     /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
@@ -1438,8 +1447,11 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != C::INFO.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         C::INFO.parse(amount, round).map(Self::from_minor)
     }
@@ -1485,7 +1497,8 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing or wrong code tag,
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
     /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
     /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
     /// does not fit.
@@ -1493,8 +1506,11 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         let Some((code, amount)) = text.split_once(' ') else {
             return Err(MoneyError::InvalidAmount);
         };
-        if amount.is_empty() || code != C::INFO.code() || amount.contains(' ') {
+        if amount.is_empty() || amount.contains(' ') {
             return Err(MoneyError::InvalidAmount);
+        }
+        if code != C::INFO.code() {
+            return Err(MoneyError::CurrencyMismatch);
         }
         crate::format::parse_i128(amount, u32::from(C::INFO.scale()), round).map(Self::new_raw)
     }
@@ -1538,48 +1554,46 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
 impl<C: StaticCurrency> FromStr for Money<C, Minor<i64>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        if format::strip_code_prefix(text, C::INFO.code()) != text {
-            Self::parse(text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(text, Round::Unnecessary)
-        }
+        Self::parse(text, Round::Unnecessary)
     }
 }
 
 impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        if format::strip_code_prefix(text, C::INFO.code()) != text {
-            Self::parse(text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(text, Round::Unnecessary)
-        }
+        Self::parse(text, Round::Unnecessary)
     }
 }
 
 impl FromStr for AnyMoney<'_, Minor<i64>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let (code, amount) = format::split_code_amount(text)?;
-        let currency = *crate::currency::Currency::find(code)?;
-        if code == currency.code() {
-            Self::parse(currency, text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(currency, amount, Round::Unnecessary)
+        let (code, _) = format::split_code_amount(text)?;
+        let mut found = None;
+        for &entry in crate::CURRENCY_REGISTRY {
+            if entry.code() == code {
+                found = Some(entry);
+                break;
+            }
         }
+        let currency = *found.ok_or(MoneyError::InvalidCurrency)?;
+        Self::parse(currency, text, Round::Unnecessary)
     }
 }
 
 impl FromStr for AnyMoney<'_, Minor<i128>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let (code, amount) = format::split_code_amount(text)?;
-        let currency = *crate::currency::Currency::find(code)?;
-        if code == currency.code() {
-            Self::parse(currency, text, Round::Unnecessary)
-        } else {
-            Self::parse_amount(currency, amount, Round::Unnecessary)
+        let (code, _) = format::split_code_amount(text)?;
+        let mut found = None;
+        for &entry in crate::CURRENCY_REGISTRY {
+            if entry.code() == code {
+                found = Some(entry);
+                break;
+            }
         }
+        let currency = *found.ok_or(MoneyError::InvalidCurrency)?;
+        Self::parse(currency, text, Round::Unnecessary)
     }
 }
 
@@ -1728,11 +1742,11 @@ mod parse_tests {
         );
         assert_eq!(
             Money::<DaUsd>::parse("EUR 19.99", Round::Unnecessary),
-            Err(MoneyError::InvalidAmount)
+            Err(MoneyError::CurrencyMismatch)
         );
         assert_eq!(
             Money::<DaUsd>::parse("dausd 19.99", Round::Unnecessary),
-            Err(MoneyError::InvalidAmount)
+            Err(MoneyError::CurrencyMismatch)
         );
         let c = *DaUsd::INFO;
         assert_eq!(
