@@ -76,7 +76,7 @@ impl<'a> Currency<'a> {
     /// Parse an amount at this scale. Extra fractional digits are rounded
     /// with `round`. `Round::Unnecessary` fails with `Inexact` when a
     /// discarded digit is nonzero.
-    // `parse`, `parse_dec`, and `format_minor` are `pub(crate)`; integration code uses
+    // `parse` and `parse_dec` are `pub(crate)`; integration code uses
     // `Money::<C>::parse` / `Money::<C, Dec>::parse` and `Display`.
 }
 ```
@@ -155,7 +155,7 @@ impl<C: StaticCurrency, R: Store> Money<C, R> {
 
 Adding `Money<Usd, _>` to `Money<Eur, _>` does not compile. A static `Money<C, _>` has no `CurrencyMismatch`.
 
-`parse` accepts an optional sign and one dot, plus a `Round`. A missing fraction is zeros, so `"1"` at scale 2 is `100` for every mode. Extra fractional digits are rounded into the scale. `"1.005"` at scale 2 is `100.5` minor units: `HalfUp` yields `101`, `HalfEven` yields `100`. `"-1.9"` at scale 0 with `Down` is `-1`. The same text with `Unnecessary` is `Inexact`, because a nonzero digit would be discarded. `"1.990"` at scale 2 with `Unnecessary` is `199`: a trailing zero is not a discarded digit. `parse` rejects a code prefix, spaces, and thousands separators. The caller already has a `Currency`. `format_minor(-199)` at scale 2 is `"-1.99"`. Display for a static amount is the code, a space, and that text: `USD 19.99`, `USD -1.99`, `JPY 500`.
+`parse` accepts an optional sign and one dot, plus a `Round`. A missing fraction is zeros, so `"1"` at scale 2 is `100` for every mode. Extra fractional digits are rounded into the scale. `"1.005"` at scale 2 is `100.5` minor units: `HalfUp` yields `101`, `HalfEven` yields `100`. `"-1.9"` at scale 0 with `Down` is `-1`. The same text with `Unnecessary` is `Inexact`, because a nonzero digit would be discarded. `"1.990"` at scale 2 with `Unnecessary` is `199`: a trailing zero is not a discarded digit. `parse` rejects a code prefix, spaces, and thousands separators. The caller already has a `Currency`. `display_amount()` at scale 2 for `-199` minor is `"-1.99"`. Display for a static amount is the code, a space, and that text: `USD 19.99`, `USD -1.99`, `JPY 500`.
 
 ### `CurrencyGuard`
 
@@ -213,7 +213,7 @@ let guard = CurrencyGuard::bind(g, currency);
 let price = guard.parse("19.99", Round::Unnecessary)?;
 let fee = guard.from_raw(50i64);
 let total = price.checked_add(fee)?; // same 'id, no runtime currency check
-assert_eq!(guard.format(&total), "20.49");
+assert_eq!(guard.to_any(total).display_amount().to_string(), "20.49");
 
 karats::generativity::make_guard!(other);
 let eur = CurrencyGuard::bind(other, *Currency::find("EUR")?);
@@ -554,7 +554,7 @@ A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-m
 
 Phase 4, after the arithmetic is settled.
 
-`Display` for a static amount is karat's form: the code, a space, and `format_minor`. Examples: `USD 19.99`, `USD -1.99`, `JPY 500`, `BHD 1.234`. No thousands separator, no symbol, and no locale. Symbols stay in a separate formatting crate, which is where karats already puts them.
+`Display` for a static amount is karat's form: the code, a space, and `display_amount()`. Examples: `USD 19.99`, `USD -1.99`, `JPY 500`, `BHD 1.234`. No thousands separator, no symbol, and no locale. Symbols stay in a separate formatting crate, which is where karats already puts them.
 
 `Currency::parse` and `CurrencyGuard::parse` take the amount text and a `Round`. They reject a code prefix. `FromStr` for `Money<C, _>` is `C::INFO.parse(text, Round::Unnecessary)`, so a nonzero digit past the scale is `Inexact`. A caller who wants half-even or truncation passes that mode to `parse`.
 
@@ -657,7 +657,7 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **3. Split and allocate.** One largest-remainder function. `split_array`, `split_into`, `allocate_into`, including on `AnyMoney`, which copies its `Currency` onto every part. `Vec` variants behind `alloc`. Properties: parts sum to the input; equal split differs by at most one minor unit; a zero weight stays zero; the five-cent `[70, 30]` case; negative amounts keep their sign; `n == 0` errors.
 
-**4. ISO, text, serde.** Checked-in ISO 4217 table as `define_currency!(Usd, "USD", 2)` lines, code and scale only (`Htg` for HTG, not `HtG`), each one visible to `Currency::find`. `format_minor`, `parse` with a `Round`, `Display`. Serde writes `{ "currency", "amount" }` with the amount string padded to the store scale. `BrandedCurrency` does not implement it. `AnyMoney<'a, R>` of `Minor`, `Fixed`, and `Dec` implements serde with that lifetime.
+**4. ISO, text, serde.** Checked-in ISO 4217 table as `define_currency!(Usd, "USD", 2)` lines, code and scale only (`Htg` for HTG, not `HtG`), each one visible to `Currency::find`. `parse` with a `Round`, `Display`, and `display_amount()`. Serde writes `{ "currency", "amount" }` with the amount string padded to the store scale. `BrandedCurrency` does not implement it. `AnyMoney<'a, R>` of `Minor`, `Fixed`, and `Dec` implements serde with that lifetime.
 
 **5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. `Mul` for `i64` and for `Decimal` on `Dec` panics unless the product is exact. A `Decimal` scalar on `Minor` / `Fixed` rounds onto that lattice through `checked_mul`. On `Dec`, mul and div are exact up to 28 decimal places and one rounding with the caller's mode after that.
 

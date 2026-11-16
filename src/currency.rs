@@ -5,9 +5,6 @@ use crate::error::MoneyError;
 use crate::format;
 use crate::round::Round;
 
-#[cfg(feature = "alloc")]
-use crate::format::format_scaled;
-
 /// Largest supported currency scale. Scales fit in four bits (`0..=15`).
 pub const MAX_CURRENCY_SCALE: u8 = 15;
 
@@ -146,11 +143,6 @@ impl<'a> Currency<'a> {
         crate::scalar::parse_decimal_text(amount, round)
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub(crate) fn format_minor(&self, minor: i64) -> alloc::string::String {
-        format_scaled(i128::from(minor), u32::from(self.scale))
-    }
 }
 
 impl Currency<'static> {
@@ -303,6 +295,18 @@ mod tests {
         assert_eq!(usd.parse("1.005", Round::HalfEven).unwrap(), 100);
         assert!(usd.parse("USD 1.00", Round::Down).is_err());
         #[cfg(feature = "alloc")]
-        assert_eq!(usd.format_minor(-199), "-1.99");
+        {
+            use alloc::string::ToString;
+
+            use crate::money::AnyMoney;
+            use crate::store::Minor;
+
+            assert_eq!(
+                AnyMoney::<Minor<i64>>::from_minor(usd, -199)
+                    .display_amount()
+                    .to_string(),
+                "-1.99"
+            );
+        }
     }
 }

@@ -15,7 +15,8 @@ use super::sealed::Sealed;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
-use crate::format::{self, display_amount_scaled, write_scaled};
+use crate::format::{self, display_amount_scaled};
+
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -131,9 +132,8 @@ impl<C: CurrencyKind> Money<C, Dec> {
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(C::INFO.code())?;
-        f.write_str(" ")?;
-        write_scaled(self.raw.mantissa(), self.raw.scale(), f)
+        write!(f, "{} ", C::INFO.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -180,12 +180,6 @@ impl<'a> AnyMoney<'a, Dec> {
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        format::format_scaled(self.raw.mantissa(), self.raw.scale())
     }
 
     fn same(&self, other: &AnyMoney<'_, Dec>) -> Result<(), MoneyError> {
@@ -329,9 +323,8 @@ impl<'a> AnyMoney<'a, Dec> {
 
 impl fmt::Display for AnyMoney<'_, Dec> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.currency.code())?;
-        f.write_str(" ")?;
-        write_scaled(self.raw.mantissa(), self.raw.scale(), f)
+        write!(f, "{} ", self.currency.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -562,13 +555,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
         AmountDisplay(self)
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        let dec = self.raw();
-        format::format_scaled(dec.mantissa(), dec.scale())
-    }
-
     /// Empty input is zero in `C`.
     #[must_use]
     /// # Errors
@@ -755,5 +741,34 @@ mod display_amount_tests {
             "7.9228162514264337593543950335",
             m.display_amount(),
         );
+    }
+
+    #[test]
+    fn dec_money_display() {
+        let one_five = Money::<DaUsd, Dec>::from_raw(Decimal::new(15, 1));
+        let one_fifty = Money::<DaUsd, Dec>::from_raw(Decimal::new(150, 2));
+        assert_show("DAUSX 1.5", one_five);
+        assert_show("DAUSX 1.50", one_fifty);
+        assert_show("DAUSX 0", Money::<DaUsd, Dec>::zero());
+        assert_show(
+            "DAUSX -0.05",
+            Money::<DaUsd, Dec>::from_raw(Decimal::new(-5, 2)),
+        );
+    }
+
+    #[test]
+    fn dec_any_display() {
+        let c = *DaUsd::INFO;
+        let any = AnyMoney::<Dec>::from_raw(c, Decimal::new(-125, 2));
+        assert_show("DAUSX -1.25", any);
+        let trailing = AnyMoney::<Dec>::from_raw(c, Decimal::new(150, 2));
+        assert_show("DAUSX 1.50", trailing);
+    }
+
+    #[test]
+    fn dec_display_honors_sign_plus_and_width_on_amount_only() {
+        let m = Money::<DaUsd, Dec>::from_raw(Decimal::new(100, 2));
+        assert_show("DAUSX +1.00", format_args!("{:+}", m));
+        assert_show("DAUSX 0000001.00", format_args!("{:010}", m));
     }
 }

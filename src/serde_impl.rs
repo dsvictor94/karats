@@ -10,7 +10,7 @@
 //! A known code at the wrong scale for a typed [`Money`] fails with
 //! [`MoneyError::CurrencyMismatch`].
 
-use alloc::string::String;
+use alloc::string::{String, ToString};
 
 use serde::de::{self, Deserializer};
 use serde::ser::{SerializeStruct, Serializer};
@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
-use crate::format::{self, format_scaled};
+use crate::format;
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
@@ -63,7 +63,7 @@ fn strict_i128<E: de::Error>(text: &str, scale: u32) -> Result<i128, E> {
 
 impl<C: StaticCurrency> Serialize for Money<C, Minor<i64>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(i128::from(self.raw()), u32::from(C::INFO.scale()));
+        let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
@@ -79,7 +79,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i64>> {
 
 impl<C: StaticCurrency> Serialize for Money<C, Minor<i128>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(self.raw(), u32::from(C::INFO.scale()));
+        let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
@@ -95,7 +95,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i128>> {
 
 impl<C: StaticCurrency, const SCALE: u8> Serialize for Money<C, Fixed<i64, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(i128::from(self.raw()), u32::from(SCALE));
+        let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
@@ -111,7 +111,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
 
 impl<C: StaticCurrency, const SCALE: u8> Serialize for Money<C, Fixed<i128, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(self.raw(), u32::from(SCALE));
+        let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
@@ -127,7 +127,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
 
 impl Serialize for AnyMoney<'_, Minor<i64>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(i128::from(self.raw()), u32::from(self.currency().scale()));
+        let amount = self.display_amount().to_string();
         emit(serializer, self.currency().code(), &amount)
     }
 }
@@ -142,7 +142,7 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i64>> {
 }
 impl Serialize for AnyMoney<'_, Minor<i128>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(self.raw(), u32::from(self.currency().scale()));
+        let amount = self.display_amount().to_string();
         emit(serializer, self.currency().code(), &amount)
     }
 }
@@ -158,7 +158,7 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i128>> {
 
 impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i64, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(i128::from(self.raw()), u32::from(SCALE));
+        let amount = self.display_amount().to_string();
         emit(serializer, self.currency().code(), &amount)
     }
 }
@@ -173,7 +173,7 @@ impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i64, SCAL
 }
 impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i128, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let amount = format_scaled(self.raw(), u32::from(SCALE));
+        let amount = self.display_amount().to_string();
         emit(serializer, self.currency().code(), &amount)
     }
 }
@@ -190,8 +190,7 @@ impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i128, SCA
 #[cfg(feature = "decimal")]
 impl<C: StaticCurrency> Serialize for Money<C, Dec> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let dec = self.raw();
-        let amount = format_scaled(dec.mantissa(), dec.scale());
+        let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
@@ -208,8 +207,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
 #[cfg(feature = "decimal")]
 impl Serialize for AnyMoney<'_, Dec> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let dec = self.raw();
-        let amount = format_scaled(dec.mantissa(), dec.scale());
+        let amount = self.display_amount().to_string();
         emit(serializer, self.currency().code(), &amount)
     }
 }

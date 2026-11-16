@@ -14,7 +14,8 @@ use super::{Minor, Store};
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
-use crate::format::{self, display_amount_scaled, write_scaled};
+use crate::format::{self, display_amount_scaled};
+
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -191,9 +192,8 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
 
 impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i64, SCALE>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(C::INFO.code())?;
-        f.write_str(" ")?;
-        write_scaled(i128::from(self.raw), u32::from(SCALE), f)
+        write!(f, "{} ", C::INFO.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -259,12 +259,6 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(i128::from(self.raw), u32::from(SCALE))
     }
 
     fn same(&self, other: &AnyMoney<'_, Fixed<i64, SCALE>>) -> Result<(), MoneyError> {
@@ -488,9 +482,8 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
 
 impl<const SCALE: u8> fmt::Display for AnyMoney<'_, Fixed<i64, SCALE>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.currency.code())?;
-        f.write_str(" ")?;
-        write_scaled(i128::from(self.raw), u32::from(SCALE), f)
+        write!(f, "{} ", self.currency.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -851,9 +844,8 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
 
 impl<C: StaticCurrency, const SCALE: u8> fmt::Display for Money<C, Fixed<i128, SCALE>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(C::INFO.code())?;
-        f.write_str(" ")?;
-        write_scaled(self.raw, u32::from(SCALE), f)
+        write!(f, "{} ", C::INFO.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -919,12 +911,6 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(self.raw, u32::from(SCALE))
     }
 
     fn same(&self, other: &AnyMoney<'_, Fixed<i128, SCALE>>) -> Result<(), MoneyError> {
@@ -1151,9 +1137,8 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
 
 impl<const SCALE: u8> fmt::Display for AnyMoney<'_, Fixed<i128, SCALE>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.currency.code())?;
-        f.write_str(" ")?;
-        write_scaled(self.raw, u32::from(SCALE), f)
+        write!(f, "{} ", self.currency.code())?;
+        fmt::Display::fmt(&self.display_amount(), f)
     }
 }
 
@@ -1474,12 +1459,6 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         AmountDisplay(self)
     }
 
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(i128::from(self.raw()), u32::from(SCALE))
-    }
-
     /// Empty input is zero in `C`.
     #[must_use]
     /// # Errors
@@ -1544,12 +1523,6 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
-    }
-
-    #[cfg(feature = "alloc")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
-    pub fn format(&self) -> alloc::string::String {
-        crate::format::format_scaled(self.raw(), u32::from(SCALE))
     }
 
     /// Empty input is zero in `C`.
@@ -1651,5 +1624,50 @@ mod display_amount_tests {
             "0.0000",
             AnyMoney::<Fixed<i128, 4>>::from_raw(c, 0).display_amount(),
         );
+    }
+
+    #[test]
+    fn fixed_i64_money_display() {
+        let m = Money::<DaUsd, Fixed<i64, 4>>::from_raw(199_950);
+        assert_show("FAUSD 19.9950", m);
+        assert_show("FAUSD -0.0005", Money::<DaUsd, Fixed<i64, 4>>::from_raw(-5));
+        assert_show(
+            "FAUSD -9223372036854775808",
+            Money::<DaUsd, Fixed<i64, 0>>::from_raw(i64::MIN),
+        );
+    }
+
+    #[test]
+    fn fixed_i64_any_display() {
+        let c = *DaUsd::INFO;
+        assert_show("FAUSD 19.9950", AnyMoney::<Fixed<i64, 4>>::from_raw(c, 199_950));
+        assert_show("FAUSD -0.0005", AnyMoney::<Fixed<i64, 4>>::from_raw(c, -5));
+    }
+
+    #[test]
+    fn fixed_i128_money_display() {
+        let m = Money::<DaUsd, Fixed<i128, 4>>::from_raw(199_950);
+        assert_show("FAUSD 19.9950", m);
+        assert_show(
+            "FAUSD -17014118346046923173168730371588410.5728",
+            Money::<DaUsd, Fixed<i128, 4>>::from_raw(i128::MIN),
+        );
+    }
+
+    #[test]
+    fn fixed_i128_any_display() {
+        let c = *DaUsd::INFO;
+        assert_show("FAUSD 0.0000", AnyMoney::<Fixed<i128, 4>>::from_raw(c, 0));
+        assert_show(
+            "FAUSD -17014118346046923173168730371588410.5728",
+            AnyMoney::<Fixed<i128, 4>>::from_raw(c, i128::MIN),
+        );
+    }
+
+    #[test]
+    fn fixed_display_honors_sign_plus_and_width_on_amount_only() {
+        let m = Money::<DaUsd, Fixed<i64, 4>>::from_raw(10_000);
+        assert_show("FAUSD +1.0000", format_args!("{:+}", m));
+        assert_show("FAUSD 00001.0000", format_args!("{:010}", m));
     }
 }
