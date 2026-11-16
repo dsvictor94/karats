@@ -12,7 +12,8 @@ use super::sealed::Sealed;
 use super::{Fixed, Store};
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
-use crate::format::{self, write_scaled};
+use crate::amount_display::AmountDisplay;
+use crate::format::{self, display_amount_scaled, write_scaled};
 use crate::money::{AnyMoney, Money, raw_slice_mut};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -199,6 +200,12 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
     }
 }
 
+impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Minor<i64>>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        display_amount_scaled(i128::from(self.0.raw), u32::from(C::INFO.scale()), f)
+    }
+}
+
 impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Zero in `currency`.
     pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
@@ -232,6 +239,11 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     ) -> Result<Self, MoneyError> {
         let minor = currency.parse(amount, round)?;
         Ok(Self::from_raw(currency, minor))
+    }
+
+    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    pub fn display_amount(&self) -> AmountDisplay<&Self> {
+        AmountDisplay(self)
     }
 
     #[cfg(feature = "alloc")]
@@ -458,6 +470,16 @@ impl fmt::Display for AnyMoney<'_, Minor<i64>> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(i128::from(self.raw), u32::from(self.currency.scale()), f)
+    }
+}
+
+impl fmt::Display for AmountDisplay<&AnyMoney<'_, Minor<i64>>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        display_amount_scaled(
+            i128::from(self.0.raw),
+            u32::from(self.0.currency.scale()),
+            f,
+        )
     }
 }
 
@@ -844,6 +866,12 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
     }
 }
 
+impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Minor<i128>>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        display_amount_scaled(self.0.raw, u32::from(C::INFO.scale()), f)
+    }
+}
+
 impl<'a> AnyMoney<'a, Minor<i128>> {
     /// Zero in `currency`.
     pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
@@ -872,6 +900,11 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     ) -> Result<Self, MoneyError> {
         let minor = currency.parse_minor_i128(amount, round)?;
         Ok(Self::from_raw(currency, minor))
+    }
+
+    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    pub fn display_amount(&self) -> AmountDisplay<&Self> {
+        AmountDisplay(self)
     }
 
     #[cfg(feature = "alloc")]
@@ -1098,6 +1131,12 @@ impl fmt::Display for AnyMoney<'_, Minor<i128>> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(self.raw, u32::from(self.currency.scale()), f)
+    }
+}
+
+impl fmt::Display for AmountDisplay<&AnyMoney<'_, Minor<i128>>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        display_amount_scaled(self.0.raw, u32::from(self.0.currency.scale()), f)
     }
 }
 
@@ -1362,6 +1401,11 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         C::INFO.parse(amount, round).map(Self::from_minor)
     }
 
+    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    pub fn display_amount(&self) -> AmountDisplay<&Self> {
+        AmountDisplay(self)
+    }
+
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
@@ -1397,6 +1441,11 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
         crate::format::parse_i128(amount, u32::from(C::INFO.scale()), round)
             .map(Self::new_raw)
+    }
+
+    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    pub fn display_amount(&self) -> AmountDisplay<&Self> {
+        AmountDisplay(self)
     }
 
     #[cfg(feature = "alloc")]
@@ -1460,5 +1509,74 @@ impl FromStr for AnyMoney<'_, Minor<i128>> {
         let currency = *crate::currency::Currency::find(code)?;
         let minor = format::parse_i128(amount, u32::from(currency.scale()), Round::Unnecessary)?;
         Ok(Self::from_raw(currency, minor))
+    }
+}
+
+#[cfg(test)]
+mod display_amount_tests {
+    use super::*;
+    use crate::format::write_display_to_buf;
+    use crate::{define_currency, AnyMoney, Money};
+
+    define_currency!(DaUsd, "DAUSD", 2);
+    define_currency!(DaJpy, "DAJPY", 0);
+
+    fn assert_show<T: fmt::Display>(expected: &str, value: T) {
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(value, &mut buf);
+        let got = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        assert_eq!(got, expected);
+    }
+
+    #[test]
+    fn minor_i64_money_display_amount() {
+        let usd = Money::<DaUsd>::from_minor(1_999);
+        assert_show("19.99", usd.display_amount());
+        assert_show("-1.99", Money::<DaUsd>::from_minor(-199).display_amount());
+        assert_show("0.00", Money::<DaUsd>::zero().display_amount());
+        assert_show("-92233720368547758.08", Money::<DaUsd>::from_raw(i64::MIN).display_amount());
+        let jpy = Money::<DaJpy>::from_minor(500);
+        assert_show("500", jpy.display_amount());
+    }
+
+    #[test]
+    fn minor_i64_any_display_amount() {
+        let c = *DaUsd::INFO;
+        let any = AnyMoney::<Minor<i64>>::from_minor(c, 1_999);
+        assert_show("19.99", any.display_amount());
+        let jpy = *DaJpy::INFO;
+        assert_show(
+            "500",
+            AnyMoney::<Minor<i64>>::from_minor(jpy, 500).display_amount(),
+        );
+    }
+
+    #[test]
+    fn minor_i128_money_display_amount() {
+        let usd = Money::<DaUsd, Minor<i128>>::from_minor(1_999);
+        assert_show("19.99", usd.display_amount());
+        assert_show(
+            "-1701411834604692317316873037158841057.28",
+            Money::<DaUsd, Minor<i128>>::from_raw(i128::MIN).display_amount(),
+        );
+    }
+
+    #[test]
+    fn minor_i128_any_display_amount() {
+        let c = *DaUsd::INFO;
+        let any = AnyMoney::<Minor<i128>>::from_raw(c, 1_999_i128);
+        assert_show("19.99", any.display_amount());
+        assert_show(
+            "-1701411834604692317316873037158841057.28",
+            AnyMoney::<Minor<i128>>::from_raw(c, i128::MIN).display_amount(),
+        );
+    }
+
+    #[test]
+    fn display_amount_honors_sign_plus_and_width() {
+        let usd = Money::<DaUsd>::from_minor(100);
+        assert_show("+1.00", format_args!("{:+}", usd.display_amount()));
+        assert_show("******1.00", format_args!("{:*>10}", usd.display_amount()));
+        assert_show("1.00", format_args!("{:.0}", usd.display_amount()));
     }
 }

@@ -14,7 +14,8 @@ use super::Store;
 use super::sealed::Sealed;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
-use crate::format::{self, write_scaled};
+use crate::amount_display::AmountDisplay;
+use crate::format::{self, display_amount_scaled, write_scaled};
 use crate::money::{AnyMoney, Money};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
@@ -136,6 +137,13 @@ impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
     }
 }
 
+impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Dec>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let raw = self.0.raw;
+        display_amount_scaled(raw.mantissa(), raw.scale(), f)
+    }
+}
+
 impl<'a> AnyMoney<'a, Dec> {
     /// Zero in `currency`.
     pub const fn zero(currency: crate::currency::Currency<'a>) -> Self {
@@ -168,6 +176,11 @@ impl<'a> AnyMoney<'a, Dec> {
         round: Round,
     ) -> Result<Self, MoneyError> {
         parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
+    }
+
+    /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
+    pub fn display_amount(&self) -> AmountDisplay<&Self> {
+        AmountDisplay(self)
     }
 
     #[cfg(feature = "alloc")]
@@ -320,6 +333,13 @@ impl fmt::Display for AnyMoney<'_, Dec> {
         f.write_str(self.currency.code())?;
         f.write_str(" ")?;
         write_scaled(self.raw.mantissa(), self.raw.scale(), f)
+    }
+}
+
+impl fmt::Display for AmountDisplay<&AnyMoney<'_, Dec>> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let raw = self.0.raw;
+        display_amount_scaled(raw.mantissa(), raw.scale(), f)
     }
 }
 
@@ -539,6 +559,11 @@ impl<C: StaticCurrency> Money<C, Dec> {
         parse_decimal_amount(amount, round).map(Self::new_raw)
     }
 
+    /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
+    pub fn display_amount(&self) -> AmountDisplay<&Self> {
+        AmountDisplay(self)
+    }
+
     #[cfg(feature = "alloc")]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
     pub fn format(&self) -> alloc::string::String {
@@ -674,4 +699,36 @@ impl FromStr for AnyMoney<'_, Dec> {
 
 fn parse_decimal_amount(text: &str, round: Round) -> Result<Decimal, MoneyError> {
     crate::scalar::parse_decimal_text(text, round)
+}
+
+#[cfg(test)]
+mod display_amount_tests {
+    use super::*;
+    use crate::format::write_display_to_buf;
+    use crate::{define_currency, AnyMoney, Money};
+
+    define_currency!(DaUsd, "DAUSX", 2);
+
+    fn assert_show<T: fmt::Display>(expected: &str, value: T) {
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(value, &mut buf);
+        let got = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        assert_eq!(got, expected);
+    }
+
+    #[test]
+    fn dec_money_display_amount() {
+        let one_five = Money::<DaUsd, Dec>::from_raw(Decimal::new(15, 1));
+        let one_fifty = Money::<DaUsd, Dec>::from_raw(Decimal::new(150, 2));
+        assert_show("1.5", one_five.display_amount());
+        assert_show("1.50", one_fifty.display_amount());
+        assert_show("0", Money::<DaUsd, Dec>::zero().display_amount());
+    }
+
+    #[test]
+    fn dec_any_display_amount() {
+        let c = *DaUsd::INFO;
+        let any = AnyMoney::<Dec>::from_raw(c, Decimal::new(-125, 2));
+        assert_show("-1.25", any.display_amount());
+    }
 }

@@ -314,7 +314,74 @@ pub(crate) fn parse_strict_i128(text: &str, scale: u32) -> Result<i128, MoneyErr
     parse_strict_digits::<u128>(text, scale)
 }
 
-pub(crate) fn write_scaled(minor: i128, scale: u32, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+struct StackWrite<'a> {
+    buf: &'a mut [u8],
+    pos: usize,
+}
+
+impl fmt::Write for StackWrite<'_> {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let bytes = s.as_bytes();
+        if self.pos.saturating_add(bytes.len()) > self.buf.len() {
+            return Err(fmt::Error);
+        }
+        self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
+        self.pos += bytes.len();
+        Ok(())
+    }
+}
+
+/// Writes scaled major-unit digits for [`AmountDisplay`](crate::AmountDisplay): `+`
+/// on non-negative values, width and fill via [`Formatter::pad`](fmt::Formatter::pad).
+/// Precision and the `0` flag do not alter the digit string.
+pub(crate) fn display_amount_scaled(
+    minor: i128,
+    scale: u32,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    let mut buf = [0u8; 128];
+    let mut writer = StackWrite {
+        buf: &mut buf,
+        pos: 0,
+    };
+    write_scaled(minor, scale, &mut writer)?;
+    let len = writer.pos;
+    let body = &buf[..len];
+    let neg = body.first() == Some(&b'-');
+    if f.sign_plus() && !neg {
+        let mut out = [0u8; 129];
+        out[0] = b'+';
+        out[1..body.len() + 1].copy_from_slice(body);
+        let text = core::str::from_utf8(&out[..body.len() + 1]).map_err(|_| fmt::Error)?;
+        emit_amount(text, f)
+    } else {
+        let text = core::str::from_utf8(body).map_err(|_| fmt::Error)?;
+        emit_amount(text, f)
+    }
+}
+
+fn emit_amount(text: &str, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    if f.precision().is_some() {
+        // Precision does not shorten or round the canonical digit string.
+        f.write_str(text)
+    } else {
+        f.pad(text)
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn write_display_to_buf<T: fmt::Display>(value: T, buf: &mut [u8; 128]) -> usize {
+    let mut writer = StackWrite { buf, pos: 0 };
+    core::fmt::Write::write_fmt(&mut writer, format_args!("{value}"))
+        .expect("amount format fits test buffer");
+    writer.pos
+}
+
+pub(crate) fn write_scaled(
+    minor: i128,
+    scale: u32,
+    f: &mut (impl fmt::Write + ?Sized),
+) -> fmt::Result {
     let neg = minor < 0;
     let abs = minor.unsigned_abs();
     if scale == 0 {
@@ -371,7 +438,7 @@ pub(crate) fn write_scaled(minor: i128, scale: u32, f: &mut fmt::Formatter<'_>) 
     }
 }
 
-fn write_int(neg: bool, abs: u128, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+fn write_int(neg: bool, abs: u128, f: &mut (impl fmt::Write + ?Sized)) -> fmt::Result {
     let mut buf = [0u8; 40];
     let mut n = abs;
     let mut len = 0;
@@ -396,7 +463,7 @@ fn write_wide(
     neg: bool,
     digits_le: &[u8],
     scale: usize,
-    f: &mut fmt::Formatter<'_>,
+    f: &mut (impl fmt::Write + ?Sized),
 ) -> fmt::Result {
     if neg {
         f.write_str("-")?;
