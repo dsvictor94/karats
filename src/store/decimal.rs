@@ -177,17 +177,20 @@ impl<'a> AnyMoney<'a, Dec> {
         parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
     }
 
-    /// Parses amount-only text (inverse of [`display_amount`](Self::display_amount)).
+    /// Parses a plain decimal amount with no currency code; scale is kept in the [`Dec`](crate::Dec) store.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::parse`].
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
     pub fn parse_amount(
         currency: crate::currency::Currency<'a>,
         amount: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        Self::parse(currency, amount, round)
+        parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
     }
 
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
@@ -563,13 +566,16 @@ impl<C: StaticCurrency> Money<C, Dec> {
         parse_decimal_amount(amount, round).map(Self::new_raw)
     }
 
-    /// Parses amount-only text (inverse of [`display_amount`](Self::display_amount)).
+    /// Parses a plain decimal amount with no currency code; scale is kept in the [`Dec`](crate::Dec) store.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::parse`].
+    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
+    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
+    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// when rounding would be required.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
-        Self::parse(amount, round)
+        parse_decimal_amount(amount, round).map(Self::new_raw)
     }
 
     /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).

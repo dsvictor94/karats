@@ -256,17 +256,22 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
-    /// Parses amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::parse`].
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse_amount(
         currency: crate::currency::Currency<'a>,
         amount: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        Self::parse(currency, amount, round)
+        currency
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(|raw| Self::from_raw(currency, raw))
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
@@ -921,17 +926,22 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
-    /// Parses amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::parse`].
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse_amount(
         currency: crate::currency::Currency<'a>,
         amount: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        Self::parse(currency, amount, round)
+        currency
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(|raw| Self::from_raw(currency, raw))
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
@@ -1480,13 +1490,18 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
             .map(Self::new_raw)
     }
 
-    /// Parses amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::parse`].
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
-        Self::parse(amount, round)
+        C::INFO
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(Self::new_raw)
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
@@ -1555,13 +1570,18 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
             .map(Self::new_raw)
     }
 
-    /// Parses amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    /// Parses a plain decimal amount with no currency code, rounded to fixed scale `SCALE`.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::parse`].
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
-        Self::parse(amount, round)
+        C::INFO
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(Self::new_raw)
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
