@@ -27,6 +27,7 @@ pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
 
 impl<C: CurrencyKind, R: Store> Money<C, R> {
     pub(crate) const fn new_raw(raw: R::Raw) -> Self {
+        let _ = R::SCALE_CHECK;
         Self {
             raw,
             _currency: PhantomData,
@@ -165,6 +166,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 
 impl<'a, R: Store> AnyMoney<'a, R> {
     pub const fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
+        let _ = R::SCALE_CHECK;
         Self { currency, raw }
     }
 

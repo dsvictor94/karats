@@ -45,8 +45,7 @@ pub struct Fixed<I, const SCALE: u8> {
 }
 
 impl<I, const SCALE: u8> Fixed<I, SCALE> {
-    /// Compile-time bound on [`SCALE`](Fixed).
-    pub const VALID_SCALE: () = assert!(SCALE <= crate::MAX_CURRENCY_SCALE);
+    const VALID_SCALE: () = assert!(SCALE <= crate::MAX_CURRENCY_SCALE);
 
     const fn ensure_scale() {
         let _ = Self::VALID_SCALE;
@@ -57,10 +56,12 @@ impl<I, const SCALE: u8> Sealed for Fixed<I, SCALE> {}
 
 impl<const SCALE: u8> Store for Fixed<i64, SCALE> {
     type Raw = i64;
+    const SCALE_CHECK: () = Fixed::<i64, SCALE>::VALID_SCALE;
 }
 
 impl<const SCALE: u8> Store for Fixed<i128, SCALE> {
     type Raw = i128;
+    const SCALE_CHECK: () = Fixed::<i128, SCALE>::VALID_SCALE;
 }
 
 impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
