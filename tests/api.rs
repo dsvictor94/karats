@@ -344,6 +344,71 @@ fn anymoney_from_str_matches_display() {
 }
 
 #[test]
+fn anymoney_parse_registered() {
+    let row = usd(1_999).to_any();
+    let text = row.to_string();
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse_registered(&text, Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        row.raw()
+    );
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse_registered("19.99", Round::Unnecessary),
+        Err(MoneyError::InvalidAmount)
+    );
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse_registered("NOPE 1.00", Round::Unnecessary),
+        Err(MoneyError::InvalidCurrency)
+    );
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse_registered("usd 1.00", Round::Unnecessary),
+        Err(MoneyError::InvalidCurrency)
+    );
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse_registered("USD 1.005", Round::HalfUp)
+            .unwrap()
+            .raw(),
+        101
+    );
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse_registered("USD 1.005", Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+    assert_eq!(
+        AnyMoney::<Minor<i128>>::parse_registered("USD 1.00", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        100
+    );
+    assert_eq!(
+        AnyMoney::<Fixed<i64, 4>>::parse_registered("USD 19.9900", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        199_900
+    );
+    assert_eq!(
+        AnyMoney::<Fixed<i128, 2>>::parse_registered("JPY 500", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        50_000
+    );
+}
+
+#[cfg(feature = "decimal")]
+#[test]
+fn anymoney_parse_registered_dec() {
+    use karats::Dec;
+    assert_eq!(
+        AnyMoney::<Dec>::parse_registered("USD 19.99", Round::Unnecessary)
+            .unwrap()
+            .raw()
+            .mantissa(),
+        1_999
+    );
+}
+
+#[test]
 fn anymoney_checked_arithmetic_checks_currency() {
     let row = usd(1_999).to_any();
     assert_eq!(row.checked_mul(2i64, Round::Unnecessary).unwrap().raw(), 3_998);
