@@ -19,12 +19,12 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 ## Runtime currencies
 
-[`Currency::find`] resolves a registered code, case-insensitively, including its scale. Two registrations that disagree on scale, or spellings that match case-insensitively but are not equal, are [`MoneyError::ConflictingCurrency`].
+[`Currency::find`] resolves a registered code with an exact, case-sensitive match, including its scale. Two registrations that use the same code at different scales are [`MoneyError::ConflictingCurrency`].
 
 ```rust
 use karats::{Currency, CurrencyGuard, Round};
 
-let currency = *Currency::find("usd").unwrap();
+let currency = *Currency::find("USD").unwrap();
 karats::generativity::make_guard!(guard);
 let guard = CurrencyGuard::bind(guard, currency);
 let price = guard.parse("USD 19.99", Round::Unnecessary).unwrap();

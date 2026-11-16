@@ -146,10 +146,9 @@ impl<'a> Currency<'a> {
 }
 
 impl Currency<'static> {
-    /// ASCII case-insensitive lookup of a [`define_currency!`](crate::define_currency) entry.
+    /// Case-sensitive lookup of a [`define_currency!`](crate::define_currency) entry.
     ///
-    /// Two entries with the same spelling at different scales, or two different
-    /// spellings that match case-insensitively, are
+    /// Two entries with the same code at different scales are
     /// [`MoneyError::ConflictingCurrency`].
     ///
     /// # Errors
@@ -162,7 +161,7 @@ impl Currency<'static> {
         }
         let mut found: Option<&'static Currency<'static>> = None;
         for &entry in crate::CURRENCY_REGISTRY {
-            if eq_ignore_case(entry.code(), code) {
+            if entry.code() == code {
                 match found {
                     None => found = Some(entry),
                     Some(prev) if prev != entry => {
@@ -174,10 +173,6 @@ impl Currency<'static> {
         }
         found.ok_or(MoneyError::InvalidCurrency)
     }
-}
-
-fn eq_ignore_case(a: &str, b: &str) -> bool {
-    a.eq_ignore_ascii_case(b)
 }
 
 pub(crate) mod sealed {
@@ -214,7 +209,7 @@ pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
 ///
 /// define_currency!(ExampleAud, "XAU2", 2);
 /// assert_eq!(ExampleAud::INFO.scale(), 2);
-/// assert_eq!(Currency::find("xau2").unwrap().code(), "XAU2");
+/// assert_eq!(Currency::find("XAU2").unwrap().code(), "XAU2");
 /// ```
 #[macro_export]
 macro_rules! define_currency {

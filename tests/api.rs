@@ -39,8 +39,8 @@ fn layout_matches_the_raw_word() {
 fn define_currency_info_is_registry_pointer() {
     use core::ptr;
     for (code, info) in [
-        ("usd", Usd::INFO),
-        ("jpy", Jpy::INFO),
+        ("USD", Usd::INFO),
+        ("JPY", Jpy::INFO),
         ("FN15", Fine15::INFO),
     ] {
         assert!(ptr::eq(Currency::find(code).unwrap(), info), "{code}");
@@ -74,10 +74,11 @@ fn define_currency_same_name_different_modules_registry_pointers() {
 }
 
 #[test]
-fn currency_lookup_is_case_insensitive_and_reports_conflicts() {
-    assert_eq!(Currency::find("usd").unwrap(), Usd::INFO);
-    assert_eq!(Currency::find("USD").unwrap().code(), "USD");
-    assert_eq!(Currency::find("jpy").unwrap().scale(), 0);
+fn currency_lookup_is_case_sensitive() {
+    assert_eq!(Currency::find("USD").unwrap(), Usd::INFO);
+    assert_eq!(Currency::find("usd"), Err(MoneyError::InvalidCurrency));
+    assert_eq!(Currency::find("JPY").unwrap().scale(), 0);
+    assert_eq!(Currency::find("jpy"), Err(MoneyError::InvalidCurrency));
     assert_eq!(Currency::find("BHD").unwrap().scale(), 3);
     assert_eq!(Currency::find("NOPE"), Err(MoneyError::InvalidCurrency));
     assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
@@ -222,7 +223,7 @@ fn split_and_allocate_conserve_the_total() {
 
 #[test]
 fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
-    let currency = *Currency::find("usd").unwrap();
+    let currency = *Currency::find("USD").unwrap();
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
     let price = guard.parse("USD 19.99", Round::Unnecessary).unwrap();
@@ -268,7 +269,7 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 
 #[test]
 fn guard_per_store_api_is_symmetric() {
-    let currency = *Currency::find("usd").unwrap();
+    let currency = *Currency::find("USD").unwrap();
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
 

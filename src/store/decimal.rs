@@ -727,14 +727,7 @@ impl FromStr for AnyMoney<'_, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
         let (code, _) = format::split_code_amount(text)?;
-        let mut found = None;
-        for &entry in crate::CURRENCY_REGISTRY {
-            if entry.code() == code {
-                found = Some(entry);
-                break;
-            }
-        }
-        let currency = *found.ok_or(MoneyError::InvalidCurrency)?;
+        let currency = *crate::currency::Currency::find(code)?;
         Self::parse(currency, text, Round::Unnecessary)
     }
 }

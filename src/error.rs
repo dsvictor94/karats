@@ -26,8 +26,7 @@ pub enum MoneyError {
     /// [`crate::Currency::new`] rejected the code or scale, or
     /// [`crate::Currency::find`] does not know the code.
     InvalidCurrency,
-    /// The same alphabetic code is registered at two different scales, or two
-    /// spellings that match case-insensitively but are not equal.
+    /// The same code is registered at two different scales.
     ConflictingCurrency,
     /// Two runtime amounts differ in code or scale.
     CurrencyMismatch,

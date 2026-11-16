@@ -109,8 +109,7 @@ The first argument is the marker type. The optional `pub` visibility fragment de
 
 ```rust
 impl Currency<'static> {
-    /// ASCII case-insensitive when spellings agree. `"usd"` and `"USD"` both
-    /// return the `Usd` entry, whose `code()` is the registered spelling `"USD"`.
+    /// Case-sensitive exact match on the registered spelling (`"USD"`, not `"usd"`).
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError>;
 }
 ```
@@ -119,12 +118,12 @@ The slice is a `linkme` distributed slice. Every `define_currency!` in the binar
 
 | Input | Result |
 |---|---|
-| `"USD"`, `"usd"` | `Usd::INFO`, scale 2 |
+| `"USD"` | `Usd::INFO`, scale 2 |
+| `"usd"` | `InvalidCurrency` (unless a separate registration uses that spelling) |
 | `"JPY"` | scale 0 |
 | `""`, `"US"`, `"NOPE"` | `InvalidCurrency` |
 | Two registrations, same code, same scale | Either entry. The descriptions are equal. |
 | Two registrations, same code, different scale | `ConflictingCurrency` |
-| Two registrations, spellings match case-insensitively but differ | `ConflictingCurrency` |
 
 `find` does not pick the first of two disagreeing scales or spellings. A silent choice would make the minor unit depend on link order.
 
@@ -537,7 +536,7 @@ pub enum MoneyError {
     ZeroWeightSum,
     /// Code is not registered, or it is empty.
     InvalidCurrency,
-    /// Same code at two scales, or two spellings that match case-insensitively but differ.
+    /// Same code at two scales.
     ConflictingCurrency,
     /// Code or scale differs. Produced by `AnyMoney`'s two-amount checked ops and `try_sum`,
     /// by `try_into_static` on `AnyMoney`, and by `CurrencyGuard::try_adopt`, `try_brand`, `try_from_static`, `try_into_static`.
@@ -546,7 +545,7 @@ pub enum MoneyError {
 }
 ```
 
-A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed input or illegal constructor arguments. `InvalidCurrency` is `Currency::new` rejecting a code or `Currency::find` missing a code. `ConflictingCurrency` is duplicate registration at disagreeing scales or spellings. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
+A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed input or illegal constructor arguments. `InvalidCurrency` is `Currency::new` rejecting a code or `Currency::find` missing a code. `ConflictingCurrency` is duplicate registration at the same code and disagreeing scales. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
 
 `MoneyError` is `Copy`. It does not allocate, and it does not format a currency name into itself. The call site can read `C::INFO` when it wants the code.
 
@@ -587,7 +586,7 @@ Deserialization accepts that string only when the fractional length is exactly t
 
 `Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`).
 
-The `currency` field is resolved with `Currency::find`. Into `Money<C, _>` the found currency must be `C::INFO`, so `"usd"` matches `Usd` and `"EUR"` does not. Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
+The `currency` field is resolved with `Currency::find`. Into `Money<C, _>` the found currency must be `C::INFO`, so `"USD"` matches `Usd` and `"EUR"` does not. Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
 
 `Money<BrandedCurrency<'id>, _>` does not implement `Serialize` or `Deserialize`. A brand cannot be rebuilt from a code. Call `to_any` or `try_into_static` before encoding.
 
