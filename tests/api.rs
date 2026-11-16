@@ -83,6 +83,7 @@ fn currency_lookup_is_case_sensitive() {
     assert_eq!(Currency::find("NOPE"), Err(MoneyError::InvalidCurrency));
     assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
     assert_eq!(Usd::INFO.scale(), 2);
+    assert!(core::ptr::eq(usd(1).currency(), Usd::INFO));
     assert_eq!(usd(1_999).to_string(), "USD 19.99");
     assert_eq!(Money::<Jpy>::from_minor(500).to_string(), "JPY 500");
     assert_eq!(Money::<Bhd>::from_minor(1_234).to_string(), "BHD 1.234");
@@ -413,7 +414,7 @@ fn anymoney_checked_arithmetic_checks_currency() {
     let row = usd(1_999).to_any();
     assert_eq!(row.checked_mul(2i64, Round::Unnecessary).unwrap().raw(), 3_998);
     let eur = Money::<Eur>::from_minor(1).to_any();
-    assert_eq!(row.checked_add(&eur), Err(MoneyError::CurrencyMismatch));
+    assert_eq!(row.checked_add(eur), Err(MoneyError::CurrencyMismatch));
     let sum = AnyMoney::<Minor<i64>>::try_sum(*Usd::INFO, [row, usd(1).to_any()]).unwrap();
     assert_eq!(sum.raw(), 2_000);
     let zero = AnyMoney::<Minor<i64>>::try_sum(*Usd::INFO, []).unwrap();
@@ -472,7 +473,7 @@ fn anymoney_store_parity() {
     assert!(wide_pos.is_positive());
     assert!(wide_neg.is_negative());
     assert_eq!(
-        wide_pos.checked_add(&wide_neg).unwrap().raw(),
+        wide_pos.checked_add(wide_neg).unwrap().raw(),
         750i128
     );
     let wide_zero = AnyMoney::<Minor<i128>>::zero(currency);

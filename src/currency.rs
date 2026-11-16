@@ -41,12 +41,12 @@ impl<'a> Currency<'a> {
         Ok(Self { code, scale })
     }
 
-    pub const fn code(self) -> &'a str {
+    pub fn code(self) -> &'a str {
         self.code
     }
 
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
-    pub const fn scale(self) -> u8 {
+    pub fn scale(self) -> u8 {
         self.scale
     }
 

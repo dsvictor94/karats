@@ -11,8 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/store/minor.rs
   |
-  |     pub const fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-  |                  ^^^^^^^^^^^
+  |     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+  |            ^^^^^^^^^^^
 note: the `checked_add` call is resolved to the method in `karats::store::minor::<impl karats::Money<C>>`, shadowing the methods of the same name on `karats::store::fixed::<impl karats::Money<C, karats::Fixed<i64, SCALE>>>`, `karats::store::fixed::<impl karats::Money<C, karats::Fixed<i128, SCALE>>>` and `karats::store::minor::<impl karats::Money<C, karats::Minor<i128>>>`
  --> tests/ui/cross_store.rs:6:19
   |
