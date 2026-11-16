@@ -153,22 +153,13 @@ impl Digits for u128 {
     }
 }
 
-/// If `text` starts with `code` (case-sensitive) then ASCII space, returns the amount suffix.
-pub(crate) fn strip_code_prefix<'t>(text: &'t str, code: &str) -> &'t str {
-    if let Some(rest) = text.strip_prefix(code) {
-        if let Some(amount) = rest.strip_prefix(' ') {
-            return amount;
-        }
-    }
-    text
-}
-
-/// Splits `code amount` display text. Both parts must be nonempty.
+/// Splits strict `CODE amount` display text: one ASCII space, nonempty code and amount, no
+/// further spaces in the amount.
 pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
     let Some((code, rest)) = text.split_once(' ') else {
         return Err(MoneyError::InvalidAmount);
     };
-    if code.is_empty() || rest.is_empty() {
+    if code.is_empty() || rest.is_empty() || rest.contains(' ') {
         return Err(MoneyError::InvalidAmount);
     }
     Ok((code, rest))

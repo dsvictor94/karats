@@ -189,15 +189,12 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         self.from_raw(minor)
     }
 
-    /// Parse at this currency's scale into [`Minor<i64>`](crate::Minor) (the default store).
+    /// Parses a plain decimal amount at this currency's minor scale (no code tag).
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
-    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
-    /// does not fit.
-    pub fn parse(
+    /// Same as [`Money::parse_amount`](crate::Money::parse_amount) on [`Minor<i64>`](crate::Minor).
+    pub fn parse_amount(
         &self,
         amount: &str,
         round: Round,
@@ -205,6 +202,27 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         self.currency
             .parse(amount, round)
             .map(|minor| self.from_raw(minor))
+    }
+
+    /// Parses display text `CODE amount` for this guard's currency (case-sensitive code).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
+    /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
+    /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    pub fn parse(
+        &self,
+        text: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
+        let (code, amount) = crate::format::split_code_amount(text)?;
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        self.parse_amount(amount, round)
     }
 
     /// Widens to [`Minor<i128>`](crate::Minor).
@@ -314,6 +332,17 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         self.from_raw(i128::from(minor))
     }
 
+    /// Parses a plain decimal amount at this currency's minor scale (no code tag).
+    pub fn parse_amount(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
+        self.currency
+            .parse_minor_i128(amount, round)
+            .map(|minor| self.from_raw(minor))
+    }
+
     /// Parse at this currency's scale into [`Minor<i128>`](crate::Minor).
     ///
     /// # Errors
@@ -324,12 +353,14 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
-        self.currency
-            .parse_minor_i128(amount, round)
-            .map(|minor| self.from_raw(minor))
+        let (code, amount) = crate::format::split_code_amount(text)?;
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        self.parse_amount(amount, round)
     }
 
       /// Narrows to [`Minor<i64>`](crate::Minor).
@@ -468,6 +499,17 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         self.from_raw(wide)
     }
 
+    /// Parses a plain decimal amount at fixed scale `SCALE` (no code tag).
+    pub fn parse_amount(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
+        self.currency
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(|raw| self.from_raw(raw))
+    }
+
     /// Parse at fixed scale `SCALE`.
     ///
     /// # Errors
@@ -478,12 +520,14 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
-        self.currency
-            .parse_fixed_i64::<SCALE>(amount, round)
-            .map(|raw| self.from_raw(raw))
+        let (code, amount) = crate::format::split_code_amount(text)?;
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        self.parse_amount(amount, round)
     }
 
     /// # Errors
@@ -621,6 +665,17 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         self.from_raw(raw)
     }
 
+    /// Parses a plain decimal amount at fixed scale `SCALE` (no code tag).
+    pub fn parse_amount(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
+        self.currency
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(|raw| self.from_raw(raw))
+    }
+
     /// Parse at fixed scale `SCALE`.
     ///
     /// # Errors
@@ -631,12 +686,14 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// does not fit.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
-        self.currency
-            .parse_fixed_i128::<SCALE>(amount, round)
-            .map(|raw| self.from_raw(raw))
+        let (code, amount) = crate::format::split_code_amount(text)?;
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        self.parse_amount(amount, round)
     }
 
     /// # Errors
@@ -765,6 +822,17 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
         self.from_raw(raw)
     }
 
+    /// Parses a plain decimal amount into [`Dec`](crate::Dec) (no code tag).
+    pub fn parse_amount(
+        &self,
+        amount: &str,
+        round: Round,
+    ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
+        self.currency
+            .parse_dec(amount, round)
+            .map(|raw| self.from_raw(raw))
+    }
+
     /// Parse into [`Dec`](crate::Dec).
     ///
     /// # Errors
@@ -775,12 +843,14 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     /// when rounding would be required.
     pub fn parse(
         &self,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
-        self.currency
-            .parse_dec(amount, round)
-            .map(|raw| self.from_raw(raw))
+        let (code, amount) = crate::format::split_code_amount(text)?;
+        if code != self.currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        self.parse_amount(amount, round)
     }
 
     /// # Errors

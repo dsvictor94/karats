@@ -198,7 +198,8 @@ proptest! {
         let currency = Currency::new("ZZZ", scale).unwrap();
         karats::generativity::make_guard!(g);
         let guard = CurrencyGuard::bind(g, currency);
-        let got = guard.parse(&text, round).map(|m| m.raw());
+        let display = format!("ZZZ {text}");
+        let got = guard.parse(&display, round).map(|m| m.raw());
         let unscaled = BigInt::from(whole) * BigInt::from(10).pow(frac_digits) + BigInt::from(frac);
         let unscaled = if neg { -unscaled } else { unscaled };
         let expect = narrow(
@@ -278,21 +279,21 @@ fn regressions_for_false_overflow_and_false_ties() {
         MoneyError::Inexact
     );
 
-    let text = format!("1.{}", "0".repeat(80));
+    let text = format!("USD 1.{}", "0".repeat(80));
     let parsed = Money::<Usd, Minor<i128>>::from_str(&text).unwrap();
     assert_eq!(parsed.raw(), 100);
     assert_eq!(
-        Money::<Usd>::parse("0.125000001", Round::HalfEven)
+        Money::<Usd>::parse("USD 0.125000001", Round::HalfEven)
             .unwrap()
             .raw(),
         13
     );
     assert_eq!(
-        Money::<Usd>::parse("0.125", Round::HalfEven).unwrap().raw(),
+        Money::<Usd>::parse("USD 0.125", Round::HalfEven).unwrap().raw(),
         12
     );
     assert!(
-        Money::<Usd>::parse("0.125000001", Round::Unnecessary).is_err()
+        Money::<Usd>::parse("USD 0.125000001", Round::Unnecessary).is_err()
     );
 
     let min = Money::<Usd, Minor<i128>>::from_raw(i128::MIN);

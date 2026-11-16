@@ -163,18 +163,42 @@ impl<'a> AnyMoney<'a, Dec> {
         Self::from_raw(currency, raw)
     }
 
+    /// Parses display text `CODE amount` for the given `currency` (case-sensitive code).
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
-    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
-    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
+    /// or extra spaces in the tag; [`MoneyError::Overflow`] when the integer part overflows
+    /// or the rounded value does not fit; and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
     /// when rounding would be required.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
-        amount: &str,
+        text: &str,
         round: Round,
     ) -> Result<Self, MoneyError> {
-        parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
+        let (code, amount) = format::split_code_amount(text)?;
+        if code != currency.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        Self::parse_amount(currency, amount, round)
+    }
+
+    /// Parses tagged display text `CODE amount`, resolving the currency with [`Currency::find`](crate::Currency::find).
+    ///
+    /// [`Self::parse`] takes an explicit [`Currency`](crate::Currency); this method looks the code up in the
+    /// registry (case-sensitive) and then parses the amount into the [`Dec`](crate::Dec) store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
+    /// [`MoneyError::InvalidCurrency`] when the code is not registered;
+    /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
+    /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
+        let (code, amount) = format::split_code_amount(text)?;
+        let currency = *crate::currency::Currency::find(code)?;
+        Self::parse_amount(currency, amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code; scale is kept in the [`Dec`](crate::Dec) store.
@@ -556,14 +580,21 @@ impl<C: StaticCurrency> Money<C, Dec> {
 
     /// Parse into [`Dec`](crate::Dec).
     ///
+    /// Parses display text `CODE amount` for `C` (case-sensitive code).
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] when the text is malformed,
-    /// [`MoneyError::Overflow`] when the integer part overflows or the rounded
-    /// value does not fit, and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
+    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
+    /// or extra spaces in the tag; [`MoneyError::Overflow`] when the integer part overflows
+    /// or the rounded value does not fit; and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
     /// when rounding would be required.
-    pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
-        parse_decimal_amount(amount, round).map(Self::new_raw)
+    pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
+        let (code, amount) = format::split_code_amount(text)?;
+        if code != C::INFO.code() {
+            return Err(MoneyError::CurrencyMismatch);
+        }
+        Self::parse_amount(amount, round)
     }
 
     /// Parses a plain decimal amount with no currency code; scale is kept in the [`Dec`](crate::Dec) store.
@@ -695,17 +726,14 @@ pub(crate) fn decimal_to_int(raw: Decimal, to_scale: u8, round: Round) -> Result
 impl<C: StaticCurrency> FromStr for Money<C, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let amount = format::strip_code_prefix(text, C::INFO.code());
-        parse_decimal_amount(amount, Round::Unnecessary).map(Self::new_raw)
+        Self::parse(text, Round::Unnecessary)
     }
 }
 
 impl FromStr for AnyMoney<'_, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
-        let (code, amount) = format::split_code_amount(text)?;
-        let currency = *crate::currency::Currency::find(code)?;
-        parse_decimal_amount(amount, Round::Unnecessary).map(|raw| Self::from_raw(currency, raw))
+        Self::parse_registered(text, Round::Unnecessary)
     }
 }
 
