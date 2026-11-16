@@ -163,6 +163,18 @@ pub(crate) fn strip_code_prefix<'t>(text: &'t str, code: &str) -> &'t str {
     text
 }
 
+/// Rejects amount text that begins with `code` and an ASCII space.
+pub(crate) fn amount_text_without_code<'t>(
+    text: &'t str,
+    code: &str,
+) -> Result<&'t str, MoneyError> {
+    if strip_code_prefix(text, code) != text {
+        Err(MoneyError::InvalidAmount)
+    } else {
+        Ok(text)
+    }
+}
+
 /// Splits `code amount` display text. Both parts must be nonempty.
 pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
     let Some((code, rest)) = text.split_once(' ') else {

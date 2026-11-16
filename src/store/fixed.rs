@@ -256,6 +256,34 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
+    /// Parse amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text or a leading currency code,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    ///
+    /// ```
+    /// use karats::{AnyMoney, Currency, Fixed, Round};
+    /// const S: u8 = 4;
+    /// let usd = Currency::new("USD", 2).unwrap();
+    /// let m =
+    ///     AnyMoney::<Fixed<i64, S>>::parse_amount(usd, "19.9900", Round::Unnecessary).unwrap();
+    /// assert_eq!(m.raw(), 199_900);
+    /// ```
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        let amount = format::amount_text_without_code(amount, currency.code())?;
+        currency
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(|raw| Self::from_raw(currency, raw))
+    }
+
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -908,6 +936,34 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
+    /// Parse amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text or a leading currency code,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    ///
+    /// ```
+    /// use karats::{AnyMoney, Currency, Fixed, Round};
+    /// const S: u8 = 4;
+    /// let usd = Currency::new("USD", 2).unwrap();
+    /// let m =
+    ///     AnyMoney::<Fixed<i128, S>>::parse_amount(usd, "19.9900", Round::Unnecessary).unwrap();
+    /// assert_eq!(m.raw(), 199_900_i128);
+    /// ```
+    pub fn parse_amount(
+        currency: crate::currency::Currency<'a>,
+        amount: &str,
+        round: Round,
+    ) -> Result<Self, MoneyError> {
+        let amount = format::amount_text_without_code(amount, currency.code())?;
+        currency
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(|raw| Self::from_raw(currency, raw))
+    }
+
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -1454,6 +1510,29 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
             .map(Self::new_raw)
     }
 
+    /// Parse amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text or a leading currency code,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    ///
+    /// ```
+    /// use karats::{define_currency, Fixed, Money, Round};
+    /// define_currency!(DocUsd, "DUS3", 2);
+    /// let m =
+    ///     Money::<DocUsd, Fixed<i64, 4>>::parse_amount("19.9900", Round::Unnecessary).unwrap();
+    /// assert_eq!(m.raw(), 199_900);
+    /// ```
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        let amount = format::amount_text_without_code(amount, C::INFO.code())?;
+        C::INFO
+            .parse_fixed_i64::<SCALE>(amount, round)
+            .map(Self::new_raw)
+    }
+
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -1515,6 +1594,29 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        C::INFO
+            .parse_fixed_i128::<SCALE>(amount, round)
+            .map(Self::new_raw)
+    }
+
+    /// Parse amount-only text at fixed scale `SCALE` (inverse of [`display_amount`](Self::display_amount)).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidAmount`] for malformed text or a leading currency code,
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
+    /// does not fit.
+    ///
+    /// ```
+    /// use karats::{define_currency, Fixed, Money, Round};
+    /// define_currency!(DocUsd, "DUS4", 2);
+    /// let m =
+    ///     Money::<DocUsd, Fixed<i128, 4>>::parse_amount("19.9900", Round::Unnecessary).unwrap();
+    /// assert_eq!(m.raw(), 199_900_i128);
+    /// ```
+    pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
+        let amount = format::amount_text_without_code(amount, C::INFO.code())?;
         C::INFO
             .parse_fixed_i128::<SCALE>(amount, round)
             .map(Self::new_raw)
@@ -1669,5 +1771,130 @@ mod display_amount_tests {
         let m = Money::<DaUsd, Fixed<i64, 4>>::from_raw(10_000);
         assert_show("FAUSD +1.0000", format_args!("{:+}", m));
         assert_show("FAUSD 00001.0000", format_args!("{:010}", m));
+    }
+}
+
+#[cfg(test)]
+mod parse_amount_tests {
+    use super::*;
+    use crate::format::write_display_to_buf;
+    use crate::{define_currency, AnyMoney, Money};
+
+    define_currency!(DaUsd, "FAUSD", 2);
+
+    const SCALE: u8 = 4;
+
+    #[test]
+    fn fixed_i64_money_parse_amount() {
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("19.9950", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            199_950
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("1.00005", Round::HalfUp)
+                .unwrap()
+                .raw(),
+            10_001
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("1.00001", Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("18446744073709551616", Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("FAUSD 1.0000", Round::Unnecessary),
+            Err(MoneyError::InvalidAmount)
+        );
+        let m = Money::<DaUsd, Fixed<i64, SCALE>>::from_raw(199_950);
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(m.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        let back =
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount(text, Round::Unnecessary).unwrap();
+        assert_eq!(back.raw(), m.raw());
+    }
+
+    #[test]
+    fn fixed_i64_any_parse_amount() {
+        let c = *DaUsd::INFO;
+        assert_eq!(
+            AnyMoney::<Fixed<i64, SCALE>>::parse_amount(c, "19.9950", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            199_950
+        );
+        assert_eq!(
+            AnyMoney::<Fixed<i64, SCALE>>::parse_amount(c, "FAUSD 0.0000", Round::Unnecessary),
+            Err(MoneyError::InvalidAmount)
+        );
+        let any = AnyMoney::<Fixed<i64, SCALE>>::from_raw(c, 10_000);
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(any.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        let back =
+            AnyMoney::<Fixed<i64, SCALE>>::parse_amount(c, text, Round::Unnecessary).unwrap();
+        assert_eq!(back.raw(), any.raw());
+    }
+
+    #[test]
+    fn fixed_i128_money_parse_amount() {
+        assert_eq!(
+            Money::<DaUsd, Fixed<i128, SCALE>>::parse_amount("19.9950", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            199_950_i128
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i128, SCALE>>::parse_amount("FAUSD 1.0", Round::HalfEven),
+            Err(MoneyError::InvalidAmount)
+        );
+        let m = Money::<DaUsd, Fixed<i128, SCALE>>::from_raw(199_950_i128);
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(m.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        let back =
+            Money::<DaUsd, Fixed<i128, SCALE>>::parse_amount(text, Round::Unnecessary).unwrap();
+        assert_eq!(back.raw(), m.raw());
+    }
+
+    #[test]
+    fn fixed_i128_any_parse_amount() {
+        let c = *DaUsd::INFO;
+        assert_eq!(
+            AnyMoney::<Fixed<i128, SCALE>>::parse_amount(c, "0.0001", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            1_i128
+        );
+        assert_eq!(
+            AnyMoney::<Fixed<i128, SCALE>>::parse_amount(c, "0.00001", Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+        let any = AnyMoney::<Fixed<i128, SCALE>>::from_raw(c, 199_950_i128);
+        let mut buf = [0u8; 128];
+        let len = write_display_to_buf(any.display_amount(), &mut buf);
+        let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
+        let back =
+            AnyMoney::<Fixed<i128, SCALE>>::parse_amount(c, text, Round::Unnecessary).unwrap();
+        assert_eq!(back.raw(), any.raw());
+    }
+
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn fixed_parse_amount_round_trip_to_string() {
+        use alloc::string::ToString;
+        let m = Money::<DaUsd, Fixed<i64, SCALE>>::from_raw(199_950);
+        let text = m.display_amount().to_string();
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount(&text, Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            m.raw()
+        );
     }
 }
