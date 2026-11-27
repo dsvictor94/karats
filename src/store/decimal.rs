@@ -42,33 +42,42 @@ impl Store for Dec {
 }
 
 impl CoreArithmetic for Dec {
+    #[inline]
     fn zero_raw() -> Decimal {
         Decimal::ZERO
     }
+    #[inline]
     fn checked_add_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
         lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_sub_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
         lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_neg_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
         Ok(-raw)
     }
+    #[inline]
     fn checked_rem_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
         if rhs.is_zero() {
             return Err(MoneyError::DivisionByZero);
         }
         lhs.checked_rem(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn is_zero_raw(raw: Decimal) -> bool {
         raw.is_zero()
     }
+    #[inline]
     fn is_positive_raw(raw: Decimal) -> bool {
         !raw.is_zero() && !raw.is_sign_negative()
     }
+    #[inline]
     fn is_negative_raw(raw: Decimal) -> bool {
         !raw.is_zero() && raw.is_sign_negative()
     }
+    #[inline]
     fn signum_raw(raw: Decimal) -> i8 {
         if raw.is_zero() {
             0
@@ -78,6 +87,7 @@ impl CoreArithmetic for Dec {
             1
         }
     }
+    #[inline]
     fn checked_abs_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
         Ok(raw.abs())
     }

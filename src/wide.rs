@@ -188,6 +188,7 @@ pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
     a
 }
 
+#[inline]
 pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
     if mag == 0 {
         return Ok(0);
@@ -207,6 +208,7 @@ pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
     }
 }
 
+#[inline]
 pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
     if mag == 0 {
         return Ok(0);

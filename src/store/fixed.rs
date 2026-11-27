@@ -58,100 +58,112 @@ impl<const SCALE: u8> Store for Fixed<i128, SCALE> {
 }
 
 impl<const SCALE: u8> CoreArithmetic for Fixed<i64, SCALE> {
+    #[inline]
     fn zero_raw() -> i64 {
         0
     }
+    #[inline]
     fn checked_add_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         Minor::<i64>::checked_add_raw(lhs, rhs)
     }
+    #[inline]
     fn checked_sub_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         Minor::<i64>::checked_sub_raw(lhs, rhs)
     }
+    #[inline]
     fn checked_neg_raw(raw: i64) -> Result<i64, MoneyError> {
         Minor::<i64>::checked_neg_raw(raw)
     }
+    #[inline]
     fn checked_rem_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         Minor::<i64>::checked_rem_raw(lhs, rhs)
     }
+    #[inline]
     fn is_zero_raw(raw: i64) -> bool {
         Minor::<i64>::is_zero_raw(raw)
     }
+    #[inline]
     fn is_positive_raw(raw: i64) -> bool {
         Minor::<i64>::is_positive_raw(raw)
     }
+    #[inline]
     fn is_negative_raw(raw: i64) -> bool {
         Minor::<i64>::is_negative_raw(raw)
     }
+    #[inline]
     fn signum_raw(raw: i64) -> i8 {
         Minor::<i64>::signum_raw(raw)
     }
+    #[inline]
     fn checked_abs_raw(raw: i64) -> Result<i64, MoneyError> {
         Minor::<i64>::checked_abs_raw(raw)
     }
 }
 
 impl<const SCALE: u8> CoreArithmetic for Fixed<i128, SCALE> {
+    #[inline]
     fn zero_raw() -> i128 {
         0
     }
+    #[inline]
     fn checked_add_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         Minor::<i128>::checked_add_raw(lhs, rhs)
     }
+    #[inline]
     fn checked_sub_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         Minor::<i128>::checked_sub_raw(lhs, rhs)
     }
+    #[inline]
     fn checked_neg_raw(raw: i128) -> Result<i128, MoneyError> {
         Minor::<i128>::checked_neg_raw(raw)
     }
+    #[inline]
     fn checked_rem_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         Minor::<i128>::checked_rem_raw(lhs, rhs)
     }
+    #[inline]
     fn is_zero_raw(raw: i128) -> bool {
         Minor::<i128>::is_zero_raw(raw)
     }
+    #[inline]
     fn is_positive_raw(raw: i128) -> bool {
         Minor::<i128>::is_positive_raw(raw)
     }
+    #[inline]
     fn is_negative_raw(raw: i128) -> bool {
         Minor::<i128>::is_negative_raw(raw)
     }
+    #[inline]
     fn signum_raw(raw: i128) -> i8 {
         Minor::<i128>::signum_raw(raw)
     }
+    #[inline]
     fn checked_abs_raw(raw: i128) -> Result<i128, MoneyError> {
         Minor::<i128>::checked_abs_raw(raw)
     }
 }
 
 impl<const SCALE: u8> SplitAllocate for Fixed<i64, SCALE> {
-    type SplitParts = crate::split::SplitParts64;
-    type Allocation<'a> = crate::split::Allocation64<'a>;
-
-    fn split_parts(raw: i64, n: usize) -> Result<crate::split::SplitParts64, MoneyError> {
-        crate::split::SplitParts64::new(raw, n)
+    #[inline]
+    fn mul_div_rem(raw: i64, num: u32, den: u128) -> Result<(i64, u128), MoneyError> {
+        crate::split::mul_div_rem_i64(raw, num, den)
     }
 
-    fn allocate_parts<'a>(
-        raw: i64,
-        weights: &'a [u32],
-    ) -> Result<crate::split::Allocation64<'a>, MoneyError> {
-        crate::split::Allocation64::new(raw, weights)
+    #[inline]
+    fn one_raw() -> i64 {
+        1
     }
 }
 
 impl<const SCALE: u8> SplitAllocate for Fixed<i128, SCALE> {
-    type SplitParts = crate::split::SplitParts128;
-    type Allocation<'a> = crate::split::Allocation128<'a>;
-
-    fn split_parts(raw: i128, n: usize) -> Result<crate::split::SplitParts128, MoneyError> {
-        crate::split::SplitParts128::new(raw, n)
+    #[inline]
+    fn mul_div_rem(raw: i128, num: u32, den: u128) -> Result<(i128, u128), MoneyError> {
+        crate::split::mul_div_rem_i128(raw, num, den)
     }
 
-    fn allocate_parts<'a>(
-        raw: i128,
-        weights: &'a [u32],
-    ) -> Result<crate::split::Allocation128<'a>, MoneyError> {
-        crate::split::Allocation128::new(raw, weights)
+    #[inline]
+    fn one_raw() -> i128 {
+        1
     }
 }
 

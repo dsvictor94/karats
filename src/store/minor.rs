@@ -38,18 +38,23 @@ impl Store for Minor<i128> {
 }
 
 impl CoreArithmetic for Minor<i64> {
+    #[inline]
     fn zero_raw() -> i64 {
         0
     }
+    #[inline]
     fn checked_add_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_sub_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_neg_raw(raw: i64) -> Result<i64, MoneyError> {
         raw.checked_neg().ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_rem_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         if rhs == 0 {
             return Err(MoneyError::DivisionByZero);
@@ -59,36 +64,46 @@ impl CoreArithmetic for Minor<i64> {
         }
         Ok(lhs % rhs)
     }
+    #[inline]
     fn is_zero_raw(raw: i64) -> bool {
         raw == 0
     }
+    #[inline]
     fn is_positive_raw(raw: i64) -> bool {
         raw > 0
     }
+    #[inline]
     fn is_negative_raw(raw: i64) -> bool {
         raw < 0
     }
+    #[inline]
     fn signum_raw(raw: i64) -> i8 {
         raw.signum() as i8
     }
+    #[inline]
     fn checked_abs_raw(raw: i64) -> Result<i64, MoneyError> {
         raw.checked_abs().ok_or(MoneyError::Overflow)
     }
 }
 
 impl CoreArithmetic for Minor<i128> {
+    #[inline]
     fn zero_raw() -> i128 {
         0
     }
+    #[inline]
     fn checked_add_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_sub_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_neg_raw(raw: i128) -> Result<i128, MoneyError> {
         raw.checked_neg().ok_or(MoneyError::Overflow)
     }
+    #[inline]
     fn checked_rem_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         if rhs == 0 {
             return Err(MoneyError::DivisionByZero);
@@ -98,52 +113,49 @@ impl CoreArithmetic for Minor<i128> {
         }
         Ok(lhs % rhs)
     }
+    #[inline]
     fn is_zero_raw(raw: i128) -> bool {
         raw == 0
     }
+    #[inline]
     fn is_positive_raw(raw: i128) -> bool {
         raw > 0
     }
+    #[inline]
     fn is_negative_raw(raw: i128) -> bool {
         raw < 0
     }
+    #[inline]
     fn signum_raw(raw: i128) -> i8 {
         raw.signum() as i8
     }
+    #[inline]
     fn checked_abs_raw(raw: i128) -> Result<i128, MoneyError> {
         raw.checked_abs().ok_or(MoneyError::Overflow)
     }
 }
 
 impl SplitAllocate for Minor<i64> {
-    type SplitParts = split::SplitParts64;
-    type Allocation<'a> = split::Allocation64<'a>;
-
-    fn split_parts(raw: i64, n: usize) -> Result<split::SplitParts64, MoneyError> {
-        split::SplitParts64::new(raw, n)
+    #[inline]
+    fn mul_div_rem(raw: i64, num: u32, den: u128) -> Result<(i64, u128), MoneyError> {
+        split::mul_div_rem_i64(raw, num, den)
     }
 
-    fn allocate_parts<'a>(
-        raw: i64,
-        weights: &'a [u32],
-    ) -> Result<split::Allocation64<'a>, MoneyError> {
-        split::Allocation64::new(raw, weights)
+    #[inline]
+    fn one_raw() -> i64 {
+        1
     }
 }
 
 impl SplitAllocate for Minor<i128> {
-    type SplitParts = split::SplitParts128;
-    type Allocation<'a> = split::Allocation128<'a>;
-
-    fn split_parts(raw: i128, n: usize) -> Result<split::SplitParts128, MoneyError> {
-        split::SplitParts128::new(raw, n)
+    #[inline]
+    fn mul_div_rem(raw: i128, num: u32, den: u128) -> Result<(i128, u128), MoneyError> {
+        split::mul_div_rem_i128(raw, num, den)
     }
 
-    fn allocate_parts<'a>(
-        raw: i128,
-        weights: &'a [u32],
-    ) -> Result<split::Allocation128<'a>, MoneyError> {
-        split::Allocation128::new(raw, weights)
+    #[inline]
+    fn one_raw() -> i128 {
+        1
     }
 }
 
