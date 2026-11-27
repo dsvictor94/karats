@@ -16,7 +16,7 @@ use crate::error::{self, MoneyError};
 use crate::money::Money;
 use crate::round::Round;
 use crate::scalar::ScalarFor;
-use crate::store::capability::{CoreArithmetic, SplitAllocate};
+use crate::store::{CoreArithmetic, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount plus the [`Currency`] it was denominated in.

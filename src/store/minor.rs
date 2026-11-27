@@ -9,7 +9,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::capability::{CoreArithmetic, SplitAllocate};
+use super::{CoreArithmetic, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Fixed, Store};
 use crate::split;

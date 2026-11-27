@@ -8,7 +8,7 @@
 use core::fmt;
 use core::str::FromStr;
 
-use super::capability::CoreArithmetic;
+use super::CoreArithmetic;
 use super::Store;
 use super::sealed::Sealed;
 use crate::currency::StaticCurrency;
