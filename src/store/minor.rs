@@ -116,84 +116,34 @@ impl CoreArithmetic for Minor<i128> {
 }
 
 impl SplitAllocate for Minor<i64> {
-    fn split_array_raw<const N: usize>(raw: i64) -> Result<[i64; N], MoneyError> {
-        let mut out = [0; N];
-        split::split_i64(raw, &mut out)?;
-        Ok(out)
+    type SplitParts = split::SplitParts64;
+    type Allocation<'a> = split::Allocation64<'a>;
+
+    fn split_parts(raw: i64, n: usize) -> Result<split::SplitParts64, MoneyError> {
+        split::SplitParts64::new(raw, n)
     }
-    fn split_into_raw(raw: i64, out: &mut [i64]) -> Result<(), MoneyError> {
-        split::split_i64(raw, out)
-    }
-    fn split_each(
+
+    fn allocate_parts<'a>(
         raw: i64,
-        n: usize,
-        write: impl FnMut(usize, i64) -> Result<(), MoneyError>,
-    ) -> Result<(), MoneyError> {
-        split::split_i64_each(raw, n, write)
-    }
-    fn allocate_into_raw(raw: i64, weights: &[u32], out: &mut [i64]) -> Result<(), MoneyError> {
-        split::allocate_i64(raw, weights, out)
-    }
-    fn allocate_each(
-        raw: i64,
-        weights: &[u32],
-        n: usize,
-        write: impl FnMut(usize, i64) -> Result<(), MoneyError>,
-    ) -> Result<(), MoneyError> {
-        split::allocate_i64_each(raw, weights, n, write)
-    }
-    #[cfg(feature = "alloc")]
-    fn split_vec_raw(raw: i64, n: usize) -> Result<alloc::vec::Vec<i64>, MoneyError> {
-        let mut out = alloc::vec![0; n];
-        split::split_i64(raw, &mut out)?;
-        Ok(out)
-    }
-    #[cfg(feature = "alloc")]
-    fn allocate_vec_raw(raw: i64, weights: &[u32]) -> Result<alloc::vec::Vec<i64>, MoneyError> {
-        let mut out = alloc::vec![0; weights.len()];
-        split::allocate_i64(raw, weights, &mut out)?;
-        Ok(out)
+        weights: &'a [u32],
+    ) -> Result<split::Allocation64<'a>, MoneyError> {
+        split::Allocation64::new(raw, weights)
     }
 }
 
 impl SplitAllocate for Minor<i128> {
-    fn split_array_raw<const N: usize>(raw: i128) -> Result<[i128; N], MoneyError> {
-        let mut out = [0; N];
-        split::split_i128(raw, &mut out)?;
-        Ok(out)
+    type SplitParts = split::SplitParts128;
+    type Allocation<'a> = split::Allocation128<'a>;
+
+    fn split_parts(raw: i128, n: usize) -> Result<split::SplitParts128, MoneyError> {
+        split::SplitParts128::new(raw, n)
     }
-    fn split_into_raw(raw: i128, out: &mut [i128]) -> Result<(), MoneyError> {
-        split::split_i128(raw, out)
-    }
-    fn split_each(
+
+    fn allocate_parts<'a>(
         raw: i128,
-        n: usize,
-        write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
-    ) -> Result<(), MoneyError> {
-        split::split_i128_each(raw, n, write)
-    }
-    fn allocate_into_raw(raw: i128, weights: &[u32], out: &mut [i128]) -> Result<(), MoneyError> {
-        split::allocate_i128(raw, weights, out)
-    }
-    fn allocate_each(
-        raw: i128,
-        weights: &[u32],
-        n: usize,
-        write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
-    ) -> Result<(), MoneyError> {
-        split::allocate_i128_each(raw, weights, n, write)
-    }
-    #[cfg(feature = "alloc")]
-    fn split_vec_raw(raw: i128, n: usize) -> Result<alloc::vec::Vec<i128>, MoneyError> {
-        let mut out = alloc::vec![0; n];
-        split::split_i128(raw, &mut out)?;
-        Ok(out)
-    }
-    #[cfg(feature = "alloc")]
-    fn allocate_vec_raw(raw: i128, weights: &[u32]) -> Result<alloc::vec::Vec<i128>, MoneyError> {
-        let mut out = alloc::vec![0; weights.len()];
-        split::allocate_i128(raw, weights, &mut out)?;
-        Ok(out)
+        weights: &'a [u32],
+    ) -> Result<split::Allocation128<'a>, MoneyError> {
+        split::Allocation128::new(raw, weights)
     }
 }
 

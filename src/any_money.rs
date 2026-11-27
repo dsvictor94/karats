@@ -217,25 +217,29 @@ where
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
         let currency = self.currency;
-        S::split_array_raw::<N>(self.raw).map(|raw| raw.map(|raw| Self { currency, raw }))
+        let mut parts = S::split_parts(self.raw, N)?;
+        Ok(core::array::from_fn(|_| Self {
+            currency,
+            raw: parts.next().expect("exact size iterator"),
+        }))
     }
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
+    ///
+    /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
-        let ptr = out.as_mut_ptr();
-        S::split_each(self.raw, out.len(), move |index, raw| {
-            // SAFETY: `index` is in range, and the callback does not hold a
-            // reference across calls.
-            unsafe { ptr.add(index).write(Self { currency, raw }) };
-            Ok(())
-        })
+        let parts = S::split_parts(self.raw, out.len())?;
+        for (slot, raw) in out.iter_mut().zip(parts) {
+            *slot = Self { currency, raw };
+        }
+        Ok(())
     }
     /// Distributes this amount across `out` by largest remainder using `weights`
     /// (one part per slot; `out.len()` must match `weights.len()`).
     ///
-    /// On error, `out` may hold a partial or unspecified allocation.
+    /// On error, `out` is left unchanged.
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
@@ -246,12 +250,17 @@ where
     ///
     /// Panics when `weights.len()` does not match `out.len()`.
     pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
+        assert_eq!(
+            weights.len(),
+            out.len(),
+            "allocate_into: weights.len() must match out.len()"
+        );
         let currency = self.currency;
-        let ptr = out.as_mut_ptr();
-        S::allocate_each(self.raw, weights, out.len(), move |index, raw| {
-            unsafe { ptr.add(index).write(Self { currency, raw }) };
-            Ok(())
-        })
+        let parts = S::allocate_parts(self.raw, weights)?;
+        for (slot, raw) in out.iter_mut().zip(parts) {
+            *slot = Self { currency, raw };
+        }
+        Ok(())
     }
 
     #[cfg(feature = "alloc")]
@@ -262,8 +271,9 @@ where
     /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
-        S::split_vec_raw(self.raw, n)
-            .map(|raw| raw.into_iter().map(|raw| Self { currency, raw }).collect())
+        Ok(S::split_parts(self.raw, n)?
+            .map(|raw| Self { currency, raw })
+            .collect())
     }
 
     #[cfg(feature = "alloc")]
@@ -276,8 +286,9 @@ where
     /// [`MoneyError::Overflow`] when allocation does not fit.
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
-        S::allocate_vec_raw(self.raw, weights)
-            .map(|raw| raw.into_iter().map(|raw| Self { currency, raw }).collect())
+        Ok(S::allocate_parts(self.raw, weights)?
+            .map(|raw| Self { currency, raw })
+            .collect())
     }
 }
 

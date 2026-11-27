@@ -237,18 +237,27 @@ where
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
-        S::split_array_raw::<N>(self.raw).map(|raw| raw.map(Self::new_raw))
+        let mut parts = S::split_parts(self.raw, N)?;
+        Ok(core::array::from_fn(|_| {
+            Self::new_raw(parts.next().expect("exact size iterator"))
+        }))
     }
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
+    ///
+    /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
-        S::split_into_raw(self.raw, raw_slice_mut(out))
+        let parts = S::split_parts(self.raw, out.len())?;
+        for (slot, raw) in out.iter_mut().zip(parts) {
+            *slot = Self::new_raw(raw);
+        }
+        Ok(())
     }
     /// Distributes this amount across `out` by largest remainder using `weights`
     /// (one part per slot; `out.len()` must match `weights.len()`).
     ///
-    /// On error, `out` may hold a partial or unspecified allocation.
+    /// On error, `out` is left unchanged.
     #[must_use]
     /// # Errors
     ///
@@ -260,7 +269,16 @@ where
     ///
     /// Panics when `weights.len()` does not match `out.len()`.
     pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
-        S::allocate_into_raw(self.raw, weights, raw_slice_mut(out))
+        assert_eq!(
+            weights.len(),
+            out.len(),
+            "allocate_into: weights.len() must match out.len()"
+        );
+        let parts = S::allocate_parts(self.raw, weights)?;
+        for (slot, raw) in out.iter_mut().zip(parts) {
+            *slot = Self::new_raw(raw);
+        }
+        Ok(())
     }
     #[cfg(feature = "alloc")]
     #[must_use]
@@ -269,8 +287,9 @@ where
     ///
     /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
-        S::split_vec_raw(self.raw, n)
-            .map(|raw| raw.into_iter().map(Self::new_raw).collect())
+        Ok(S::split_parts(self.raw, n)?
+            .map(Self::new_raw)
+            .collect())
     }
     #[cfg(feature = "alloc")]
     #[must_use]
@@ -281,8 +300,9 @@ where
     /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
     /// [`MoneyError::Overflow`] when allocation does not fit.
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
-        S::allocate_vec_raw(self.raw, weights)
-            .map(|raw| raw.into_iter().map(Self::new_raw).collect())
+        Ok(S::allocate_parts(self.raw, weights)?
+            .map(Self::new_raw)
+            .collect())
     }
 }
 
@@ -453,11 +473,38 @@ mod dec_ops {
     }
 }
 
-/// `Money` is `repr(transparent)` over `R::Raw`, so a slice of amounts is a
-/// slice of raw values.
-pub(crate) fn raw_slice_mut<C: CurrencyKind, R: Store>(slice: &mut [Money<C, R>]) -> &mut [R::Raw] {
-    let ptr = slice.as_mut_ptr() as *mut R::Raw;
-    // SAFETY: `Money<C, R>` has the same layout as `R::Raw`. The phantom is a
-    // ZST and the struct is `repr(transparent)`. The length is unchanged.
-    unsafe { core::slice::from_raw_parts_mut(ptr, slice.len()) }
+#[cfg(test)]
+mod split_into_tests {
+    use super::*;
+    use crate::{define_currency, MoneyError};
+
+    define_currency!(TUsd, "TUSD", 2);
+
+    fn sentinel() -> Money<TUsd> {
+        Money::from_raw(0xdead)
+    }
+
+    #[test]
+    fn split_into_err_leaves_out_unchanged() {
+        let cash = Money::<TUsd>::from_minor(100);
+        let mut out: [Money<TUsd>; 0] = [];
+        assert_eq!(cash.split_into(&mut out), Err(MoneyError::SplitByZero));
+    }
+
+    #[test]
+    fn allocate_into_err_leaves_out_unchanged() {
+        let cash = Money::<TUsd>::from_minor(100);
+        let mut out = [sentinel(), sentinel()];
+        assert_eq!(
+            cash.allocate_into(&[0, 0], &mut out),
+            Err(MoneyError::ZeroWeightSum)
+        );
+        assert_eq!(out, [sentinel(), sentinel()]);
+
+        let mut empty: [Money<TUsd>; 0] = [];
+        assert_eq!(
+            cash.allocate_into(&[], &mut empty),
+            Err(MoneyError::EmptyAllocation)
+        );
+    }
 }

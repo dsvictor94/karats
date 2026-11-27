@@ -491,12 +491,12 @@ let cash = Money::<Usd, Minor<i128>>::from_minor(800);
 let parts = cash.split_array::<3>()?;
 ```
 
-Equal split is allocate with equal weights. One algorithm, so the two cannot drift.
+Equal split is the closed form of largest remainder with equal weights (one base share per part, leftover units to the lowest indices).
 
 Largest remainder, computed in integers:
 
 1. Reject `n == 0` (`SplitByZero`), an empty weight list (`EmptyAllocation`), or a weight sum of 0 (`ZeroWeightSum`). If `allocate_into`'s `weights` slice length does not match `out`, panic.
-2. Take the absolute amount. If `i64::MIN` or `i128::MIN` cannot be negated, return `Overflow`.
+2. Take the absolute amount with `unsigned_abs()`, then restore sign with `fit_i64_u64` / `fit_i128_u128` so `i64::MIN` and `i128::MIN` split and allocate without negating `MIN`.
 3. For each weight `w_i` and total `W`, the base share is `(amount * w_i) / W` and the lost remainder is `(amount * w_i) % W`, using a wide multiply (`i128` for `i64` amounts; checked 256-bit for `i128` amounts).
 4. Hand one unit of the original sign to the shares with the largest lost remainder, until the leftover units are gone. Ties break toward the lower index.
 5. A zero weight has remainder 0. It receives 0 and never receives a leftover unit. The sum of remainders is `leftover * W`, and each remainder is `< W`, so there are always enough positive remainders to place every leftover unit.
