@@ -1,14 +1,12 @@
+use super::CoreArithmetic;
 use crate::error::MoneyError;
-use crate::store::Store;
 
 /// Equal split and weighted allocate on integer stores (`Dec` omits this capability).
-pub(crate) trait SplitAllocate: Store {
-    type SplitParts: ExactSizeIterator<Item = Self::Raw>;
-    type Allocation<'a>: ExactSizeIterator<Item = Self::Raw>;
+pub(crate) trait SplitAllocate: CoreArithmetic {
+    /// Computes truncating `(raw * num) / den` (toward zero) and the non-negative
+    /// remainder magnitude `(|raw| * num) % den` (strictly less than `den`).
+    fn mul_div_rem(raw: Self::Raw, num: u32, den: u128) -> Result<(Self::Raw, u128), MoneyError>;
 
-    fn split_parts(raw: Self::Raw, n: usize) -> Result<Self::SplitParts, MoneyError>;
-    fn allocate_parts<'a>(
-        raw: Self::Raw,
-        weights: &'a [u32],
-    ) -> Result<Self::Allocation<'a>, MoneyError>;
+    /// One raw unit (used to step parts away from zero when distributing leftover units).
+    fn one_raw() -> Self::Raw;
 }

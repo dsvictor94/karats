@@ -116,34 +116,22 @@ impl CoreArithmetic for Minor<i128> {
 }
 
 impl SplitAllocate for Minor<i64> {
-    type SplitParts = split::SplitParts64;
-    type Allocation<'a> = split::Allocation64<'a>;
-
-    fn split_parts(raw: i64, n: usize) -> Result<split::SplitParts64, MoneyError> {
-        split::SplitParts64::new(raw, n)
+    fn mul_div_rem(raw: i64, num: u32, den: u128) -> Result<(i64, u128), MoneyError> {
+        split::mul_div_rem_i64(raw, num, den)
     }
 
-    fn allocate_parts<'a>(
-        raw: i64,
-        weights: &'a [u32],
-    ) -> Result<split::Allocation64<'a>, MoneyError> {
-        split::Allocation64::new(raw, weights)
+    fn one_raw() -> i64 {
+        1
     }
 }
 
 impl SplitAllocate for Minor<i128> {
-    type SplitParts = split::SplitParts128;
-    type Allocation<'a> = split::Allocation128<'a>;
-
-    fn split_parts(raw: i128, n: usize) -> Result<split::SplitParts128, MoneyError> {
-        split::SplitParts128::new(raw, n)
+    fn mul_div_rem(raw: i128, num: u32, den: u128) -> Result<(i128, u128), MoneyError> {
+        split::mul_div_rem_i128(raw, num, den)
     }
 
-    fn allocate_parts<'a>(
-        raw: i128,
-        weights: &'a [u32],
-    ) -> Result<split::Allocation128<'a>, MoneyError> {
-        split::Allocation128::new(raw, weights)
+    fn one_raw() -> i128 {
+        1
     }
 }
 
