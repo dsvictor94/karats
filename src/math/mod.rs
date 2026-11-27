@@ -4,6 +4,8 @@ pub(crate) mod rescale;
 pub(crate) mod u256;
 
 #[cfg(feature = "decimal")]
+pub(crate) mod dec;
+#[cfg(feature = "decimal")]
 pub(crate) mod mantissa;
 
 pub(crate) use u256::{fit_i64_u64, fit_i128_u128};

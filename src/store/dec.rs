@@ -95,22 +95,22 @@ impl CoreArithmetic for Dec {
 impl ScaleBy<i64> for Dec {
     #[inline]
     fn checked_mul_raw(raw: Decimal, scalar: i64, round: Round) -> Result<Decimal, MoneyError> {
-        crate::store::dec_arith::dec_checked_mul_raw_i64(raw, scalar, round)
+        crate::math::dec::dec_checked_mul_raw_i64(raw, scalar, round)
     }
     #[inline]
     fn checked_div_raw(raw: Decimal, scalar: i64, round: Round) -> Result<Decimal, MoneyError> {
-        crate::store::dec_arith::dec_checked_div_raw_i64(raw, scalar, round)
+        crate::math::dec::dec_checked_div_raw_i64(raw, scalar, round)
     }
 }
 
 impl ScaleBy<Decimal> for Dec {
     #[inline]
     fn checked_mul_raw(raw: Decimal, scalar: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        crate::store::dec_arith::dec_checked_mul_raw_decimal(raw, scalar, round)
+        crate::math::dec::dec_checked_mul_raw_decimal(raw, scalar, round)
     }
     #[inline]
     fn checked_div_raw(raw: Decimal, scalar: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        crate::store::dec_arith::dec_checked_div_raw_decimal(raw, scalar, round)
+        crate::math::dec::dec_checked_div_raw_decimal(raw, scalar, round)
     }
 }
 
@@ -143,7 +143,7 @@ impl<'a> AnyMoney<'a, Dec> {
     }
 
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
-        let raw = expect_money(crate::store::dec_arith::decimal_from_i128(
+        let raw = expect_money(crate::math::dec::decimal_from_i128(
             i128::from(minor),
             u32::from(currency.scale()),
             Round::Unnecessary,
@@ -263,7 +263,7 @@ impl<C: StaticCurrency> Money<C, Dec> {
     }
 
     pub fn from_minor(minor: i64) -> Self {
-        let raw = expect_money(crate::store::dec_arith::decimal_from_i128(
+        let raw = expect_money(crate::math::dec::decimal_from_i128(
             i128::from(minor),
             u32::from(C::INFO.scale()),
             Round::Unnecessary,
@@ -419,7 +419,7 @@ impl FromStr for AnyMoney<'_, Dec> {
 }
 
 fn parse_decimal_amount(text: &str, round: Round) -> Result<Decimal, MoneyError> {
-    crate::store::dec_arith::parse_decimal_text(text, round)
+    crate::math::dec::parse_decimal_text(text, round)
 }
 
 #[cfg(test)]

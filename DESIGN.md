@@ -636,7 +636,6 @@ src/
     minor.rs
     fixed.rs
     dec.rs          feature = "decimal"
-    dec_arith/      feature = "decimal"; Dec × scalar raw arithmetic
     split.rs        largest-remainder split and allocate
   round.rs
   math/
@@ -645,6 +644,7 @@ src/
     u256.rs
     div.rs          finish_* (decimal), div_i64_i64, div_i128_i64
     rescale.rs
+    dec.rs          feature = "decimal"; Dec × scalar raw arithmetic
     mantissa.rs     feature = "decimal"; integer stores × Decimal
   text.rs           parse and display amount strings
   store/*.rs        ScaleBy and ExactScaleBy per store/scalar pair

@@ -416,7 +416,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
+        let raw = crate::math::dec::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
         Ok(Money::new_raw(raw))
     }
 }
@@ -468,7 +468,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
+        let raw = crate::math::dec::decimal_from_i128(i128::from(self.raw), u32::from(SRC), round)?;
         Ok(AnyMoney::from_raw(self.currency, raw))
     }
 }
@@ -670,7 +670,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(self.raw, u32::from(SRC), round)?;
+        let raw = crate::math::dec::decimal_from_i128(self.raw, u32::from(SRC), round)?;
         Ok(Money::new_raw(raw))
     }
 }
@@ -728,7 +728,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(self.raw, u32::from(SRC), round)?;
+        let raw = crate::math::dec::decimal_from_i128(self.raw, u32::from(SRC), round)?;
         Ok(AnyMoney::from_raw(self.currency, raw))
     }
 }

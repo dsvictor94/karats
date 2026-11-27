@@ -257,7 +257,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         money: Money<BrandedCurrency<'id>, Minor<i64>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(
+        let raw = crate::math::dec::decimal_from_i128(
             i128::from(money.raw()),
             u32::from(self.currency.scale()),
             round,
@@ -373,7 +373,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw =
-            crate::store::dec_arith::decimal_from_i128(money.raw(), u32::from(self.currency.scale()), round)?;
+            crate::math::dec::decimal_from_i128(money.raw(), u32::from(self.currency.scale()), round)?;
         Ok(Money::new_raw(raw))
     }
 }
@@ -510,7 +510,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
         let raw =
-            crate::store::dec_arith::decimal_from_i128(i128::from(money.raw()), u32::from(SCALE), round)?;
+            crate::math::dec::decimal_from_i128(i128::from(money.raw()), u32::from(SCALE), round)?;
         Ok(Money::new_raw(raw))
     }
 }
@@ -652,7 +652,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
         money: Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>,
         round: Round,
     ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(money.raw(), u32::from(SCALE), round)?;
+        let raw = crate::math::dec::decimal_from_i128(money.raw(), u32::from(SCALE), round)?;
         Ok(Money::new_raw(raw))
     }
 }
@@ -669,7 +669,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
 
     /// Minor units at this currency's scale, stored as [`Dec`](crate::Dec).
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Dec> {
-        let raw = match crate::store::dec_arith::decimal_from_i128(
+        let raw = match crate::math::dec::decimal_from_i128(
             i128::from(minor),
             u32::from(self.currency.scale()),
             Round::Unnecessary,

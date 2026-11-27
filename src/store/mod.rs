@@ -12,8 +12,6 @@ pub(crate) mod split;
 
 #[cfg(feature = "decimal")]
 pub(crate) mod dec;
-#[cfg(feature = "decimal")]
-pub(crate) mod dec_arith;
 
 pub use fixed::Fixed;
 pub use minor::Minor;

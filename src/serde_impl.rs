@@ -225,5 +225,5 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
 
 #[cfg(feature = "decimal")]
 fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
-    crate::store::dec_arith::parse_decimal_text(text, Round::Unnecessary)
+    crate::math::dec::parse_decimal_text(text, Round::Unnecessary)
 }

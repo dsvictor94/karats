@@ -140,7 +140,7 @@ impl<'a> Currency<'a> {
         round: Round,
     ) -> Result<rust_decimal::Decimal, MoneyError> {
         let _ = self;
-        crate::store::dec_arith::parse_decimal_text(amount, round)
+        crate::math::dec::parse_decimal_text(amount, round)
     }
 
 }

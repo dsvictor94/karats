@@ -398,7 +398,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(
+        let raw = crate::math::dec::decimal_from_i128(
             i128::from(self.raw),
             u32::from(C::INFO.scale()),
             round,
@@ -455,7 +455,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(
+        let raw = crate::math::dec::decimal_from_i128(
             i128::from(self.raw),
             u32::from(self.currency.scale()),
             round,
@@ -638,7 +638,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// [`MoneyError::Inexact`] under [`Round::Unnecessary`] when rounding would
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<Money<C, crate::store::Dec>, MoneyError> {
-        let raw = crate::store::dec_arith::decimal_from_i128(self.raw, u32::from(C::INFO.scale()), round)?;
+        let raw = crate::math::dec::decimal_from_i128(self.raw, u32::from(C::INFO.scale()), round)?;
         Ok(Money::new_raw(raw))
     }
 }
@@ -699,7 +699,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// drop a nonzero digit.
     pub fn to_dec(self, round: Round) -> Result<AnyMoney<'a, crate::store::Dec>, MoneyError> {
         let raw =
-            crate::store::dec_arith::decimal_from_i128(self.raw, u32::from(self.currency.scale()), round)?;
+            crate::math::dec::decimal_from_i128(self.raw, u32::from(self.currency.scale()), round)?;
         Ok(AnyMoney::from_raw(self.currency, raw))
     }
 }
