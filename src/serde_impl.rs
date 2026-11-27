@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
-use crate::format;
+use crate::helpers::format;
 use crate::any_money::AnyMoney;
 use crate::money::Money;
 use crate::round::Round;
@@ -225,5 +225,5 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
 
 #[cfg(feature = "decimal")]
 fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
-    crate::scalar::parse_decimal_text(text, Round::Unnecessary)
+    crate::helpers::scalar::parse_decimal_text(text, Round::Unnecessary)
 }

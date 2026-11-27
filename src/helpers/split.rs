@@ -6,14 +6,14 @@
 //!
 //! An `i64` amount is split with `u64` division. Allocation multiplies that
 //! magnitude by a `u32` weight; the product fits in `u128`. An `i128` amount
-//! times a weight can exceed `u128`, so that product uses [`crate::wide::U256`].
+//! times a weight can exceed `u128`, so that product uses [`crate::helpers::wide::U256`].
 
 use core::marker::PhantomData;
 
 use crate::error::MoneyError;
 use crate::store::SplitAllocate;
-use crate::wide::U256;
-use crate::wide::{fit_i64_u64, fit_i128_u128};
+use super::wide::U256;
+use super::wide::{fit_i64_u64, fit_i128_u128};
 
 /// Exact-size iterator of equal split parts.
 pub(crate) struct SplitParts<S: SplitAllocate> {

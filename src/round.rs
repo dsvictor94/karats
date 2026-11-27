@@ -128,14 +128,14 @@ pub(crate) fn finish_i128(
     } else {
         quot
     };
-    crate::wide::fit_i128_u128(neg, mag)
+    crate::helpers::wide::fit_i128_u128(neg, mag)
 }
 
 /// Apply rounding to a 256-bit truncated quotient.
 #[cfg(feature = "decimal")]
 pub(crate) fn finish_u256(
     neg: bool,
-    quot: crate::wide::U256,
+    quot: crate::helpers::wide::U256,
     rem: u128,
     den: u128,
     round: Round,
@@ -153,7 +153,7 @@ pub(crate) fn finish_u256(
     if quot.hi != 0 {
         return Err(MoneyError::Overflow);
     }
-    crate::wide::fit_i128_u128(neg, quot.lo)
+    crate::helpers::wide::fit_i128_u128(neg, quot.lo)
 }
 
 #[cfg(test)]

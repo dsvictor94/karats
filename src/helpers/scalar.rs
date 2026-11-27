@@ -8,7 +8,7 @@
 use crate::error::MoneyError;
 use crate::round::{self, Round};
 #[cfg(feature = "decimal")]
-use crate::wide::{self, div_mod_u192, gcd_u128, mul_u64_u128, mul_u128};
+use super::wide::{self, div_mod_u192, gcd_u128, mul_u64_u128, mul_u128};
 
 // ---------------------------------------------------------------------------
 // Integer amounts × i64: native checked_mul / checked_div + rem
@@ -162,9 +162,9 @@ mod decimal_scalar {
     use rust_decimal::Decimal;
 
     use super::*;
-    use crate::pow10::pow10_u128;
+    use super::super::pow10::pow10_u128;
     use crate::round::Half;
-    use crate::wide::U256;
+    use super::super::wide::U256;
 
     // Decimal scalar: mantissa and 10^scale (integer stores).
     pub(crate) fn integer_mul_by_decimal(
@@ -1043,7 +1043,7 @@ mod decimal_scalar {
                     .and_then(|value| value.checked_add(u128::from(b - b'0')))
                     .ok_or(MoneyError::Overflow)?;
             }
-            if let Ok(pow) = crate::pow10::pow10_u128(scale) {
+            if let Ok(pow) = super::super::pow10::pow10_u128(scale) {
                 if let Some(mag) = int_mag
                     .checked_mul(pow)
                     .and_then(|value| value.checked_add(frac_mag))
@@ -1723,7 +1723,7 @@ mod dec_scalar_tests {
 
     #[test]
     fn parse_many_fraction_digits_rounds_once() {
-        use crate::scalar::parse_decimal_text;
+        use super::parse_decimal_text;
 
         let dotted_ones = |n: usize| {
             let mut s = alloc::string::String::from("0.");

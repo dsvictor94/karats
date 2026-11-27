@@ -12,9 +12,9 @@
 use core::fmt;
 
 use crate::error::MoneyError;
-use crate::pow10::{pow10_u64, pow10_u128};
+use super::pow10::{pow10_u64, pow10_u128};
 use crate::round::Round;
-use crate::wide::{fit_i64_u64, fit_i128_u128};
+use super::wide::{fit_i64_u64, fit_i128_u128};
 
 /// Digits past the target scale, compared with half a minor unit.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -338,7 +338,7 @@ pub(crate) fn display_amount_scaled(
     if scale == 0 {
         core::fmt::Write::write_fmt(&mut writer, format_args!("{abs}"))?;
     } else {
-        let factor = crate::pow10::pow10_u128(scale).map_err(|_| fmt::Error)?;
+        let factor = super::pow10::pow10_u128(scale).map_err(|_| fmt::Error)?;
         let int_part = abs / factor;
         let frac_part = abs % factor;
         core::fmt::Write::write_fmt(

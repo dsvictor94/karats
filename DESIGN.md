@@ -637,14 +637,16 @@ src/
     fixed.rs
     decimal.rs      feature = "decimal"
   round.rs
-  scalar.rs         shared raw i64/Decimal scaling helpers
+  helpers/
+    mod.rs
+    scalar.rs       shared raw i64/Decimal scaling helpers
+    split.rs
+    format.rs
+    pow10.rs
+    wide.rs
+    cast.rs
   store/*.rs        ScaleBy and ExactScaleBy per store/scalar pair
-  split.rs
   error.rs
-  format.rs
-  pow10.rs
-  wide.rs
-  cast.rs
   rate.rs           phase 6, not implemented
 ```
 

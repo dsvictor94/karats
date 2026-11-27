@@ -2,7 +2,7 @@
 //! Widening is exact or [`MoneyError::Overflow`]. Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::pow10::{pow10_i64, pow10_i128, pow10_u64};
+use super::pow10::{pow10_i64, pow10_i128, pow10_u64};
 use crate::round::{self, Half, Round};
 /// Change scale by an exact power of ten. The result has to fit in `i64`.
 pub(crate) fn rescale_i64(value: i64, from: u32, to: u32, round: Round) -> Result<i64, MoneyError> {
@@ -121,7 +121,7 @@ pub(crate) fn div_i128_by_u128(a: i128, den: u128, round: Round) -> Result<i128,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pow10::pow10_i128;
+    use super::super::pow10::pow10_i128;
 
     #[test]
     fn rescale_stays_on_the_native_width() {
