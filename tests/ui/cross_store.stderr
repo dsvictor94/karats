@@ -9,7 +9,7 @@ error[E0308]: mismatched types
   = note: expected struct `Money<Usd, Minor<i64>>`
              found struct `Money<Usd, Minor<i128>>`
 note: method defined here
- --> src/store/minor.rs
+ --> src/store/capability/money.rs
   |
   |     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
   |            ^^^^^^^^^^^

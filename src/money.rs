@@ -1,6 +1,6 @@
 //! Amounts. [`Money`] stores only the raw value. [`AnyMoney`] also stores a [`Currency`].
 //!
-//! Arithmetic, casts, and splitting are inherent methods in each store module.
+//! Arithmetic, casts, and splitting are inherent methods provided per store (see `store::capability`).
 //!
 //! [`Money`]'s [`Display`](core::fmt::Display) is stable (`USD 19.99`). [`Debug`] is
 //! unstable and names the currency marker type.

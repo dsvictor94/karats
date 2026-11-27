@@ -144,35 +144,6 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
 }
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
-    #[must_use]
-    pub fn zero(&self) -> Money<BrandedCurrency<'id>, Minor<i64>> {
-        Money::new_raw(0i64)
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
-    pub fn try_sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i64>>>,
-    ) -> Result<Money<BrandedCurrency<'id>, Minor<i64>>, MoneyError> {
-        let mut acc = self.zero();
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
-
-    /// # Panics
-    ///
-    /// Panics when [`Self::try_sum`] would return [`MoneyError::Overflow`].
-    pub fn sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i64>>>,
-    ) -> Money<BrandedCurrency<'id>, Minor<i64>> {
-        self.try_sum(iter).expect("money sum overflowed")
-    }
-
     /// # Panics
     ///
     /// Panics when major units do not fit in minor units.
@@ -293,35 +264,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
 }
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
-    #[must_use]
-    pub fn zero(&self) -> Money<BrandedCurrency<'id>, Minor<i128>> {
-        Money::new_raw(0i128)
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
-    pub fn try_sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i128>>>,
-    ) -> Result<Money<BrandedCurrency<'id>, Minor<i128>>, MoneyError> {
-        let mut acc = self.zero();
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
-
-    /// # Panics
-    ///
-    /// Panics when [`Self::try_sum`] would return [`MoneyError::Overflow`].
-    pub fn sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Minor<i128>>>,
-    ) -> Money<BrandedCurrency<'id>, Minor<i128>> {
-        self.try_sum(iter).expect("money sum overflowed")
-    }
-
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let factor = crate::pow10::pow10_i128(self.currency.scale() as u32).unwrap();
         self.from_raw((major as i128) * factor)
@@ -434,35 +376,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
 }
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
-    #[must_use]
-    pub fn zero(&self) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
-        Money::new_raw(0i64)
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
-    pub fn try_sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>>,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>, MoneyError> {
-        let mut acc = self.zero();
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
-
-    /// # Panics
-    ///
-    /// Panics when [`Self::try_sum`] would return [`MoneyError::Overflow`].
-    pub fn sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i64, SCALE>>>,
-    ) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
-        self.try_sum(iter).expect("money sum overflowed")
-    }
-
     /// Whole major units stored at fixed scale `SCALE`.
     ///
     /// # Panics
@@ -600,35 +513,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
 }
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
-    #[must_use]
-    pub fn zero(&self) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
-        Money::new_raw(0i128)
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
-    pub fn try_sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>>,
-    ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>, MoneyError> {
-        let mut acc = self.zero();
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
-
-    /// # Panics
-    ///
-    /// Panics when [`Self::try_sum`] would return [`MoneyError::Overflow`].
-    pub fn sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Fixed<i128, SCALE>>>,
-    ) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
-        self.try_sum(iter).expect("money sum overflowed")
-    }
-
     /// Whole major units stored at fixed scale `SCALE`.
     ///
     /// # Panics
@@ -773,35 +657,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<'id> CurrencyGuard<'id, '_, Dec> {
-    #[must_use]
-    pub fn zero(&self) -> Money<BrandedCurrency<'id>, Dec> {
-        Money::new_raw(rust_decimal::Decimal::ZERO)
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
-    pub fn try_sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Dec>>,
-    ) -> Result<Money<BrandedCurrency<'id>, Dec>, MoneyError> {
-        let mut acc = self.zero();
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
-
-    /// # Panics
-    ///
-    /// Panics when [`Self::try_sum`] would return [`MoneyError::Overflow`].
-    pub fn sum(
-        &self,
-        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, Dec>>,
-    ) -> Money<BrandedCurrency<'id>, Dec> {
-        self.try_sum(iter).expect("money sum overflowed")
-    }
-
     /// Whole major units stored as [`Dec`](crate::Dec).
     #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Dec> {

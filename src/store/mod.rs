@@ -1,5 +1,6 @@
 //! Storage formats. Users do not implement [`Store`].
 
+pub(crate) mod capability;
 pub(crate) mod fixed;
 pub(crate) mod minor;
 
