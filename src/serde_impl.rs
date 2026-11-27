@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
 use crate::format;
-use crate::money::{AnyMoney, Money};
+use crate::any_money::AnyMoney;
+use crate::money::Money;
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
 

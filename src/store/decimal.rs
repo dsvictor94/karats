@@ -6,20 +6,19 @@
 #![allow(clippy::double_must_use)]
 
 use core::fmt;
-use core::iter::Sum;
-use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 use core::str::FromStr;
 
+use super::capability::CoreArithmetic;
 use super::Store;
 use super::sealed::Sealed;
-use crate::currency::{CurrencyKind, StaticCurrency};
+use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
 
-use crate::money::{AnyMoney, Money};
+use crate::any_money::AnyMoney;
+use crate::money::Money;
 use crate::round::Round;
-use crate::scalar::ScalarFor;
 use crate::store::{Fixed, Minor};
 use rust_decimal::Decimal;
 
@@ -42,91 +41,45 @@ impl Store for Dec {
     type Raw = Decimal;
 }
 
-fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
-    if b.is_zero() {
-        return Err(MoneyError::DivisionByZero);
+impl CoreArithmetic for Dec {
+    fn zero_raw() -> Decimal {
+        Decimal::ZERO
     }
-    a.checked_rem(b).ok_or(MoneyError::Overflow)
-}
-
-impl<C: CurrencyKind> Money<C, Dec> {
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
-        self.raw
-            .checked_add(rhs.raw)
-            .map(Self::new_raw)
-            .ok_or(MoneyError::Overflow)
+    fn checked_add_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
+        lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
-        self.raw
-            .checked_sub(rhs.raw)
-            .map(Self::new_raw)
-            .ok_or(MoneyError::Overflow)
+    fn checked_sub_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
+        lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
     }
-    /// Negation never fails for [`Dec`](crate::Dec): the coefficient is negated in place.
-    ///
-    /// # Errors
-    ///
-    /// Never returns `Err`.
-    pub fn checked_neg(self) -> Result<Self, MoneyError> {
-        Ok(Self::new_raw(-self.raw))
+    fn checked_neg_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
+        Ok(-raw)
     }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero.
-    pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
-        rem_dec(self.raw, rhs.raw).map(Self::new_raw)
+    fn checked_rem_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
+        if rhs.is_zero() {
+            return Err(MoneyError::DivisionByZero);
+        }
+        lhs.checked_rem(rhs).ok_or(MoneyError::Overflow)
     }
-    pub fn is_zero(self) -> bool {
-        self.raw.is_zero()
+    fn is_zero_raw(raw: Decimal) -> bool {
+        raw.is_zero()
     }
-    pub fn is_positive(self) -> bool {
-        !self.raw.is_zero() && !self.raw.is_sign_negative()
+    fn is_positive_raw(raw: Decimal) -> bool {
+        !raw.is_zero() && !raw.is_sign_negative()
     }
-    pub fn is_negative(self) -> bool {
-        !self.raw.is_zero() && self.raw.is_sign_negative()
+    fn is_negative_raw(raw: Decimal) -> bool {
+        !raw.is_zero() && raw.is_sign_negative()
     }
-    /// Returns `-1`, `0`, or `1`.
-    pub fn signum(self) -> i8 {
-        if self.raw.is_zero() {
+    fn signum_raw(raw: Decimal) -> i8 {
+        if raw.is_zero() {
             0
-        } else if self.raw.is_sign_negative() {
+        } else if raw.is_sign_negative() {
             -1
         } else {
             1
         }
     }
-    #[must_use]
-    /// # Errors
-    ///
-    /// Never returns `Err`.
-    pub fn checked_abs(self) -> Result<Self, MoneyError> {
-        Ok(Self::new_raw(self.raw.abs()))
-    }
-    #[inline]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product does not fit or is not exact for the given [`Round`].
-    pub fn checked_mul<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
-    where
-        S: ScalarFor<Dec>,
-    {
-        S::mul(self.raw, scalar, round).map(Self::new_raw)
-    }
-    #[inline]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero, [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`], and [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_div<S>(self, scalar: S, round: Round) -> Result<Self, MoneyError>
-    where
-        S: ScalarFor<Dec>,
-    {
-        S::div(self.raw, scalar, round).map(Self::new_raw)
+    fn checked_abs_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
+        Ok(raw.abs())
     }
 }
 
@@ -222,143 +175,6 @@ impl<'a> AnyMoney<'a, Dec> {
         AmountDisplay(self)
     }
 
-    fn same(lhs: crate::currency::Currency<'a>, rhs: crate::currency::Currency<'_>) -> Result<(), MoneyError> {
-        if lhs == rhs {
-            Ok(())
-        } else {
-            Err(MoneyError::CurrencyMismatch)
-        }
-    }
-    /// Negation never fails for [`Dec`](crate::Dec).
-    ///
-    /// # Errors
-    ///
-    /// Never returns `Err`.
-    pub fn checked_neg(self) -> Result<Self, MoneyError> {
-        Ok(Self {
-            currency: self.currency,
-            raw: -self.raw,
-        })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
-    /// [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_add(self, rhs: AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
-        Self::same(self.currency, rhs.currency)?;
-        self.raw
-            .checked_add(rhs.raw)
-            .map(|raw| Self {
-                currency: self.currency,
-                raw,
-            })
-            .ok_or(MoneyError::Overflow)
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
-    /// [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_sub(self, rhs: AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
-        Self::same(self.currency, rhs.currency)?;
-        self.raw
-            .checked_sub(rhs.raw)
-            .map(|raw| Self {
-                currency: self.currency,
-                raw,
-            })
-            .ok_or(MoneyError::Overflow)
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
-    /// does not fit or is not exact for the given [`Round`].
-    pub fn checked_mul<S: ScalarFor<Dec>>(
-        self,
-        scalar: S,
-        round: Round,
-    ) -> Result<Self, MoneyError> {
-        S::mul(self.raw, scalar, round).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
-    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
-    /// and [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_div<S: ScalarFor<Dec>>(
-        self,
-        scalar: S,
-        round: Round,
-    ) -> Result<Self, MoneyError> {
-        S::div(self.raw, scalar, round).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
-    }
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
-    /// [`MoneyError::DivisionByZero`] when the divisor is zero.
-    pub fn checked_rem(self, rhs: AnyMoney<'_, Dec>) -> Result<Self, MoneyError> {
-        Self::same(self.currency, rhs.currency)?;
-        rem_dec(self.raw, rhs.raw).map(|raw| Self {
-            currency: self.currency,
-            raw,
-        })
-    }
-
-    /// True when the decimal value is zero.
-    pub fn is_zero(self) -> bool {
-        self.raw.is_zero()
-    }
-    /// True when the decimal value is positive.
-    pub fn is_positive(self) -> bool {
-        !self.raw.is_zero() && !self.raw.is_sign_negative()
-    }
-    /// True when the decimal value is negative.
-    pub fn is_negative(self) -> bool {
-        !self.raw.is_zero() && self.raw.is_sign_negative()
-    }
-    /// Returns `-1`, `0`, or `1`.
-    pub fn signum(self) -> i8 {
-        if self.raw.is_zero() {
-            0
-        } else if self.raw.is_sign_negative() {
-            -1
-        } else {
-            1
-        }
-    }
-    /// # Errors
-    ///
-    /// Never returns `Err`.
-    pub fn checked_abs(self) -> Result<Self, MoneyError> {
-        Ok(Self {
-            currency: self.currency,
-            raw: self.raw.abs(),
-        })
-    }
-    /// Every item must match `currency`. An empty iterator is zero in that currency.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
-    /// sum does not fit or a currency differs.
-    pub fn try_sum<'b>(
-        currency: crate::currency::Currency<'a>,
-        iter: impl IntoIterator<Item = AnyMoney<'b, Dec>>,
-    ) -> Result<Self, MoneyError> {
-        let mut acc = Decimal::ZERO;
-        for item in iter {
-            if item.currency != currency {
-                return Err(MoneyError::CurrencyMismatch);
-            }
-            acc = acc.checked_add(item.raw).ok_or(MoneyError::Overflow)?;
-        }
-        Ok(Self { currency, raw: acc })
-    }
 }
 
 impl fmt::Display for AnyMoney<'_, Dec> {
@@ -374,188 +190,30 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Dec>> {
     }
 }
 
-impl<'a> Neg for AnyMoney<'a, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Never panics (same as `checked_neg`).
-    fn neg(self) -> Self {
-        self.checked_neg().expect("decimal negation")
-    }
-}
 
 // `*` is the exact product. It panics when that product's coefficient does not
 // fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
 // digit. Callers who want a rounded result use `checked_mul`.
-impl<'a> Mul<i64> for AnyMoney<'a, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: i64) -> Self {
-        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
-    }
-}
 
-impl<'a> Mul<AnyMoney<'a, Dec>> for i64 {
-    type Output = AnyMoney<'a, Dec>;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: AnyMoney<'a, Dec>) -> AnyMoney<'a, Dec> {
-        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-    }
-}
 
-impl<'a> Mul<Decimal> for AnyMoney<'a, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: Decimal) -> Self {
-        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
-    }
-}
 
-impl<'a> Mul<AnyMoney<'a, Dec>> for Decimal {
-    type Output = AnyMoney<'a, Dec>;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: AnyMoney<'a, Dec>) -> AnyMoney<'a, Dec> {
-        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-    }
-}
 
-impl<'a> MulAssign<i64> for AnyMoney<'a, Dec> {
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
-    fn mul_assign(&mut self, rhs: i64) {
-        *self = *self * rhs;
-    }
-}
 
-impl<'a> MulAssign<Decimal> for AnyMoney<'a, Dec> {
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
-    fn mul_assign(&mut self, rhs: Decimal) {
-        *self = *self * rhs;
-    }
-}
 
-impl<C: CurrencyKind> Add for Money<C, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics on overflow (same as `checked_add`).
-    fn add(self, rhs: Self) -> Self {
-        self.checked_add(rhs).expect("money addition overflowed")
-    }
-}
 
-impl<C: CurrencyKind> Sub for Money<C, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics on overflow (same as `checked_sub`).
-    fn sub(self, rhs: Self) -> Self {
-        self.checked_sub(rhs).expect("money subtraction overflowed")
-    }
-}
 
-impl<C: CurrencyKind> Neg for Money<C, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics on overflow (same as `checked_neg`).
-    fn neg(self) -> Self {
-        self.checked_neg().expect("money negation overflowed")
-    }
-}
 
 // `*` is the exact product. It panics when that product's coefficient does not
 // fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
 // digit. Callers who want a rounded result use `checked_mul`.
-impl<C: CurrencyKind> Mul<i64> for Money<C, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: i64) -> Self {
-        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
-    }
-}
 
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for i64 {
-    type Output = Money<C, Dec>;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-    }
-}
 
-impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec> {
-    type Output = Self;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: Decimal) -> Self {
-        crate::error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
-    }
-}
 
-impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal {
-    type Output = Money<C, Dec>;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-        crate::error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-    }
-}
 
-impl<C: CurrencyKind> AddAssign for Money<C, Dec> {
-    fn add_assign(&mut self, rhs: Self) {
-        *self = *self + rhs;
-    }
-}
 
-impl<C: CurrencyKind> SubAssign for Money<C, Dec> {
-    fn sub_assign(&mut self, rhs: Self) {
-        *self = *self - rhs;
-    }
-}
 
-impl<C: CurrencyKind> MulAssign<i64> for Money<C, Dec> {
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
-    fn mul_assign(&mut self, rhs: i64) {
-        *self = *self * rhs;
-    }
-}
 
-impl<C: CurrencyKind> MulAssign<Decimal> for Money<C, Dec> {
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit (same as [`Mul`]).
-    fn mul_assign(&mut self, rhs: Decimal) {
-        *self = *self * rhs;
-    }
-}
 
-impl<C: StaticCurrency> Sum for Money<C, Dec> {
-    /// # Panics
-    ///
-    /// Panics when any addition in the fold overflows (same as the `+` operator).
-    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
-        iter.fold(Self::new_raw(Decimal::ZERO), |acc, item| acc + item)
-    }
-}
 
 impl<C: StaticCurrency> Money<C, Dec> {
     /// Zero in `C`.
@@ -614,18 +272,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
         AmountDisplay(self)
     }
 
-    /// Empty input is zero in `C`.
-    #[must_use]
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] when the sum does not fit.
-    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
-        let mut acc = Self::new_raw(Decimal::ZERO);
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].

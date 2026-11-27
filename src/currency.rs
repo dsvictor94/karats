@@ -293,7 +293,7 @@ mod tests {
         {
             use alloc::string::ToString;
 
-            use crate::money::AnyMoney;
+            use crate::any_money::AnyMoney;
             use crate::store::Minor;
 
             assert_eq!(

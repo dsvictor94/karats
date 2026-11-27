@@ -1,17 +1,28 @@
-//! Amounts. [`Money`] stores only the raw value. [`AnyMoney`] also stores a [`Currency`].
+//! Amounts. [`Money`] stores only the raw value. [`AnyMoney`](crate::AnyMoney) also stores a [`Currency`].
 //!
-//! Arithmetic, casts, and splitting are inherent methods in each store module.
+//! Arithmetic, casts, and splitting are inherent methods delegated to store capabilities.
 //!
 //! [`Money`]'s [`Display`](core::fmt::Display) is stable (`USD 19.99`). [`Debug`] is
 //! unstable and names the currency marker type.
 
+#![allow(clippy::double_must_use, private_bounds)]
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
+
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::{Hash, Hasher};
+use core::iter::Sum;
 use core::marker::PhantomData;
+use core::ops::{Add, AddAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 
+use crate::any_money::AnyMoney;
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
-use crate::error::MoneyError;
+use crate::error::{self, MoneyError};
+use crate::round::Round;
+use crate::scalar::ScalarFor;
+use crate::store::capability::{CoreArithmetic, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount in currency `C` stored under `R`.
@@ -143,6 +154,305 @@ where
     }
 }
 
+impl<C: CurrencyKind, S> Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+        S::checked_add_raw(self.raw, rhs.raw).map(Self::new_raw)
+    }
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
+        S::checked_sub_raw(self.raw, rhs.raw).map(Self::new_raw)
+    }
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_neg(self) -> Result<Self, MoneyError> {
+        S::checked_neg_raw(self.raw).map(Self::new_raw)
+    }
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero.
+    pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
+        S::checked_rem_raw(self.raw, rhs.raw).map(Self::new_raw)
+    }
+    pub fn is_zero(self) -> bool {
+        S::is_zero_raw(self.raw)
+    }
+    pub fn is_positive(self) -> bool {
+        S::is_positive_raw(self.raw)
+    }
+    pub fn is_negative(self) -> bool {
+        S::is_negative_raw(self.raw)
+    }
+    /// Returns `-1`, `0`, or `1` according to the sign of the stored amount.
+    pub fn signum(self) -> i8 {
+        S::signum_raw(self.raw)
+    }
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the operation does not fit.
+    pub fn checked_abs(self) -> Result<Self, MoneyError> {
+        S::checked_abs_raw(self.raw).map(Self::new_raw)
+    }
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product does not fit or is not exact for the given [`Round`].
+    pub fn checked_mul<Scl>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
+    where
+        Scl: ScalarFor<S>,
+    {
+        Scl::mul(self.raw, scalar, round).map(Self::new_raw)
+    }
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero, [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`], and [`MoneyError::Overflow`] when the result does not fit.
+    pub fn checked_div<Scl>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
+    where
+        Scl: ScalarFor<S>,
+    {
+        Scl::div(self.raw, scalar, round).map(Self::new_raw)
+    }
+}
+
+impl<C: CurrencyKind, S> Money<C, S>
+where
+    S: Store + SplitAllocate,
+{
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
+    pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
+        S::split_array_raw::<N>(self.raw).map(|raw| raw.map(Self::new_raw))
+    }
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
+    pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
+        S::split_into_raw(self.raw, raw_slice_mut(out))
+    }
+    /// Distributes this amount across `out` by largest remainder using `weights`
+    /// (one part per slot; `out.len()` must match `weights.len()`).
+    ///
+    /// On error, `out` may hold a partial or unspecified allocation.
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `weights.len()` does not match `out.len()`.
+    pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
+        S::allocate_into_raw(self.raw, weights, raw_slice_mut(out))
+    }
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        S::split_vec_raw(self.raw, n)
+            .map(|raw| raw.into_iter().map(Self::new_raw).collect())
+    }
+    #[cfg(feature = "alloc")]
+    #[must_use]
+    #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
+    /// [`MoneyError::Overflow`] when allocation does not fit.
+    pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
+        S::allocate_vec_raw(self.raw, weights)
+            .map(|raw| raw.into_iter().map(Self::new_raw).collect())
+    }
+}
+
+impl<C: StaticCurrency, S> Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    /// Empty input is zero in `C`.
+    #[must_use]
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the sum does not fit.
+    pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {
+        let mut acc = Self::new_raw(S::zero_raw());
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
+}
+
+impl<C: CurrencyKind, S> Add for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_add`).
+    fn add(self, rhs: Self) -> Self {
+        self.checked_add(rhs).expect("money addition overflowed")
+    }
+}
+
+impl<C: CurrencyKind, S> Sub for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_sub`).
+    fn sub(self, rhs: Self) -> Self {
+        self.checked_sub(rhs).expect("money subtraction overflowed")
+    }
+}
+
+impl<C: CurrencyKind, S> Neg for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics on overflow (same as `checked_neg`).
+    fn neg(self) -> Self {
+        self.checked_neg().expect("money negation overflowed")
+    }
+}
+
+impl<C: CurrencyKind, S> Mul<i64> for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+    i64: ScalarFor<S>,
+{
+    type Output = Self;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: i64) -> Self {
+        error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+    }
+}
+
+impl<C: CurrencyKind, S> Mul<Money<C, S>> for i64
+where
+    S: Store + CoreArithmetic,
+    i64: ScalarFor<S>,
+{
+    type Output = Money<C, S>;
+    /// # Panics
+    ///
+    /// Panics when the product is not exact or does not fit.
+    fn mul(self, rhs: Money<C, S>) -> Money<C, S> {
+        error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+    }
+}
+
+impl<C: CurrencyKind, S> AddAssign for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    fn add_assign(&mut self, rhs: Self) {
+        *self = self.checked_add(rhs).expect("money addition overflowed");
+    }
+}
+
+impl<C: CurrencyKind, S> SubAssign for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = self.checked_sub(rhs).expect("money subtraction overflowed");
+    }
+}
+
+impl<C: CurrencyKind, S> MulAssign<i64> for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+    i64: ScalarFor<S>,
+{
+    fn mul_assign(&mut self, rhs: i64) {
+        *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
+    }
+}
+
+impl<C: StaticCurrency, S> Sum for Money<C, S>
+where
+    S: Store + CoreArithmetic,
+{
+    /// # Panics
+    ///
+    /// Panics when any addition in the fold overflows (same as the `+` operator).
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::new_raw(S::zero_raw()), |acc, item| acc + item)
+    }
+}
+
+#[cfg(feature = "decimal")]
+mod dec_ops {
+    use super::*;
+    use crate::store::Dec;
+    use rust_decimal::Decimal;
+
+    impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec>
+    where
+        Decimal: ScalarFor<Dec>,
+    {
+        type Output = Money<C, Dec>;
+        /// # Panics
+        ///
+        /// Panics when the product is not exact or does not fit.
+        fn mul(self, rhs: Decimal) -> Self {
+            error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
+        }
+    }
+
+    impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal
+    where
+        Decimal: ScalarFor<Dec>,
+    {
+        type Output = Money<C, Dec>;
+        /// # Panics
+        ///
+        /// Panics when the product is not exact or does not fit.
+        fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
+            error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
+        }
+    }
+
+    impl<C: CurrencyKind> MulAssign<Decimal> for Money<C, Dec>
+    where
+        Decimal: ScalarFor<Dec>,
+    {
+        fn mul_assign(&mut self, rhs: Decimal) {
+            *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
+        }
+    }
+}
+
 /// `Money` is `repr(transparent)` over `R::Raw`, so a slice of amounts is a
 /// slice of raw values.
 pub(crate) fn raw_slice_mut<C: CurrencyKind, R: Store>(slice: &mut [Money<C, R>]) -> &mut [R::Raw] {
@@ -150,83 +460,4 @@ pub(crate) fn raw_slice_mut<C: CurrencyKind, R: Store>(slice: &mut [Money<C, R>]
     // SAFETY: `Money<C, R>` has the same layout as `R::Raw`. The phantom is a
     // ZST and the struct is `repr(transparent)`. The length is unchanged.
     unsafe { core::slice::from_raw_parts_mut(ptr, slice.len()) }
-}
-
-/// An amount plus the [`Currency`] it was denominated in.
-///
-/// There is no `+` operator. A mismatch is a [`MoneyError::CurrencyMismatch`],
-/// which only `Result` can carry.
-///
-/// [`PartialOrd`] compares the raw amount when [`currency`](Self::currency) matches
-/// (same code and scale) and returns `None` on a mismatch. There is no [`Ord`].
-#[derive(Clone, Copy, Debug)]
-pub struct AnyMoney<'a, R: Store = Minor<i64>> {
-    pub(crate) currency: Currency<'a>,
-    pub(crate) raw: R::Raw,
-}
-
-impl<'a, R: Store> AnyMoney<'a, R> {
-    pub fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
-        let _ = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
-        Self { currency, raw }
-    }
-
-    pub fn currency(self) -> Currency<'a> {
-        self.currency
-    }
-
-    pub fn raw(self) -> R::Raw {
-        self.raw
-    }
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currency does not match.
-    pub fn try_into_static<C: StaticCurrency>(self) -> Result<Money<C, R>, MoneyError> {
-        if self.currency != *C::INFO {
-            return Err(MoneyError::CurrencyMismatch);
-        }
-        Ok(Money::from_raw(self.raw))
-    }
-}
-
-impl<R> PartialEq for AnyMoney<'_, R>
-where
-    R: Store,
-    R::Raw: PartialEq,
-{
-    fn eq(&self, other: &Self) -> bool {
-        self.currency == other.currency && self.raw == other.raw
-    }
-}
-
-impl<R> Eq for AnyMoney<'_, R>
-where
-    R: Store,
-    R::Raw: Eq,
-{
-}
-
-impl<R> PartialOrd for AnyMoney<'_, R>
-where
-    R: Store,
-    R::Raw: PartialOrd,
-{
-    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
-        if self.currency != other.currency {
-            return None;
-        }
-        self.raw.partial_cmp(&other.raw)
-    }
-}
-
-impl<R> Hash for AnyMoney<'_, R>
-where
-    R: Store,
-    R::Raw: Hash,
-{
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.currency.hash(state);
-        self.raw.hash(state);
-    }
 }
