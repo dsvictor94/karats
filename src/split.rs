@@ -176,6 +176,7 @@ impl<'a, S: SplitAllocate> Iterator for Allocation<'a, S> {
 
 impl<'a, S: SplitAllocate> ExactSizeIterator for Allocation<'a, S> {}
 
+#[inline]
 fn weight_total(weights: &[u32]) -> Result<u128, MoneyError> {
     if weights.is_empty() {
         return Err(MoneyError::EmptyAllocation);
@@ -194,6 +195,7 @@ fn weight_total(weights: &[u32]) -> Result<u128, MoneyError> {
 }
 
 /// `(raw * num) / den` truncated toward zero; remainder `(|raw| * num) % den`.
+#[inline]
 pub(crate) fn mul_div_rem_i64(raw: i64, num: u32, den: u128) -> Result<(i64, u128), MoneyError> {
     let neg = raw < 0;
     let abs = raw.unsigned_abs();
@@ -206,6 +208,7 @@ pub(crate) fn mul_div_rem_i64(raw: i64, num: u32, den: u128) -> Result<(i64, u12
 }
 
 /// `(raw * num) / den` truncated toward zero; remainder `(|raw| * num) % den`.
+#[inline]
 pub(crate) fn mul_div_rem_i128(
     raw: i128,
     num: u32,
@@ -219,6 +222,15 @@ pub(crate) fn mul_div_rem_i128(
         let base = fit_i128_u128(neg, base_mag)?;
         return Ok((base, rem));
     }
+    mul_div_rem_i128_weighted(neg, abs, num, den)
+}
+
+fn mul_div_rem_i128_weighted(
+    neg: bool,
+    abs: u128,
+    num: u32,
+    den: u128,
+) -> Result<(i128, u128), MoneyError> {
     let prod = U256::from_u128(abs).mul_u128(u128::from(num))?;
     let (quot, rem) = prod.div_rem_u128(den)?;
     if quot.hi != 0 {
