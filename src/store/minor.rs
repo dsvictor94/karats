@@ -9,7 +9,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::capability::{CoreArithmetic, SplitAllocate, ZeroRaw};
+use super::capability::{CoreArithmetic, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Fixed, Store};
 use crate::split;
@@ -58,6 +58,9 @@ pub(crate) fn rem_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
 }
 
 impl CoreArithmetic for Minor<i64> {
+    fn zero_raw() -> i64 {
+        0
+    }
     fn checked_add_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
@@ -88,6 +91,9 @@ impl CoreArithmetic for Minor<i64> {
 }
 
 impl CoreArithmetic for Minor<i128> {
+    fn zero_raw() -> i128 {
+        0
+    }
     fn checked_add_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
@@ -196,18 +202,6 @@ impl SplitAllocate for Minor<i128> {
         let mut out = alloc::vec![0; weights.len()];
         split::allocate_i128(raw, weights, &mut out)?;
         Ok(out)
-    }
-}
-
-impl ZeroRaw for Minor<i64> {
-    fn zero_raw() -> i64 {
-        0
-    }
-}
-
-impl ZeroRaw for Minor<i128> {
-    fn zero_raw() -> i128 {
-        0
     }
 }
 

@@ -22,7 +22,7 @@ use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::{self, MoneyError};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
-use crate::store::capability::{CoreArithmetic, SplitAllocate, ZeroRaw};
+use crate::store::capability::{CoreArithmetic, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount in currency `C` stored under `R`.
@@ -288,7 +288,7 @@ where
 
 impl<C: StaticCurrency, S> Money<C, S>
 where
-    S: Store + CoreArithmetic + ZeroRaw,
+    S: Store + CoreArithmetic,
 {
     /// Empty input is zero in `C`.
     #[must_use]
@@ -401,7 +401,7 @@ where
 
 impl<C: StaticCurrency, S> Sum for Money<C, S>
 where
-    S: Store + CoreArithmetic + ZeroRaw,
+    S: Store + CoreArithmetic,
 {
     /// # Panics
     ///

@@ -8,7 +8,7 @@
 use core::fmt;
 use core::str::FromStr;
 
-use super::capability::{CoreArithmetic, ZeroRaw};
+use super::capability::CoreArithmetic;
 use super::Store;
 use super::sealed::Sealed;
 use crate::currency::StaticCurrency;
@@ -49,6 +49,9 @@ fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
 }
 
 impl CoreArithmetic for Dec {
+    fn zero_raw() -> Decimal {
+        Decimal::ZERO
+    }
     fn checked_add_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
         lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
     }
@@ -81,12 +84,6 @@ impl CoreArithmetic for Dec {
     }
     fn checked_abs_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
         Ok(raw.abs())
-    }
-}
-
-impl ZeroRaw for Dec {
-    fn zero_raw() -> Decimal {
-        Decimal::ZERO
     }
 }
 

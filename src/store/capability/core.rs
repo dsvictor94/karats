@@ -1,8 +1,9 @@
 use crate::error::MoneyError;
 use crate::store::Store;
 
-/// Checked arithmetic and sign queries on a store's raw representation.
+/// Checked arithmetic, sign queries, and the zero raw value for a store.
 pub(crate) trait CoreArithmetic: Store {
+    fn zero_raw() -> Self::Raw;
     fn checked_add_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Self::Raw, MoneyError>;
     fn checked_sub_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Self::Raw, MoneyError>;
     fn checked_neg_raw(raw: Self::Raw) -> Result<Self::Raw, MoneyError>;

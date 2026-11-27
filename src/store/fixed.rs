@@ -9,7 +9,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::capability::{CoreArithmetic, SplitAllocate, ZeroRaw};
+use super::capability::{CoreArithmetic, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Minor, Store};
 use crate::split;
@@ -59,6 +59,9 @@ impl<const SCALE: u8> Store for Fixed<i128, SCALE> {
 }
 
 impl<const SCALE: u8> CoreArithmetic for Fixed<i64, SCALE> {
+    fn zero_raw() -> i64 {
+        0
+    }
     fn checked_add_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
         Minor::<i64>::checked_add_raw(lhs, rhs)
     }
@@ -89,6 +92,9 @@ impl<const SCALE: u8> CoreArithmetic for Fixed<i64, SCALE> {
 }
 
 impl<const SCALE: u8> CoreArithmetic for Fixed<i128, SCALE> {
+    fn zero_raw() -> i128 {
+        0
+    }
     fn checked_add_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
         Minor::<i128>::checked_add_raw(lhs, rhs)
     }
@@ -185,18 +191,6 @@ impl<const SCALE: u8> SplitAllocate for Fixed<i128, SCALE> {
     #[cfg(feature = "alloc")]
     fn allocate_vec_raw(raw: i128, weights: &[u32]) -> Result<alloc::vec::Vec<i128>, MoneyError> {
         Minor::<i128>::allocate_vec_raw(raw, weights)
-    }
-}
-
-impl<const SCALE: u8> ZeroRaw for Fixed<i64, SCALE> {
-    fn zero_raw() -> i64 {
-        0
-    }
-}
-
-impl<const SCALE: u8> ZeroRaw for Fixed<i128, SCALE> {
-    fn zero_raw() -> i128 {
-        0
     }
 }
 

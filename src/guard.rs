@@ -13,7 +13,7 @@ use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::any_money::AnyMoney;
 use crate::money::Money;
-use crate::store::capability::{CoreArithmetic, ZeroRaw};
+use crate::store::capability::CoreArithmetic;
 use crate::round::Round;
 #[cfg(feature = "decimal")]
 use crate::store::Dec;
@@ -775,19 +775,13 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
 
 impl<'id, S> CurrencyGuard<'id, '_, S>
 where
-    S: Store + ZeroRaw,
+    S: Store + CoreArithmetic,
 {
     #[must_use]
     pub fn zero(&self) -> Money<BrandedCurrency<'id>, S> {
         let _ = self;
         Money::new_raw(S::zero_raw())
     }
-}
-
-impl<'id, S> CurrencyGuard<'id, '_, S>
-where
-    S: Store + CoreArithmetic + ZeroRaw,
-{
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when any checked addition fails.

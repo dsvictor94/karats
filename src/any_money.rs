@@ -16,7 +16,7 @@ use crate::error::{self, MoneyError};
 use crate::money::Money;
 use crate::round::Round;
 use crate::scalar::ScalarFor;
-use crate::store::capability::{CoreArithmetic, SplitAllocate, ZeroRaw};
+use crate::store::capability::{CoreArithmetic, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount plus the [`Currency`] it was denominated in.
@@ -283,7 +283,7 @@ where
 
 impl<'a, S> AnyMoney<'a, S>
 where
-    S: Store + CoreArithmetic + ZeroRaw,
+    S: Store + CoreArithmetic,
 {
     /// Every item must match `currency`. An empty iterator is zero in that currency.
     #[must_use]
