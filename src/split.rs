@@ -11,7 +11,7 @@
 use core::marker::PhantomData;
 
 use crate::error::MoneyError;
-use crate::store::capability::SplitAllocate;
+use crate::store::SplitAllocate;
 use crate::wide::U256;
 use crate::wide::{fit_i64_u64, fit_i128_u128};
 

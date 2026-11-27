@@ -22,7 +22,7 @@ use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::{self, MoneyError};
 use crate::round::Round;
 use crate::scalar::ScalarFor;
-use crate::store::capability::{CoreArithmetic, SplitAllocate};
+use crate::store::{CoreArithmetic, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount in currency `C` stored under `R`.

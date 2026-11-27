@@ -13,7 +13,7 @@ use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::any_money::AnyMoney;
 use crate::money::Money;
-use crate::store::capability::CoreArithmetic;
+use crate::store::CoreArithmetic;
 use crate::round::Round;
 #[cfg(feature = "decimal")]
 use crate::store::Dec;
