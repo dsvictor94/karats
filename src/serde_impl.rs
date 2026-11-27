@@ -18,9 +18,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
-use crate::format;
+use crate::text;
 use crate::any_money::AnyMoney;
 use crate::money::Money;
+#[cfg(feature = "decimal")]
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
 
@@ -55,11 +56,11 @@ fn require_static<C: StaticCurrency, E: de::Error>(found: &Currency<'static>) ->
 }
 
 fn strict_i64<E: de::Error>(text: &str, scale: u32) -> Result<i64, E> {
-    format::parse_strict_i64(text, scale).map_err(money_error)
+    text::parse_strict_i64(text, scale).map_err(money_error)
 }
 
 fn strict_i128<E: de::Error>(text: &str, scale: u32) -> Result<i128, E> {
-    format::parse_strict_i128(text, scale).map_err(money_error)
+    text::parse_strict_i128(text, scale).map_err(money_error)
 }
 
 impl<C: StaticCurrency> Serialize for Money<C, Minor<i64>> {
@@ -225,5 +226,5 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
 
 #[cfg(feature = "decimal")]
 fn parse_decimal(text: &str) -> Result<Decimal, MoneyError> {
-    crate::scalar::parse_decimal_text(text, Round::Unnecessary)
+    crate::math::dec::parse_decimal_text(text, Round::Unnecessary)
 }

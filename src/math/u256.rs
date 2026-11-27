@@ -1,16 +1,11 @@
 //! 256-bit helpers for multiply-then-divide. Not part of the public API.
-//!
-//! Several helpers are only reached from the `decimal` feature paths; without
-//! that feature they are unused on purpose.
-
-#![cfg_attr(not(feature = "decimal"), allow(dead_code))]
 
 use crate::error::MoneyError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(crate) struct U256 {
-    pub(crate) hi: u128,
-    pub(crate) lo: u128,
+    hi: u128,
+    lo: u128,
 }
 
 impl U256 {
@@ -20,15 +15,25 @@ impl U256 {
         Self { hi: 0, lo }
     }
 
+    pub(crate) const fn hi(self) -> u128 {
+        self.hi
+    }
+
+    pub(crate) const fn lo(self) -> u128 {
+        self.lo
+    }
+
+    #[cfg(feature = "decimal")]
     pub(crate) const fn is_zero(self) -> bool {
         self.hi == 0 && self.lo == 0
     }
 
+    #[cfg(feature = "decimal")]
     pub(crate) const fn is_odd(self) -> bool {
         self.lo & 1 == 1
     }
 
-    pub(crate) const fn bit(self, i: u32) -> bool {
+    const fn bit(self, i: u32) -> bool {
         if i < 128 {
             (self.lo >> i) & 1 == 1
         } else {
@@ -44,6 +49,7 @@ impl U256 {
         }
     }
 
+    #[cfg(feature = "decimal")]
     pub(crate) fn checked_add_u128(self, x: u128) -> Result<Self, MoneyError> {
         let (lo, carry) = self.lo.overflowing_add(x);
         let (hi, overflow) = self.hi.overflowing_add(u128::from(carry));
@@ -60,7 +66,7 @@ impl U256 {
     /// only when that product's top 128 bits are zero and adding `lo * rhs`
     /// does not spill past bit 256.
     pub(crate) fn mul_u128(self, rhs: u128) -> Result<Self, MoneyError> {
-        if rhs == 0 || self.is_zero() {
+        if rhs == 0 || (self.hi == 0 && self.lo == 0) {
             return Ok(Self::ZERO);
         }
         let lo_prod = mul_u128(self.lo, rhs);
@@ -68,14 +74,17 @@ impl U256 {
             return Ok(lo_prod);
         }
         let hi_prod = mul_u128(self.hi, rhs);
-        if hi_prod.hi != 0 {
+        if hi_prod.hi() != 0 {
             return Err(MoneyError::Overflow);
         }
         let hi = hi_prod
-            .lo
-            .checked_add(lo_prod.hi)
+            .lo()
+            .checked_add(lo_prod.hi())
             .ok_or(MoneyError::Overflow)?;
-        Ok(Self { hi, lo: lo_prod.lo })
+        Ok(Self {
+            hi,
+            lo: lo_prod.lo(),
+        })
     }
 
     pub(crate) fn div_rem_u128(self, d: u128) -> Result<(Self, u128), MoneyError> {
@@ -105,6 +114,7 @@ impl U256 {
         Ok((q, r))
     }
 
+    #[cfg(feature = "decimal")]
     fn bit_len(self) -> u32 {
         if self.hi != 0 {
             256 - self.hi.leading_zeros()
@@ -114,6 +124,7 @@ impl U256 {
     }
 
     /// Shift left by one and set the low bit. `None` when the high bit was set.
+    #[cfg(feature = "decimal")]
     pub(crate) fn shl1_add(self, bit: u128) -> Option<Self> {
         if self.hi >> 127 != 0 {
             return None;
@@ -125,6 +136,7 @@ impl U256 {
     }
 
     /// `self - rhs`. `self` must be at least `rhs`.
+    #[cfg(feature = "decimal")]
     pub(crate) fn sub(self, rhs: Self) -> Self {
         let (lo, borrow) = self.lo.overflowing_sub(rhs.lo);
         let (hi, b2) = self.hi.overflowing_sub(rhs.hi);
@@ -134,6 +146,7 @@ impl U256 {
     }
 
     /// Truncating division. The remainder is always `< d`.
+    #[cfg(feature = "decimal")]
     pub(crate) fn div_rem(self, d: Self) -> Result<(Self, Self), MoneyError> {
         if d.is_zero() {
             return Err(MoneyError::DivisionByZero);
@@ -179,15 +192,6 @@ pub(crate) fn mul_u128(a: u128, b: u128) -> U256 {
     U256 { hi, lo }
 }
 
-pub(crate) fn gcd_u128(mut a: u128, mut b: u128) -> u128 {
-    while b != 0 {
-        let r = a % b;
-        a = b;
-        b = r;
-    }
-    a
-}
-
 #[inline]
 pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
     if mag == 0 {
@@ -228,6 +232,7 @@ pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
 
 /// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`. Used when an `i64` magnitude
 /// times a `u128` factor may exceed 128 bits but not 192.
+#[cfg(feature = "decimal")]
 pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
     let b_lo = b as u64;
     let b_hi = (b >> 64) as u64;
@@ -241,6 +246,7 @@ pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
 
 /// Divide `hi * 2^64 + lo` by `den`. The dividend is at most 192 bits.
 /// `None` means the quotient does not fit in `u128`.
+#[cfg(feature = "decimal")]
 pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128) {
     if hi == 0 {
         let n = u128::from(lo);
@@ -267,6 +273,7 @@ pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128)
 }
 
 /// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
+#[cfg(feature = "decimal")]
 fn div_mod_u128_lt(hi: u128, lo: u64, den: u128) -> (u64, u128) {
     let mut low = 0u64;
     let mut high = u64::MAX;
@@ -325,6 +332,7 @@ mod tests {
         assert_eq!(r, 0);
     }
 
+    #[cfg(feature = "decimal")]
     #[test]
     fn div_rem_wide_divisor() {
         let n = mul_u128(10u128.pow(30), 10u128.pow(20));
@@ -339,7 +347,7 @@ mod tests {
         assert_eq!(r, U256::from_u128(7));
 
         let (q, r) = n.div_rem(U256::from_u128(3)).unwrap();
-        assert!(r.hi == 0 && r.lo < 3);
-        assert_eq!(q.mul_u128(3).unwrap().checked_add_u128(r.lo).unwrap(), n);
+        assert!(r.hi() == 0 && r.lo() < 3);
+        assert_eq!(q.mul_u128(3).unwrap().checked_add_u128(r.lo()).unwrap(), n);
     }
 }

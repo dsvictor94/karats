@@ -427,7 +427,7 @@ impl<C: CurrencyKind, S: Store> Money<C, S> {
 
 `Round` on an `i64` multiply of `Minor` or `Fixed` is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. On `Dec` the same multiply can reduce the scale and round once; see above. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
-Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Decimal` on `Minor` and `Fixed` uses mantissa and `10^scale`, then one `finish_*` call onto that store's coefficient. `Dec` multiplies and divides in wide integers and rounds once from the exact rational; it does not call `rust_decimal`'s `checked_mul` / `checked_div`. `Dec` add/sub/rem still call `rust_decimal`'s by-value `checked_add` / `checked_sub` / `checked_rem`. `round` holds only the [`Round`] policy and bump/finish helpers; wide integer helpers live in `wide`. No bigint crate in the library build. Dev tests may use `num-bigint` as a rounding oracle.
+Scalar mul/div is specialized per store/scalar pair. Integer×`i64` uses native `checked_mul` / `checked_div` plus remainder for rounding. `Decimal` on `Minor` and `Fixed` uses mantissa and `10^scale`, then one `finish_*` call onto that store's coefficient. `Dec` multiplies and divides in wide integers and rounds once from the exact rational; it does not call `rust_decimal`'s `checked_mul` / `checked_div`. `Dec` add/sub/rem still call `rust_decimal`'s by-value `checked_add` / `checked_sub` / `checked_rem`. `round` holds only the [`Round`] policy and `half_u128` / `should_bump`; finish and wide integer helpers live in `math`. No bigint crate in the library build. Dev tests may use `num-bigint` as a rounding oracle.
 
 ## Money with money
 
@@ -635,16 +635,20 @@ src/
   store/
     minor.rs
     fixed.rs
-    decimal.rs      feature = "decimal"
+    dec.rs          feature = "decimal"
+    split.rs        largest-remainder split and allocate
   round.rs
-  scalar.rs         shared raw i64/Decimal scaling helpers
+  math/
+    mod.rs          fit_i64_u64, fit_i128_u128, gcd_u128 (decimal)
+    pow10.rs
+    u256.rs
+    div.rs          finish_* (decimal), div_i64_i64, div_i128_i64
+    rescale.rs
+    dec.rs          feature = "decimal"; Dec × scalar raw arithmetic
+    mantissa.rs     feature = "decimal"; integer stores × Decimal
+  text.rs           parse and display amount strings
   store/*.rs        ScaleBy and ExactScaleBy per store/scalar pair
-  split.rs
   error.rs
-  format.rs
-  pow10.rs
-  wide.rs
-  cast.rs
   rate.rs           phase 6, not implemented
 ```
 

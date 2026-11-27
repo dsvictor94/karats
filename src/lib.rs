@@ -70,7 +70,6 @@ extern crate alloc;
 extern crate std;
 
 mod amount_display;
-mod cast;
 mod currency;
 
 #[doc(hidden)]
@@ -78,16 +77,13 @@ pub mod currency_sealed {
     pub use crate::currency::sealed::Sealed;
 }
 mod error;
-mod format;
 mod any_money;
 mod guard;
+mod math;
+mod text;
 mod money;
-mod pow10;
 mod round;
-mod scalar;
-mod split;
 mod store;
-mod wide;
 
 #[cfg(feature = "iso")]
 pub mod iso;

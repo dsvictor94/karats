@@ -8,14 +8,16 @@
 pub(crate) mod fixed;
 pub(crate) mod minor;
 
+pub(crate) mod split;
+
 #[cfg(feature = "decimal")]
-pub(crate) mod decimal;
+pub(crate) mod dec;
 
 pub use fixed::Fixed;
 pub use minor::Minor;
 
 #[cfg(feature = "decimal")]
-pub use decimal::Dec;
+pub use dec::Dec;
 
 pub(crate) mod sealed {
     pub trait Sealed {

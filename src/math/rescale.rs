@@ -2,8 +2,10 @@
 //! Widening is exact or [`MoneyError::Overflow`]. Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::pow10::{pow10_i64, pow10_i128, pow10_u64};
+use crate::math::div::{div_i128_by_u128, div_i64_i64};
+use crate::math::pow10::{pow10_i64, pow10_i128, pow10_u64};
 use crate::round::{self, Half, Round};
+
 /// Change scale by an exact power of ten. The result has to fit in `i64`.
 pub(crate) fn rescale_i64(value: i64, from: u32, to: u32, round: Round) -> Result<i64, MoneyError> {
     if from == to || value == 0 {
@@ -15,7 +17,7 @@ pub(crate) fn rescale_i64(value: i64, from: u32, to: u32, round: Round) -> Resul
     }
     let exp = from - to;
     if let Some(factor) = pow10_i64(exp) {
-        return div_i64_native(value, factor, round);
+        return div_i64_i64(value, factor, round);
     }
     // Every `|i64|` is strictly less than `10^19`, so the quotient is 0.
     let neg = value < 0;
@@ -80,48 +82,10 @@ pub(crate) fn rescale_i64_to_i128(
     Ok(i128::from(rescale_i64(value, from, to, round)?))
 }
 
-/// Native toward-zero `i64` division, then one rounding decision.
-pub(crate) fn div_i64_native(a: i64, b: i64, round: Round) -> Result<i64, MoneyError> {
-    if b == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    let quot = a.checked_div(b).ok_or(MoneyError::Overflow)?;
-    let rem = a % b;
-    if rem == 0 {
-        return Ok(quot);
-    }
-    let neg = (a < 0) ^ (b < 0);
-    let bump = round::should_bump(
-        (quot & 1) != 0,
-        neg,
-        round,
-        round::half_u128(u128::from(rem.unsigned_abs()), u128::from(b.unsigned_abs())),
-    )?;
-    if !bump {
-        return Ok(quot);
-    }
-    if neg {
-        quot.checked_sub(1).ok_or(MoneyError::Overflow)
-    } else {
-        quot.checked_add(1).ok_or(MoneyError::Overflow)
-    }
-}
-
-/// Divide an `i128` by a positive `u128` magnitude with one rounding.
-pub(crate) fn div_i128_by_u128(a: i128, den: u128, round: Round) -> Result<i128, MoneyError> {
-    if den == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    let neg = a < 0;
-    let mag = a.unsigned_abs();
-    round::finish_i128(neg, mag / den, mag % den, den, round)
-}
-
-/// `round(mag * 10^exp / den)` into an `i128`.
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pow10::pow10_i128;
+    use crate::math::pow10::pow10_i128;
 
     #[test]
     fn rescale_stays_on_the_native_width() {
@@ -165,22 +129,6 @@ mod tests {
         assert_eq!(
             rescale_i64_to_i128(i64::MAX, 0, 19, Round::Unnecessary).unwrap(),
             i128::from(i64::MAX) * pow10_i128(19).unwrap()
-        );
-    }
-
-    #[test]
-    fn native_i64_division_handles_min() {
-        assert_eq!(
-            div_i64_native(i64::MIN, -1, Round::Down),
-            Err(MoneyError::Overflow)
-        );
-        assert_eq!(
-            div_i64_native(i64::MIN, 2, Round::Down).unwrap(),
-            i64::MIN / 2
-        );
-        assert_eq!(
-            div_i128_by_u128(i128::MIN, 2, Round::Down).unwrap(),
-            i128::MIN / 2
         );
     }
 }

@@ -223,7 +223,7 @@ where
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
         let currency = self.currency;
-        let mut parts = crate::split::SplitParts::<S>::new(self.raw, N)?;
+        let mut parts = crate::store::split::SplitParts::<S>::new(self.raw, N)?;
         Ok(core::array::from_fn(|_| Self {
             currency,
             raw: parts.next().expect("exact size iterator"),
@@ -236,7 +236,7 @@ where
     /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
         let currency = self.currency;
-        let parts = crate::split::SplitParts::<S>::new(self.raw, out.len())?;
+        let parts = crate::store::split::SplitParts::<S>::new(self.raw, out.len())?;
         for (slot, raw) in out.iter_mut().zip(parts) {
             *slot = Self { currency, raw };
         }
@@ -262,7 +262,7 @@ where
             "allocate_into: weights.len() must match out.len()"
         );
         let currency = self.currency;
-        let parts = crate::split::Allocation::<S>::new(self.raw, weights)?;
+        let parts = crate::store::split::Allocation::<S>::new(self.raw, weights)?;
         for (slot, raw) in out.iter_mut().zip(parts) {
             *slot = Self { currency, raw };
         }
@@ -277,7 +277,7 @@ where
     /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
-        Ok(crate::split::SplitParts::<S>::new(self.raw, n)?
+        Ok(crate::store::split::SplitParts::<S>::new(self.raw, n)?
             .map(|raw| Self { currency, raw })
             .collect())
     }
@@ -292,7 +292,7 @@ where
     /// [`MoneyError::Overflow`] when allocation does not fit.
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
-        Ok(crate::split::Allocation::<S>::new(self.raw, weights)?
+        Ok(crate::store::split::Allocation::<S>::new(self.raw, weights)?
             .map(|raw| Self { currency, raw })
             .collect())
     }
