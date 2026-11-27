@@ -386,21 +386,23 @@ Integer implementation rule, so the modes do not drift: fold the scalar's sign i
 
 ## Scalars
 
-One sealed trait, implemented for each pair of scalar and store. Callers do not implement it in v1.
+One sealed store capability, parameterized by scalar type. Callers do not implement it in v1.
 
 ```rust
-pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
-    fn mul(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
-    fn div(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
+pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
+    fn checked_mul_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
+    fn checked_div_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
 }
 ```
 
-`ScalarFor` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store. Multiplication and division are separate associated functions (no `self` receiver, no boolean operation switch): `<S as ScalarFor<R>>::mul(raw, scalar, round)` and `::div(...)`. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, and a `Decimal` reads its mantissa and scale.
+`ScaleBy` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store while each store implements scaling on its own raw type. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, and a `Decimal` reads its mantissa and scale.
 
 ```rust
-impl<C: CurrencyKind, R: Store> Money<C, R> {
-    pub fn checked_mul<S: ScalarFor<R>>(self, scalar: S, round: Round) -> Result<Self, MoneyError>;
-    pub fn checked_div<S: ScalarFor<R>>(self, scalar: S, round: Round) -> Result<Self, MoneyError>;
+impl<C: CurrencyKind, S: Store> Money<C, S> {
+    pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
+    where S: ScaleBy<Scl>;
+    pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
+    where S: ScaleBy<Scl>;
 }
 ```
 
@@ -411,7 +413,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 | `i64` | Exact on `Minor` and `Fixed`, or `Overflow`. On `Dec`, exact at the same scale while the coefficient fits in 96 bits; otherwise one rounding (see `Dec`) | Always takes `Round` | `3 * price` and `price * 3` via `Mul`. Other integer widths are not scalars. |
 | `rust_decimal::Decimal` | Takes `Round` on `Minor` / `Fixed` / `Dec` | Takes `Round` | Feature `decimal`. `Dec` is a store marker, not a scalar. On `Dec` the product scale is the sum of the scales while that result fits. |
 
-`f64` does not implement `ScalarFor`. There is no approximate float scalar.
+`f64` is not a supported scalar. There is no approximate float scalar.
 
 `Percent` is not a type, and neither is a basis-point newtype. Under the `decimal` feature, `Decimal::new(875, 4)` is 8.75%. The same rate as an allocation is the weight pair `[875, 9125]`. A percent literal cannot say whether `8` means 8% or 8.5%.
 
@@ -629,7 +631,8 @@ src/
     fixed.rs
     decimal.rs      feature = "decimal"
   round.rs
-  scalar.rs         ScalarFor + direct i64/Decimal mul/div impls
+  scalar.rs         shared raw i64/Decimal scaling helpers
+  store/*.rs        ScaleBy<i64> and (decimal) ScaleBy<Decimal> per store
   split.rs
   error.rs
   format.rs
@@ -659,7 +662,7 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **0. Layout and minor units.** `Currency` (code and scale only), `StaticCurrency`, `BrandedCurrency`, `CurrencyGuard::bind` on `karats::generativity::make_guard!`, `Money`, `AnyMoney`, `define_currency!(Usd, "USD", 2)`, `Minor<i64>`, `Minor<i128>`. `from_minor` and `zero` for static markers. The same constructors for a brand exist only on the guard. `Money::raw()` exposes the store value (`i64`, `i128`, or `Decimal`); `Currency::scale()` is the decimal places. `scale` is not named `minor_units` anywhere in the public API. `try_into_static`, `try_adopt`, `try_brand`. `AnyMoney::checked_neg`, `checked_add`, and `checked_sub`. Compile-fail tests: `Usd` plus `Eur`, two different brands added, `Minor<i64>` plus `Minor<i128>`, `BrandedCurrency` constructed outside the guard. Const assertions: `size_of::<Usd>() == 0`, `size_of::<Money<Usd, Minor<i64>>>()` and `size_of::<Money<BrandedCurrency, Minor<i64>>>()` equal `size_of::<i64>()`, `Money` is `transparent`. `Usd::INFO.scale() == 2`. `Currency::find("usd")` is that same entry. `Currency::find("NOPE")` is `InvalidCurrency`. `AnyMoney` add of USD and EUR, and `try_adopt` across those codes, return `CurrencyMismatch`. Overflow at `i64::MAX`. The default container is `i64`. `i32` cents stop near $21,474,836.47.
 
-**1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScalarFor` for `i64`. `checked_div`, `checked_mul`, strict `Mul` on both sides (`3 * price`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
+**1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScaleBy<i64>`. `checked_div`, `checked_mul`, strict `Mul` on both sides (`3 * price`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
 
 **2. Not in this crate.** An exact rational store and a ratio scalar were removed. There is no `Dense`, no `ratio()`, and no money÷money `checked_ratio`. `checked_rem` stays on the integer and decimal stores.
 
@@ -669,7 +672,7 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **5. Optional decimal store and scalar.** `Dec` as a store. `rust_decimal::Decimal` as a scalar under the same feature. `Mul` for `i64` and for `Decimal` on `Dec` panics unless the product is exact. A `Decimal` scalar on `Minor` / `Fixed` rounds onto that lattice through `checked_mul`. On `Dec`, mul and div are exact up to 28 decimal places and one rounding with the caller's mode after that.
 
-**6. Rates.** `Rate<A, B>::convert` for `Minor`, using the same per-scalar multiply-then-round as `ScalarFor` (there is no shared `mul_div_round`).
+**6. Rates.** `Rate<A, B>::convert` for `Minor`, using the same per-scalar multiply-then-round as `ScaleBy` (there is no shared `mul_div_round`).
 
 ## Testing
 

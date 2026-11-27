@@ -21,7 +21,7 @@ use crate::any_money::AnyMoney;
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::{self, MoneyError};
 use crate::round::Round;
-use crate::scalar::ScalarFor;
+use crate::store::ScaleBy;
 use crate::store::{CoreArithmetic, SplitAllocate};
 use crate::store::{Minor, Store};
 
@@ -212,9 +212,10 @@ where
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product does not fit or is not exact for the given [`Round`].
     pub fn checked_mul<Scl>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
-        Scl: ScalarFor<S>,
+        Scl: Copy,
+        S: ScaleBy<Scl>,
     {
-        Scl::mul(self.raw, scalar, round).map(Self::new_raw)
+        S::checked_mul_raw(self.raw, scalar, round).map(Self::new_raw)
     }
     #[must_use]
     /// # Errors
@@ -222,9 +223,10 @@ where
     /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero, [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`], and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<Scl>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
-        Scl: ScalarFor<S>,
+        Scl: Copy,
+        S: ScaleBy<Scl>,
     {
-        Scl::div(self.raw, scalar, round).map(Self::new_raw)
+        S::checked_div_raw(self.raw, scalar, round).map(Self::new_raw)
     }
 }
 
@@ -366,7 +368,7 @@ where
 impl<C: CurrencyKind, S> Mul<i64> for Money<C, S>
 where
     S: Store + CoreArithmetic,
-    i64: ScalarFor<S>,
+    S: ScaleBy<i64>,
 {
     type Output = Self;
     /// # Panics
@@ -380,7 +382,7 @@ where
 impl<C: CurrencyKind, S> Mul<Money<C, S>> for i64
 where
     S: Store + CoreArithmetic,
-    i64: ScalarFor<S>,
+    S: ScaleBy<i64>,
 {
     type Output = Money<C, S>;
     /// # Panics
@@ -412,7 +414,7 @@ where
 impl<C: CurrencyKind, S> MulAssign<i64> for Money<C, S>
 where
     S: Store + CoreArithmetic,
-    i64: ScalarFor<S>,
+    S: ScaleBy<i64>,
 {
     fn mul_assign(&mut self, rhs: i64) {
         *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
@@ -439,7 +441,7 @@ mod dec_ops {
 
     impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec>
     where
-        Decimal: ScalarFor<Dec>,
+        Dec: ScaleBy<Decimal>,
     {
         type Output = Money<C, Dec>;
         /// # Panics
@@ -452,7 +454,7 @@ mod dec_ops {
 
     impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal
     where
-        Decimal: ScalarFor<Dec>,
+        Dec: ScaleBy<Decimal>,
     {
         type Output = Money<C, Dec>;
         /// # Panics
@@ -465,7 +467,7 @@ mod dec_ops {
 
     impl<C: CurrencyKind> MulAssign<Decimal> for Money<C, Dec>
     where
-        Decimal: ScalarFor<Dec>,
+        Dec: ScaleBy<Decimal>,
     {
         fn mul_assign(&mut self, rhs: Decimal) {
             *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));

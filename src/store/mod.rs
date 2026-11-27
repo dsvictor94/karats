@@ -1,9 +1,9 @@
 //! Storage formats. Users do not implement [`Store`].
 //!
-//! [`CoreArithmetic`] and [`SplitAllocate`] are sealed capability traits over store
-//! raw values. Implementations live on each store module; blanket inherent methods
-//! live on [`Money`](crate::Money), [`AnyMoney`](crate::AnyMoney), and
-//! [`CurrencyGuard`](crate::CurrencyGuard).
+//! [`CoreArithmetic`], [`SplitAllocate`], and [`ScaleBy`] are sealed capability
+//! traits over store raw values. Implementations live on each store module;
+//! blanket inherent methods live on [`Money`](crate::Money), [`AnyMoney`](crate::AnyMoney),
+//! and [`CurrencyGuard`](crate::CurrencyGuard).
 
 pub(crate) mod fixed;
 pub(crate) mod minor;
@@ -24,6 +24,7 @@ pub(crate) mod sealed {
 }
 
 use crate::error::MoneyError;
+use crate::round::Round;
 
 /// Checked arithmetic, sign queries, and the zero raw value for a store.
 pub(crate) trait CoreArithmetic: Store {
@@ -52,4 +53,17 @@ pub(crate) trait SplitAllocate: CoreArithmetic {
 /// How an amount is stored. The raw value is the only word inside [`crate::Money`].
 pub trait Store: Copy + sealed::Sealed {
     type Raw: Copy;
+}
+
+/// Multiply or divide a store's raw amount by a scalar.
+///
+/// Approved scalars are [`i64`] and, with the `decimal` feature,
+/// [`rust_decimal::Decimal`]. Like [`Store`], this trait is sealed so only
+/// karats-provided stores implement it; it may be unsealed later to support
+/// custom scalar types.
+pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
+    #[doc(hidden)]
+    fn checked_mul_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
+    #[doc(hidden)]
+    fn checked_div_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
 }

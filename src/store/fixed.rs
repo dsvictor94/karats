@@ -9,7 +9,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::{CoreArithmetic, SplitAllocate};
+use super::{CoreArithmetic, ScaleBy, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Minor, Store};
 use crate::currency::{CurrencyKind, StaticCurrency};
@@ -18,6 +18,7 @@ use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
 
 use crate::any_money::AnyMoney;
+use crate::cast::div_i64_native;
 use crate::money::Money;
 use crate::round::Round;
 
@@ -164,6 +165,64 @@ impl<const SCALE: u8> SplitAllocate for Fixed<i128, SCALE> {
     #[inline]
     fn one_raw() -> i128 {
         1
+    }
+}
+
+impl<const SCALE: u8> ScaleBy<i64> for Fixed<i64, SCALE> {
+    #[inline]
+    fn checked_mul_raw(raw: i64, scalar: i64, _round: Round) -> Result<i64, MoneyError> {
+        raw.checked_mul(scalar).ok_or(MoneyError::Overflow)
+    }
+    #[inline]
+    fn checked_div_raw(raw: i64, scalar: i64, round: Round) -> Result<i64, MoneyError> {
+        div_i64_native(raw, scalar, round)
+    }
+}
+
+impl<const SCALE: u8> ScaleBy<i64> for Fixed<i128, SCALE> {
+    #[inline]
+    fn checked_mul_raw(raw: i128, scalar: i64, _round: Round) -> Result<i128, MoneyError> {
+        raw.checked_mul(i128::from(scalar)).ok_or(MoneyError::Overflow)
+    }
+    #[inline]
+    fn checked_div_raw(raw: i128, scalar: i64, round: Round) -> Result<i128, MoneyError> {
+        crate::scalar::div_i128_i64(raw, scalar, round)
+    }
+}
+
+#[cfg(feature = "decimal")]
+impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {
+    fn checked_mul_raw(
+        raw: i64,
+        scalar: rust_decimal::Decimal,
+        round: Round,
+    ) -> Result<i64, MoneyError> {
+        crate::scalar::integer_mul_by_decimal(raw, scalar, round)
+    }
+    fn checked_div_raw(
+        raw: i64,
+        scalar: rust_decimal::Decimal,
+        round: Round,
+    ) -> Result<i64, MoneyError> {
+        crate::scalar::integer_div_by_decimal(raw, scalar, round)
+    }
+}
+
+#[cfg(feature = "decimal")]
+impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i128, SCALE> {
+    fn checked_mul_raw(
+        raw: i128,
+        scalar: rust_decimal::Decimal,
+        round: Round,
+    ) -> Result<i128, MoneyError> {
+        crate::scalar::wide_integer_mul_by_decimal(raw, scalar, round)
+    }
+    fn checked_div_raw(
+        raw: i128,
+        scalar: rust_decimal::Decimal,
+        round: Round,
+    ) -> Result<i128, MoneyError> {
+        crate::scalar::wide_integer_div_by_decimal(raw, scalar, round)
     }
 }
 

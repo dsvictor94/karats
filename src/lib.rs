@@ -107,8 +107,7 @@ pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use any_money::AnyMoney;
 pub use money::Money;
 pub use round::Round;
-pub use scalar::ScalarFor;
-pub use store::{Fixed, Minor, Store};
+pub use store::{Fixed, Minor, ScaleBy, Store};
 
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
