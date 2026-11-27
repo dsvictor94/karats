@@ -1,57 +1,21 @@
-//! Scalars that can multiply or divide a store.
+//! Raw scalar arithmetic shared by store [`ScaleBy`](crate::ScaleBy) implementations.
 //!
 //! Approved scalar types are [`i64`] and (behind `decimal`)
-//! [`rust_decimal::Decimal`]. [`ScalarFor`] is the public bound that keeps a
-//! single `checked_mul` / `checked_div` name per store while dispatching
-//! statically to the concrete scalar. Each store/scalar pair has its own
-//! arithmetic: native integer ops for `i64`, and mantissa/scale math for
-//! `Decimal`. There is no intermediate factor enum and no universal mul-div
-//! engine.
+//! [`rust_decimal::Decimal`]. Each store/scalar pair has its own arithmetic:
+//! native integer ops for `i64`, and mantissa/scale math for `Decimal`. There is
+//! no intermediate factor enum and no universal mul-div engine.
 
-use crate::cast::div_i64_native;
 use crate::error::MoneyError;
 use crate::round::{self, Round};
-use crate::store::{Fixed, Minor, Store};
 #[cfg(feature = "decimal")]
 use crate::wide::{self, div_mod_u192, gcd_u128, mul_u64_u128, mul_u128};
-pub(crate) mod sealed {
-    pub trait Sealed {}
-}
-
-/// Supported scalar for store `R`.
-///
-/// Callers do not implement this trait. Prefer UFCS at the call site:
-/// `<S as ScalarFor<R>>::mul(raw, scalar, round)`.
-///
-/// For [`i64`] on [`Minor`](crate::Minor) and [`Fixed`](crate::Fixed), `round` is
-/// ignored when the product is exact (native checked multiplication).
-pub trait ScalarFor<R: Store>: Copy + sealed::Sealed {
-    /// Multiply amount `a` by scalar `b`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`], [`MoneyError::Inexact`], or
-    /// [`MoneyError::DivisionByZero`] as appropriate.
-    fn mul(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
-    /// Divide amount `a` by scalar `b`.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`], [`MoneyError::Inexact`], or
-    /// [`MoneyError::DivisionByZero`] as appropriate.
-    fn div(a: R::Raw, b: Self, round: Round) -> Result<R::Raw, MoneyError>;
-}
-
-impl sealed::Sealed for i64 {}
-
-#[cfg(feature = "decimal")]
-impl sealed::Sealed for rust_decimal::Decimal {}
 
 // ---------------------------------------------------------------------------
 // Integer amounts × i64: native checked_mul / checked_div + rem
 // ---------------------------------------------------------------------------
 
-fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
+#[inline]
+pub(crate) fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
     if b == 0 {
         return Err(MoneyError::DivisionByZero);
     }
@@ -84,7 +48,7 @@ fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyError> {
 
 /// `round(a * num_mag / den)` with cancellation against `|a|`.
 #[cfg(feature = "decimal")]
-fn scale_i64_by_mantissa(
+pub(crate) fn scale_i64_by_mantissa(
     a: i64,
     num_neg: bool,
     mut num_mag: u128,
@@ -147,7 +111,7 @@ fn scale_i64_mags(
 }
 
 #[cfg(feature = "decimal")]
-fn scale_i128_by_mantissa(
+pub(crate) fn scale_i128_by_mantissa(
     a: i128,
     num_neg: bool,
     mut num_mag: u128,
@@ -191,42 +155,6 @@ fn scale_i128_by_mantissa(
     round::finish_u256(neg, quot, rem, den, round)
 }
 
-// ---------------------------------------------------------------------------
-// ScalarFor impls. Minor and Fixed of one width share the same raw arithmetic.
-// ---------------------------------------------------------------------------
-
-impl ScalarFor<Minor<i64>> for i64 {
-    fn mul(a: i64, b: Self, _round: Round) -> Result<i64, MoneyError> {
-        a.checked_mul(b).ok_or(MoneyError::Overflow)
-    }
-    fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        div_i64_native(a, b, round)
-    }
-}
-impl ScalarFor<Minor<i128>> for i64 {
-    fn mul(a: i128, b: Self, _round: Round) -> Result<i128, MoneyError> {
-        a.checked_mul(i128::from(b)).ok_or(MoneyError::Overflow)
-    }
-    fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        div_i128_i64(a, b, round)
-    }
-}
-impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for i64 {
-    fn mul(a: i64, b: Self, _round: Round) -> Result<i64, MoneyError> {
-        a.checked_mul(b).ok_or(MoneyError::Overflow)
-    }
-    fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-        div_i64_native(a, b, round)
-    }
-}
-impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for i64 {
-    fn mul(a: i128, b: Self, _round: Round) -> Result<i128, MoneyError> {
-        a.checked_mul(i128::from(b)).ok_or(MoneyError::Overflow)
-    }
-    fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-        div_i128_i64(a, b, round)
-    }
-}
 #[cfg(feature = "decimal")]
 mod decimal_scalar {
     use core::cmp::Ordering;
@@ -236,113 +164,75 @@ mod decimal_scalar {
     use super::*;
     use crate::pow10::pow10_u128;
     use crate::round::Half;
-    use crate::store::Dec;
     use crate::wide::U256;
 
-    // Decimal scalar: mantissa and 10^scale.
-    impl ScalarFor<Minor<i64>> for Decimal {
-        fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            if b.is_zero() {
-                return Ok(0);
-            }
-            scale_i64_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                b.mantissa().unsigned_abs(),
-                pow10_u128(b.scale())?,
-                round,
-            )
+    // Decimal scalar: mantissa and 10^scale (integer stores).
+    pub(crate) fn integer_mul_by_decimal(
+        a: i64,
+        b: Decimal,
+        round: Round,
+    ) -> Result<i64, MoneyError> {
+        if b.is_zero() {
+            return Ok(0);
         }
-        fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            if b.is_zero() {
-                return Err(MoneyError::DivisionByZero);
-            }
-            scale_i64_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                pow10_u128(b.scale())?,
-                b.mantissa().unsigned_abs(),
-                round,
-            )
-        }
+        scale_i64_by_mantissa(
+            a,
+            b.is_sign_negative(),
+            b.mantissa().unsigned_abs(),
+            pow10_u128(b.scale())?,
+            round,
+        )
     }
-    impl ScalarFor<Minor<i128>> for Decimal {
-        fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            if b.is_zero() {
-                return Ok(0);
-            }
-            scale_i128_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                b.mantissa().unsigned_abs(),
-                pow10_u128(b.scale())?,
-                round,
-            )
+
+    pub(crate) fn integer_div_by_decimal(
+        a: i64,
+        b: Decimal,
+        round: Round,
+    ) -> Result<i64, MoneyError> {
+        if b.is_zero() {
+            return Err(MoneyError::DivisionByZero);
         }
-        fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            if b.is_zero() {
-                return Err(MoneyError::DivisionByZero);
-            }
-            scale_i128_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                pow10_u128(b.scale())?,
-                b.mantissa().unsigned_abs(),
-                round,
-            )
-        }
+        scale_i64_by_mantissa(
+            a,
+            b.is_sign_negative(),
+            pow10_u128(b.scale())?,
+            b.mantissa().unsigned_abs(),
+            round,
+        )
     }
-    impl<const SCALE: u8> ScalarFor<Fixed<i64, SCALE>> for Decimal {
-        fn mul(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            if b.is_zero() {
-                return Ok(0);
-            }
-            scale_i64_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                b.mantissa().unsigned_abs(),
-                pow10_u128(b.scale())?,
-                round,
-            )
+
+    pub(crate) fn wide_integer_mul_by_decimal(
+        a: i128,
+        b: Decimal,
+        round: Round,
+    ) -> Result<i128, MoneyError> {
+        if b.is_zero() {
+            return Ok(0);
         }
-        fn div(a: i64, b: Self, round: Round) -> Result<i64, MoneyError> {
-            if b.is_zero() {
-                return Err(MoneyError::DivisionByZero);
-            }
-            scale_i64_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                pow10_u128(b.scale())?,
-                b.mantissa().unsigned_abs(),
-                round,
-            )
-        }
+        scale_i128_by_mantissa(
+            a,
+            b.is_sign_negative(),
+            b.mantissa().unsigned_abs(),
+            pow10_u128(b.scale())?,
+            round,
+        )
     }
-    impl<const SCALE: u8> ScalarFor<Fixed<i128, SCALE>> for Decimal {
-        fn mul(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            if b.is_zero() {
-                return Ok(0);
-            }
-            scale_i128_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                b.mantissa().unsigned_abs(),
-                pow10_u128(b.scale())?,
-                round,
-            )
+
+    pub(crate) fn wide_integer_div_by_decimal(
+        a: i128,
+        b: Decimal,
+        round: Round,
+    ) -> Result<i128, MoneyError> {
+        if b.is_zero() {
+            return Err(MoneyError::DivisionByZero);
         }
-        fn div(a: i128, b: Self, round: Round) -> Result<i128, MoneyError> {
-            if b.is_zero() {
-                return Err(MoneyError::DivisionByZero);
-            }
-            scale_i128_by_mantissa(
-                a,
-                b.is_sign_negative(),
-                pow10_u128(b.scale())?,
-                b.mantissa().unsigned_abs(),
-                round,
-            )
-        }
+        scale_i128_by_mantissa(
+            a,
+            b.is_sign_negative(),
+            pow10_u128(b.scale())?,
+            b.mantissa().unsigned_abs(),
+            round,
+        )
     }
 
     // `Dec` × scalar. An `i64` is a scale-0 coefficient, so both pairs share
@@ -853,37 +743,48 @@ mod decimal_scalar {
         Ok(Some((coeff.lo, scale)))
     }
 
-    impl ScalarFor<Dec> for i64 {
-        #[inline]
-        fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            if let Some(done) = mul_i64_fast(&a, b, round) {
-                return done;
-            }
-            mul_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
+    #[inline]
+    pub(crate) fn dec_checked_mul_raw_i64(
+        a: Decimal,
+        b: i64,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        if let Some(done) = mul_i64_fast(&a, b, round) {
+            return done;
         }
-        #[inline]
-        fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            if let Some(done) = div_i64_fast(&a, b) {
-                return done;
-            }
-            div_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
-        }
+        mul_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
     }
-    impl ScalarFor<Dec> for Decimal {
-        #[inline]
-        fn mul(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            if let Some(done) = mul_decimal_fast(&a, &b, round) {
-                return done;
-            }
-            mul_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
+
+    #[inline]
+    pub(crate) fn dec_checked_div_raw_i64(a: Decimal, b: i64, round: Round) -> Result<Decimal, MoneyError> {
+        if let Some(done) = div_i64_fast(&a, b) {
+            return done;
         }
-        #[inline]
-        fn div(a: Decimal, b: Self, round: Round) -> Result<Decimal, MoneyError> {
-            if let Some(done) = div_decimal_fast(&a, &b) {
-                return done;
-            }
-            div_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
+        div_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
+    }
+
+    #[inline]
+    pub(crate) fn dec_checked_mul_raw_decimal(
+        a: Decimal,
+        b: Decimal,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        if let Some(done) = mul_decimal_fast(&a, &b, round) {
+            return done;
         }
+        mul_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
+    }
+
+    #[inline]
+    pub(crate) fn dec_checked_div_raw_decimal(
+        a: Decimal,
+        b: Decimal,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        if let Some(done) = div_decimal_fast(&a, &b) {
+            return done;
+        }
+        div_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
     }
 
     #[inline]
@@ -1166,13 +1067,18 @@ mod decimal_scalar {
 }
 
 #[cfg(feature = "decimal")]
-pub(crate) use decimal_scalar::{decimal_from_i128, parse_decimal_text};
+pub(crate) use decimal_scalar::{
+    dec_checked_div_raw_decimal, dec_checked_div_raw_i64, dec_checked_mul_raw_decimal,
+    dec_checked_mul_raw_i64, decimal_from_i128, integer_div_by_decimal, integer_mul_by_decimal,
+    parse_decimal_text, wide_integer_div_by_decimal, wide_integer_mul_by_decimal,
+};
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::currency::CurrencyKind;
     use crate::money::Money;
+    use crate::store::Minor;
 
     #[derive(Copy, Clone)]
     struct Marker;

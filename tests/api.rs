@@ -590,8 +590,9 @@ fn unsuffixed_money_times_three_infers_i64() {
     let price = usd(1_999);
     let line = price * 3;
     assert_eq!(line.raw(), 5_997);
-    let from_left = 3 * price;
-    assert_eq!(from_left.raw(), 5_997);
+    let mut scaled = price;
+    scaled *= 3;
+    assert_eq!(scaled.raw(), 5_997);
 }
 
 #[cfg(feature = "decimal")]
@@ -641,16 +642,12 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
     assert_eq!(halved.scale(), 1);
     assert_eq!((dec * 3i64).raw().mantissa(), 600);
     assert_eq!((dec * 3i64).raw().scale(), 0);
-    assert_eq!((3i64 * dec).raw().mantissa(), 600);
     let any_dec = dec.to_any().checked_mul(two, Round::Unnecessary).unwrap();
     assert_eq!(any_dec.raw().mantissa(), 400);
 
     let exact = dec * half;
     assert_eq!(exact.raw().mantissa(), 1_000);
     assert_eq!(exact.raw().scale(), 1);
-    let from_left = half * dec;
-    assert_eq!(from_left.raw().scale(), 1);
-    assert_eq!(from_left.raw().mantissa(), 1_000);
     let max = Decimal::MAX;
     assert!(catch_unwind(AssertUnwindSafe(|| dec * max)).is_err());
     let tiny = Money::<Usd, Dec>::from_raw(Decimal::new(1, 28));
