@@ -37,26 +37,6 @@ impl Store for Minor<i128> {
     type Raw = i128;
 }
 
-pub(crate) fn rem_i64(a: i64, b: i64) -> Result<i64, MoneyError> {
-    if b == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    if a == i64::MIN && b == -1 {
-        return Ok(0);
-    }
-    Ok(a % b)
-}
-
-pub(crate) fn rem_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
-    if b == 0 {
-        return Err(MoneyError::DivisionByZero);
-    }
-    if a == i128::MIN && b == -1 {
-        return Ok(0);
-    }
-    Ok(a % b)
-}
-
 impl CoreArithmetic for Minor<i64> {
     fn zero_raw() -> i64 {
         0
@@ -71,7 +51,13 @@ impl CoreArithmetic for Minor<i64> {
         raw.checked_neg().ok_or(MoneyError::Overflow)
     }
     fn checked_rem_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
-        rem_i64(lhs, rhs)
+        if rhs == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if lhs == i64::MIN && rhs == -1 {
+            return Ok(0);
+        }
+        Ok(lhs % rhs)
     }
     fn is_zero_raw(raw: i64) -> bool {
         raw == 0
@@ -104,7 +90,13 @@ impl CoreArithmetic for Minor<i128> {
         raw.checked_neg().ok_or(MoneyError::Overflow)
     }
     fn checked_rem_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
-        rem_i128(lhs, rhs)
+        if rhs == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if lhs == i128::MIN && rhs == -1 {
+            return Ok(0);
+        }
+        Ok(lhs % rhs)
     }
     fn is_zero_raw(raw: i128) -> bool {
         raw == 0

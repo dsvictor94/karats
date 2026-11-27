@@ -41,13 +41,6 @@ impl Store for Dec {
     type Raw = Decimal;
 }
 
-fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
-    if b.is_zero() {
-        return Err(MoneyError::DivisionByZero);
-    }
-    a.checked_rem(b).ok_or(MoneyError::Overflow)
-}
-
 impl CoreArithmetic for Dec {
     fn zero_raw() -> Decimal {
         Decimal::ZERO
@@ -62,7 +55,10 @@ impl CoreArithmetic for Dec {
         Ok(-raw)
     }
     fn checked_rem_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
-        rem_dec(lhs, rhs)
+        if rhs.is_zero() {
+            return Err(MoneyError::DivisionByZero);
+        }
+        lhs.checked_rem(rhs).ok_or(MoneyError::Overflow)
     }
     fn is_zero_raw(raw: Decimal) -> bool {
         raw.is_zero()

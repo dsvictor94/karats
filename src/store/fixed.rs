@@ -12,7 +12,6 @@ use core::str::FromStr;
 use super::capability::{CoreArithmetic, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Minor, Store};
-use crate::split;
 use crate::currency::{CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
