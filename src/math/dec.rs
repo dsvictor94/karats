@@ -805,9 +805,6 @@ pub(crate) fn parse_decimal_text(text: &str, round: Round) -> Result<Decimal, Mo
 #[cfg(test)]
 mod tests {
     use super::*;
-
-mod dec_scalar_tests {
-    use super::*;
     use crate::currency::CurrencyKind;
     use crate::money::Money;
     use crate::store::Dec;
@@ -1394,7 +1391,7 @@ mod dec_scalar_tests {
 
     #[test]
     fn parse_many_fraction_digits_rounds_once() {
-        
+    
 
         let dotted_ones = |n: usize| {
             let mut s = alloc::string::String::from("0.");
@@ -1426,6 +1423,4 @@ mod dec_scalar_tests {
             Err(MoneyError::Overflow)
         );
     }
-}
-
 }

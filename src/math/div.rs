@@ -1,6 +1,7 @@
 //! Integer division with a single rounding decision.
 
 use crate::error::MoneyError;
+#[cfg(feature = "decimal")]
 use crate::math::u256::U256;
 use crate::math::fit_i128_u128;
 use crate::round::{self, Round};
@@ -172,6 +173,45 @@ mod tests {
         assert_eq!(
             finish_i128(false, 0, 1, 2, Round::Unnecessary),
             Err(MoneyError::Inexact)
+        );
+    }
+
+    #[test]
+    fn integer_mul_uses_checked_native_mul() {
+        use crate::currency::CurrencyKind;
+        use crate::money::Money;
+        use crate::store::Minor;
+
+        #[derive(Copy, Clone)]
+        struct Marker;
+        impl crate::currency::sealed::Sealed for Marker {}
+        impl CurrencyKind for Marker {}
+
+        fn minor(raw: i64) -> Money<Marker, Minor<i64>> {
+            Money::new_raw(raw)
+        }
+
+        assert_eq!(
+            minor(100)
+                .checked_mul(3i64, Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            300
+        );
+        assert_eq!(
+            minor(i64::MAX).checked_mul(2i64, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            minor(1)
+                .checked_mul(i64::MIN, Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            i64::MIN
+        );
+        assert_eq!(
+            minor(-1).checked_mul(i64::MIN, Round::Down),
+            Err(MoneyError::Overflow)
         );
     }
 

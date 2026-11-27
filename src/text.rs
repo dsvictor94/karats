@@ -221,6 +221,7 @@ pub(crate) fn parse_i128(text: &str, scale: u32, round: Round) -> Result<i128, M
     parse_digits::<u128>(text, scale, round)
 }
 
+#[cfg(any(feature = "serde", test))]
 fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
@@ -415,6 +416,7 @@ mod tests {
 
     #[test]
     fn strict_scale() {
+        assert_eq!(parse_strict_i64("12.34", 2).unwrap(), 1234);
         assert_eq!(parse_strict_i128("123.50", 2).unwrap(), 12350);
         assert_eq!(parse_strict_i128("123", 0).unwrap(), 123);
         assert_eq!(parse_strict_i128("123.5", 2), Err(MoneyError::Inexact));

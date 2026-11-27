@@ -21,6 +21,7 @@ use crate::error::MoneyError;
 use crate::text;
 use crate::any_money::AnyMoney;
 use crate::money::Money;
+#[cfg(feature = "decimal")]
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
 

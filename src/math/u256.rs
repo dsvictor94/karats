@@ -232,6 +232,7 @@ pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
 
 /// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`. Used when an `i64` magnitude
 /// times a `u128` factor may exceed 128 bits but not 192.
+#[cfg(feature = "decimal")]
 pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
     let b_lo = b as u64;
     let b_hi = (b >> 64) as u64;
@@ -245,6 +246,7 @@ pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
 
 /// Divide `hi * 2^64 + lo` by `den`. The dividend is at most 192 bits.
 /// `None` means the quotient does not fit in `u128`.
+#[cfg(feature = "decimal")]
 pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128) {
     if hi == 0 {
         let n = u128::from(lo);
@@ -271,6 +273,7 @@ pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128)
 }
 
 /// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
+#[cfg(feature = "decimal")]
 fn div_mod_u128_lt(hi: u128, lo: u64, den: u128) -> (u64, u128) {
     let mut low = 0u64;
     let mut high = u64::MAX;
