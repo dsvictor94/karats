@@ -1,12 +1,9 @@
-use core::cmp::Ordering;
-
 use rust_decimal::Decimal;
 
 use crate::error::MoneyError;
-use crate::math::gcd_u128;
-use crate::math::pow10::{pow10_u128, POW10_U128};
-use crate::math::u256::{mul_u128, U256};
-use crate::round::{self, Half, Round};
+use crate::math::pow10::pow10_u128;
+use crate::math::u256::U256;
+use crate::round::{self, Round};
 
 use super::mul::div_pow10_u128;
 use super::*;

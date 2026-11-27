@@ -3,10 +3,9 @@ use core::cmp::Ordering;
 use rust_decimal::Decimal;
 
 use crate::error::MoneyError;
-use crate::math::gcd_u128;
-use crate::math::pow10::{pow10_u128, POW10_U128};
-use crate::math::u256::{mul_u128, U256};
-use crate::round::{self, Half, Round};
+use crate::math::pow10::pow10_u128;
+use crate::math::u256::U256;
+use crate::round::Half;
 
 
 pub(crate) const DEC_SCALE_MAX: u32 = 28;
@@ -20,10 +19,8 @@ mod div;
 mod fit;
 
 pub(crate) use fit::{decimal_from_i128, parse_decimal_text};
-pub(crate) use div::{
-    dec_checked_div_raw_decimal, dec_checked_div_raw_i64, dec_checked_mul_raw_decimal,
-    dec_checked_mul_raw_i64,
-};
+pub(crate) use mul::{dec_checked_mul_raw_decimal, dec_checked_mul_raw_i64};
+pub(crate) use div::{dec_checked_div_raw_decimal, dec_checked_div_raw_i64};
 
 pub(crate) fn fits_coeff(mag: U256) -> bool {
     mag.hi() == 0 && mag.lo() <= DEC_COEFF_MAX

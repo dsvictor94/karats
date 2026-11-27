@@ -1,12 +1,9 @@
-use core::cmp::Ordering;
-
 use rust_decimal::Decimal;
 
 use crate::error::MoneyError;
-use crate::math::gcd_u128;
-use crate::math::pow10::{pow10_u128, POW10_U128};
-use crate::math::u256::{mul_u128, U256};
-use crate::round::{self, Half, Round};
+use crate::math::pow10::POW10_U128;
+use crate::math::u256::mul_u128;
+use crate::round::{self, Round};
 
 use super::*;
 
@@ -120,4 +117,81 @@ pub(super) fn div_pow10_u128(prod: u128, drop_digits: u32) -> (u128, u128, u128)
     }
     let den = POW10_U128[drop_digits as usize];
     (prod / den, prod % den, den)
+}
+
+#[inline]
+pub(super) fn limb64(value: &Decimal) -> Option<u64> {
+    let parts = value.unpack();
+    if parts.hi != 0 {
+        None
+    } else {
+        Some(u64::from(parts.lo) | (u64::from(parts.mid) << 32))
+    }
+}
+
+#[inline]
+pub(crate) fn dec_checked_mul_raw_i64(
+    a: Decimal,
+    b: i64,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if let Some(done) = mul_i64_fast(&a, b, round) {
+        return done;
+    }
+    mul_dec(a.mantissa(), a.scale(), i128::from(b), 0, round)
+}
+
+#[inline]
+pub(crate) fn dec_checked_mul_raw_decimal(
+    a: Decimal,
+    b: Decimal,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if let Some(done) = mul_decimal_fast(&a, &b, round) {
+        return done;
+    }
+    mul_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
+}
+
+/// 64-bit × 64-bit product. `None` when a coefficient needs the wide path.
+#[inline]
+fn mul_decimal_fast(
+    a: &Decimal,
+    b: &Decimal,
+    round: Round,
+) -> Option<Result<Decimal, MoneyError>> {
+    let au = a.unpack();
+    let bu = b.unpack();
+    if au.hi != 0 || bu.hi != 0 {
+        return None;
+    }
+    let a_mag = u64::from(au.lo) | (u64::from(au.mid) << 32);
+    let b_mag = u64::from(bu.lo) | (u64::from(bu.mid) << 32);
+    let scale = au.scale + bu.scale;
+    if a_mag == 0 || b_mag == 0 {
+        return Some(Ok(from_mag(false, 0, scale.min(DEC_SCALE_MAX))));
+    }
+    let prod = u128::from(a_mag).checked_mul(u128::from(b_mag))?;
+    let neg = au.negative ^ bu.negative;
+    if scale <= DEC_SCALE_MAX && prod <= DEC_COEFF_MAX {
+        return Some(Ok(from_mag(neg, prod, scale)));
+    }
+    Some(mul_fit_u128(neg, prod, scale, round))
+}
+
+#[inline]
+fn mul_i64_fast(a: &Decimal, b: i64, round: Round) -> Option<Result<Decimal, MoneyError>> {
+    let a_mag = limb64(a)?;
+    let parts = a.unpack();
+    let scale = parts.scale;
+    let b_mag = u128::from(b.unsigned_abs());
+    if a_mag == 0 || b_mag == 0 {
+        return Some(Ok(from_mag(false, 0, scale)));
+    }
+    let prod = u128::from(a_mag).checked_mul(b_mag)?;
+    let neg = parts.negative ^ (b < 0);
+    if scale <= DEC_SCALE_MAX && prod <= DEC_COEFF_MAX {
+        return Some(Ok(from_mag(neg, prod, scale)));
+    }
+    Some(mul_fit_u128(neg, prod, scale, round))
 }

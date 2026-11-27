@@ -1,6 +1,5 @@
 use crate::error::MoneyError;
 use crate::round::Round;
-use crate::store::dec_arith::parse_decimal_text;
 
 mod dec_scalar_tests {
     use super::*;
