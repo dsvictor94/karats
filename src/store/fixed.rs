@@ -9,7 +9,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::{CoreArithmetic, ScaleBy, SplitAllocate};
+use super::{CoreArithmetic, ExactScaleBy, ScaleBy, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Minor, Store};
 use crate::currency::{CurrencyKind, StaticCurrency};
@@ -189,6 +189,10 @@ impl<const SCALE: u8> ScaleBy<i64> for Fixed<i128, SCALE> {
         crate::scalar::div_i128_i64(raw, scalar, round)
     }
 }
+
+impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i64, SCALE> {}
+
+impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i128, SCALE> {}
 
 #[cfg(feature = "decimal")]
 impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {

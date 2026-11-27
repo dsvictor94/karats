@@ -1,6 +1,6 @@
 //! Storage formats. Users do not implement [`Store`].
 //!
-//! [`CoreArithmetic`], [`SplitAllocate`], and [`ScaleBy`] are sealed capability
+//! [`CoreArithmetic`], [`SplitAllocate`], [`ScaleBy`], and [`ExactScaleBy`] are sealed capability
 //! traits over store raw values. Implementations live on each store module;
 //! blanket inherent methods live on [`Money`](crate::Money), [`AnyMoney`](crate::AnyMoney),
 //! and [`CurrencyGuard`](crate::CurrencyGuard).
@@ -67,3 +67,12 @@ pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
     #[doc(hidden)]
     fn checked_div_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
 }
+
+/// Store and scalar pair whose multiplication is exact without a [`Round`].
+///
+/// Marks combinations that may use [`Money`](crate::Money)'s `*` and `*=` operators
+/// (`money * scalar`, `money *= scalar`). Pairs that can round or leave the store
+/// lattice (for example `Decimal` on integer stores) implement [`ScaleBy`] only and
+/// require [`Money::checked_mul`](crate::Money::checked_mul) with an explicit
+/// [`Round`](crate::Round).
+pub trait ExactScaleBy<Scl: Copy>: ScaleBy<Scl> {}

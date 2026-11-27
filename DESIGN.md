@@ -243,7 +243,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 impl<'a> AnyMoney<'a, Minor<i64>> {
     pub fn zero(currency: Currency<'a>) -> Self;
     // … `from_minor`, `from_major`, `parse`, `format` (feature alloc), checked arithmetic,
-    // sign/abs helpers, `Neg`, `Mul<i64>` / `MulAssign<i64>`, `PartialOrd` (on the struct) …
+    // sign/abs helpers, `Neg`, `Mul<Scl>` / `MulAssign<Scl>` when `ExactScaleBy<Scl>`, `PartialOrd` (on the struct) …
     pub fn try_into_static<C: StaticCurrency>(self) -> Result<Money<C, Minor<i64>>, MoneyError>;
     #[cfg(feature = "alloc")]
     pub fn split_vec(self, n: usize) -> Result<Vec<Self>, MoneyError>;
@@ -398,6 +398,12 @@ pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
 `ScaleBy` is only a static-dispatch bound so `checked_mul` / `checked_div` keep one name per store while each store implements scaling on its own raw type. There is no `Factor` enum, tagged union, or scalar-to-intermediate conversion layer: an `i64` multiplies as an integer, and a `Decimal` reads its mantissa and scale.
 
 ```rust
+pub trait ExactScaleBy<Scl: Copy>: ScaleBy<Scl> {}
+```
+
+`ExactScaleBy` is a marker: the store/scalar pair multiplies exactly without a [`Round`]. It enables `money * scalar` and `money *= scalar` on [`Money`]. Integer stores implement `ExactScaleBy<i64>` only; `Dec` also implements `ExactScaleBy<Decimal>`. `Decimal` on `Minor` / `Fixed` implements `ScaleBy` but not `ExactScaleBy`, so those products require `checked_mul` with an explicit mode.
+
+```rust
 impl<C: CurrencyKind, S: Store> Money<C, S> {
     pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where S: ScaleBy<Scl>;
@@ -406,18 +412,18 @@ impl<C: CurrencyKind, S: Store> Money<C, S> {
 }
 ```
 
-`Mul` for `i64` (and for `Decimal` on `Dec`) is exact-or-panic: use it for integer quantities and rates that must land on the store lattice. `checked_mul` with an explicit mode is the right call for tax and FX.
+`Mul` is exact-or-panic and right-hand only (`price * 3`, not `3 * price`): `S: ExactScaleBy<Scl>`. Use it for integer quantities and exact `Dec` products. `checked_mul` with an explicit mode is the right call for tax, FX, and `Decimal` on integer stores.
 
 | Scalar | Multiply | Divide | Notes |
 |---|---|---|---|
-| `i64` | Exact on `Minor` and `Fixed`, or `Overflow`. On `Dec`, exact at the same scale while the coefficient fits in 96 bits; otherwise one rounding (see `Dec`) | Always takes `Round` | `3 * price` and `price * 3` via `Mul`. Other integer widths are not scalars. |
+| `i64` | Exact on `Minor` and `Fixed`, or `Overflow`. On `Dec`, exact at the same scale while the coefficient fits in 96 bits; otherwise one rounding (see `Dec`) | Always takes `Round` | `price * 3` via `Mul` (`ExactScaleBy<i64>`). Other integer widths are not scalars. |
 | `rust_decimal::Decimal` | Takes `Round` on `Minor` / `Fixed` / `Dec` | Takes `Round` | Feature `decimal`. `Dec` is a store marker, not a scalar. On `Dec` the product scale is the sum of the scales while that result fits. |
 
 `f64` is not a supported scalar. There is no approximate float scalar.
 
 `Percent` is not a type, and neither is a basis-point newtype. Under the `decimal` feature, `Decimal::new(875, 4)` is 8.75%. The same rate as an allocation is the weight pair `[875, 9125]`. A percent literal cannot say whether `8` means 8% or 8.5%.
 
-`std::ops::Mul` is the exact product. It does not take a `Round` and it does not round. On `Minor` and `Fixed` that is `i64`, both directions. On `Dec` it is `i64` and `rust_decimal::Decimal`, both directions. The operator panics in every profile when the exact product does not fit: on `Dec`, when the coefficient does not fit in 96 bits, or the scale does not fit in 28 without dropping a nonzero digit. A product that fits after dropping trailing zeros does not panic (`(2^96 - 1) * 10` at scale 1 is that coefficient at scale 0). A `Decimal` scalar on `Minor` or `Fixed` has no `Mul`: that product can leave the fixed lattice, and the operator must not invent a rounding mode. Call `checked_mul` with an explicit `Round`. There is no `Div` impl for scalars. `price / 2` would have to invent a rounding mode. The call is `price.checked_div(2, Round::HalfEven)` or, when a remainder is forbidden, `price.checked_div(2, Round::Unnecessary)`.
+`std::ops::Mul` is the exact product on the right (`money * scalar`). It does not take a `Round` and it does not round. On `Minor`, `Fixed`, and `Dec` that is `i64` when `ExactScaleBy<i64>` holds; on `Dec` it is also `rust_decimal::Decimal` via `ExactScaleBy<Decimal>`. There is no `Mul<Money<_>> for i64` or `for Decimal`. The operator panics when the exact product does not fit: on `Dec`, when the coefficient does not fit in 96 bits, or the scale does not fit in 28 without dropping a nonzero digit. A product that fits after dropping trailing zeros does not panic (`(2^96 - 1) * 10` at scale 1 is that coefficient at scale 0). A `Decimal` scalar on `Minor` or `Fixed` has no `Mul`: that product can leave the fixed lattice, and the operator must not invent a rounding mode. Call `checked_mul` with an explicit `Round`. There is no `Div` impl for scalars. `price / 2` would have to invent a rounding mode. The call is `price.checked_div(2, Round::HalfEven)` or, when a remainder is forbidden, `price.checked_div(2, Round::Unnecessary)`.
 
 `Round` on an `i64` multiply of `Minor` or `Fixed` is accepted and has nothing to do when the product fits. `Round::Unnecessary` still succeeds. Overflow is still `Overflow`. On `Dec` the same multiply can reduce the scale and round once; see above. `checked_mul` / `checked_div` with an explicit `Round` cover every approved scalar and store pair.
 
@@ -632,7 +638,7 @@ src/
     decimal.rs      feature = "decimal"
   round.rs
   scalar.rs         shared raw i64/Decimal scaling helpers
-  store/*.rs        ScaleBy<i64> and (decimal) ScaleBy<Decimal> per store
+  store/*.rs        ScaleBy and ExactScaleBy per store/scalar pair
   split.rs
   error.rs
   format.rs
@@ -662,7 +668,7 @@ Each phase is independently testable and does not add a type that a later phase 
 
 **0. Layout and minor units.** `Currency` (code and scale only), `StaticCurrency`, `BrandedCurrency`, `CurrencyGuard::bind` on `karats::generativity::make_guard!`, `Money`, `AnyMoney`, `define_currency!(Usd, "USD", 2)`, `Minor<i64>`, `Minor<i128>`. `from_minor` and `zero` for static markers. The same constructors for a brand exist only on the guard. `Money::raw()` exposes the store value (`i64`, `i128`, or `Decimal`); `Currency::scale()` is the decimal places. `scale` is not named `minor_units` anywhere in the public API. `try_into_static`, `try_adopt`, `try_brand`. `AnyMoney::checked_neg`, `checked_add`, and `checked_sub`. Compile-fail tests: `Usd` plus `Eur`, two different brands added, `Minor<i64>` plus `Minor<i128>`, `BrandedCurrency` constructed outside the guard. Const assertions: `size_of::<Usd>() == 0`, `size_of::<Money<Usd, Minor<i64>>>()` and `size_of::<Money<BrandedCurrency, Minor<i64>>>()` equal `size_of::<i64>()`, `Money` is `transparent`. `Usd::INFO.scale() == 2`. `Currency::find("usd")` is that same entry. `Currency::find("NOPE")` is `InvalidCurrency`. `AnyMoney` add of USD and EUR, and `try_adopt` across those codes, return `CurrencyMismatch`. Overflow at `i64::MAX`. The default container is `i64`. `i32` cents stop near $21,474,836.47.
 
-**1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScaleBy<i64>`. `checked_div`, `checked_mul`, strict `Mul` on both sides (`3 * price`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
+**1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScaleBy<i64>` and `ExactScaleBy<i64>`. `checked_div`, `checked_mul`, strict `Mul` on the right (`price * 3`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
 
 **2. Not in this crate.** An exact rational store and a ratio scalar were removed. There is no `Dense`, no `ratio()`, and no money÷money `checked_ratio`. `checked_rem` stays on the integer and decimal stores.
 

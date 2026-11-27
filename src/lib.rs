@@ -29,7 +29,8 @@
 //! assert_eq!(Usd::INFO.code(), "USD");
 //! ```
 //!
-//! Two amounts do not multiply or divide. `*` is scalar multiplication by `i64`.
+//! Two amounts do not multiply or divide. `*` is right-hand scalar multiplication
+//! by `i64` (`price * 3`), when the store implements [`ExactScaleBy<i64>`].
 //!
 //! ```compile_fail
 //! use karats::{Money, define_currency};
@@ -50,6 +51,13 @@
 //! define_currency!(Usd, "USD", 2);
 //! let price = Money::<Usd>::from_minor(10);
 //! let _ = price / 2;
+//! ```
+//!
+//! ```compile_fail
+//! use karats::{Money, define_currency};
+//! define_currency!(Usd, "USD", 2);
+//! let price = Money::<Usd>::from_minor(10);
+//! let _ = 3 * price;
 //! ```
 
 #![no_std]
@@ -107,7 +115,7 @@ pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use any_money::AnyMoney;
 pub use money::Money;
 pub use round::Round;
-pub use store::{Fixed, Minor, ScaleBy, Store};
+pub use store::{ExactScaleBy, Fixed, Minor, ScaleBy, Store};
 
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
@@ -115,3 +123,18 @@ pub use store::Dec;
 
 #[cfg(feature = "iso")]
 pub use iso::*;
+
+#[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+mod compile_fail_decimal_mul_on_integer {
+    //! `Decimal` scalar `*` on integer stores requires `checked_mul` with a [`Round`].
+    //!
+    //! ```compile_fail
+    //! use karats::{Money, Usd};
+    //! use rust_decimal::Decimal;
+    //! fn main() {
+    //!     let price = Money::<Usd>::from_minor(10);
+    //!     let _ = price * Decimal::new(2, 0);
+    //! }
+    //! ```
+}

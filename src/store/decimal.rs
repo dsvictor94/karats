@@ -8,7 +8,7 @@
 use core::fmt;
 use core::str::FromStr;
 
-use super::{CoreArithmetic, ScaleBy, Store};
+use super::{CoreArithmetic, ExactScaleBy, ScaleBy, Store};
 use super::sealed::Sealed;
 use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
@@ -113,6 +113,10 @@ impl ScaleBy<Decimal> for Dec {
         crate::scalar::dec_checked_div_raw_decimal(raw, scalar, round)
     }
 }
+
+impl ExactScaleBy<i64> for Dec {}
+
+impl ExactScaleBy<Decimal> for Dec {}
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

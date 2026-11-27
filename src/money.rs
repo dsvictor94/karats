@@ -21,8 +21,7 @@ use crate::any_money::AnyMoney;
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::{self, MoneyError};
 use crate::round::Round;
-use crate::store::ScaleBy;
-use crate::store::{CoreArithmetic, SplitAllocate};
+use crate::store::{CoreArithmetic, ExactScaleBy, ScaleBy, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount in currency `C` stored under `R`.
@@ -365,31 +364,16 @@ where
     }
 }
 
-impl<C: CurrencyKind, S> Mul<i64> for Money<C, S>
+impl<C: CurrencyKind, S, Scl: Copy> Mul<Scl> for Money<C, S>
 where
-    S: Store + CoreArithmetic,
-    S: ScaleBy<i64>,
+    S: Store + CoreArithmetic + ExactScaleBy<Scl>,
 {
     type Output = Self;
     /// # Panics
     ///
     /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: i64) -> Self {
+    fn mul(self, rhs: Scl) -> Self {
         error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
-    }
-}
-
-impl<C: CurrencyKind, S> Mul<Money<C, S>> for i64
-where
-    S: Store + CoreArithmetic,
-    S: ScaleBy<i64>,
-{
-    type Output = Money<C, S>;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: Money<C, S>) -> Money<C, S> {
-        error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
     }
 }
 
@@ -411,12 +395,11 @@ where
     }
 }
 
-impl<C: CurrencyKind, S> MulAssign<i64> for Money<C, S>
+impl<C: CurrencyKind, S, Scl: Copy> MulAssign<Scl> for Money<C, S>
 where
-    S: Store + CoreArithmetic,
-    S: ScaleBy<i64>,
+    S: Store + CoreArithmetic + ExactScaleBy<Scl>,
 {
-    fn mul_assign(&mut self, rhs: i64) {
+    fn mul_assign(&mut self, rhs: Scl) {
         *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
     }
 }
@@ -430,48 +413,6 @@ where
     /// Panics when any addition in the fold overflows (same as the `+` operator).
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::new_raw(S::zero_raw()), |acc, item| acc + item)
-    }
-}
-
-#[cfg(feature = "decimal")]
-mod dec_ops {
-    use super::*;
-    use crate::store::Dec;
-    use rust_decimal::Decimal;
-
-    impl<C: CurrencyKind> Mul<Decimal> for Money<C, Dec>
-    where
-        Dec: ScaleBy<Decimal>,
-    {
-        type Output = Money<C, Dec>;
-        /// # Panics
-        ///
-        /// Panics when the product is not exact or does not fit.
-        fn mul(self, rhs: Decimal) -> Self {
-            error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
-        }
-    }
-
-    impl<C: CurrencyKind> Mul<Money<C, Dec>> for Decimal
-    where
-        Dec: ScaleBy<Decimal>,
-    {
-        type Output = Money<C, Dec>;
-        /// # Panics
-        ///
-        /// Panics when the product is not exact or does not fit.
-        fn mul(self, rhs: Money<C, Dec>) -> Money<C, Dec> {
-            error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-        }
-    }
-
-    impl<C: CurrencyKind> MulAssign<Decimal> for Money<C, Dec>
-    where
-        Dec: ScaleBy<Decimal>,
-    {
-        fn mul_assign(&mut self, rhs: Decimal) {
-            *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
-        }
     }
 }
 

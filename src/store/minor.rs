@@ -9,7 +9,7 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::{CoreArithmetic, ScaleBy, SplitAllocate};
+use super::{CoreArithmetic, ExactScaleBy, ScaleBy, SplitAllocate};
 use super::sealed::Sealed;
 use super::{Fixed, Store};
 use crate::split;
@@ -181,6 +181,10 @@ impl ScaleBy<i64> for Minor<i128> {
         crate::scalar::div_i128_i64(raw, scalar, round)
     }
 }
+
+impl ExactScaleBy<i64> for Minor<i64> {}
+
+impl ExactScaleBy<i64> for Minor<i128> {}
 
 #[cfg(feature = "decimal")]
 impl ScaleBy<rust_decimal::Decimal> for Minor<i64> {
