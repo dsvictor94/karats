@@ -2,18 +2,24 @@
 
 #![allow(clippy::double_must_use)]
 
+#[cfg(feature = "alloc")]
+extern crate alloc;
+
 use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
+use super::capability::{CoreArithmetic, SplitAllocate, ZeroRaw};
 use super::sealed::Sealed;
 use super::{Fixed, Store};
+use crate::split;
 use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
 
-use crate::money::{AnyMoney, Money};
+use crate::any_money::AnyMoney;
+use crate::money::Money;
 use crate::round::Round;
 /// Minor-unit store. `I` is `i64` or `i128`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
@@ -51,6 +57,159 @@ pub(crate) fn rem_i128(a: i128, b: i128) -> Result<i128, MoneyError> {
     Ok(a % b)
 }
 
+impl CoreArithmetic for Minor<i64> {
+    fn checked_add_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
+        lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
+    }
+    fn checked_sub_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
+        lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
+    }
+    fn checked_neg_raw(raw: i64) -> Result<i64, MoneyError> {
+        raw.checked_neg().ok_or(MoneyError::Overflow)
+    }
+    fn checked_rem_raw(lhs: i64, rhs: i64) -> Result<i64, MoneyError> {
+        rem_i64(lhs, rhs)
+    }
+    fn is_zero_raw(raw: i64) -> bool {
+        raw == 0
+    }
+    fn is_positive_raw(raw: i64) -> bool {
+        raw > 0
+    }
+    fn is_negative_raw(raw: i64) -> bool {
+        raw < 0
+    }
+    fn signum_raw(raw: i64) -> i8 {
+        raw.signum() as i8
+    }
+    fn checked_abs_raw(raw: i64) -> Result<i64, MoneyError> {
+        raw.checked_abs().ok_or(MoneyError::Overflow)
+    }
+}
+
+impl CoreArithmetic for Minor<i128> {
+    fn checked_add_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
+        lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
+    }
+    fn checked_sub_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
+        lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
+    }
+    fn checked_neg_raw(raw: i128) -> Result<i128, MoneyError> {
+        raw.checked_neg().ok_or(MoneyError::Overflow)
+    }
+    fn checked_rem_raw(lhs: i128, rhs: i128) -> Result<i128, MoneyError> {
+        rem_i128(lhs, rhs)
+    }
+    fn is_zero_raw(raw: i128) -> bool {
+        raw == 0
+    }
+    fn is_positive_raw(raw: i128) -> bool {
+        raw > 0
+    }
+    fn is_negative_raw(raw: i128) -> bool {
+        raw < 0
+    }
+    fn signum_raw(raw: i128) -> i8 {
+        raw.signum() as i8
+    }
+    fn checked_abs_raw(raw: i128) -> Result<i128, MoneyError> {
+        raw.checked_abs().ok_or(MoneyError::Overflow)
+    }
+}
+
+impl SplitAllocate for Minor<i64> {
+    fn split_array_raw<const N: usize>(raw: i64) -> Result<[i64; N], MoneyError> {
+        let mut out = [0; N];
+        split::split_i64(raw, &mut out)?;
+        Ok(out)
+    }
+    fn split_into_raw(raw: i64, out: &mut [i64]) -> Result<(), MoneyError> {
+        split::split_i64(raw, out)
+    }
+    fn split_each(
+        raw: i64,
+        n: usize,
+        write: impl FnMut(usize, i64) -> Result<(), MoneyError>,
+    ) -> Result<(), MoneyError> {
+        split::split_i64_each(raw, n, write)
+    }
+    fn allocate_into_raw(raw: i64, weights: &[u32], out: &mut [i64]) -> Result<(), MoneyError> {
+        split::allocate_i64(raw, weights, out)
+    }
+    fn allocate_each(
+        raw: i64,
+        weights: &[u32],
+        n: usize,
+        write: impl FnMut(usize, i64) -> Result<(), MoneyError>,
+    ) -> Result<(), MoneyError> {
+        split::allocate_i64_each(raw, weights, n, write)
+    }
+    #[cfg(feature = "alloc")]
+    fn split_vec_raw(raw: i64, n: usize) -> Result<alloc::vec::Vec<i64>, MoneyError> {
+        let mut out = alloc::vec![0; n];
+        split::split_i64(raw, &mut out)?;
+        Ok(out)
+    }
+    #[cfg(feature = "alloc")]
+    fn allocate_vec_raw(raw: i64, weights: &[u32]) -> Result<alloc::vec::Vec<i64>, MoneyError> {
+        let mut out = alloc::vec![0; weights.len()];
+        split::allocate_i64(raw, weights, &mut out)?;
+        Ok(out)
+    }
+}
+
+impl SplitAllocate for Minor<i128> {
+    fn split_array_raw<const N: usize>(raw: i128) -> Result<[i128; N], MoneyError> {
+        let mut out = [0; N];
+        split::split_i128(raw, &mut out)?;
+        Ok(out)
+    }
+    fn split_into_raw(raw: i128, out: &mut [i128]) -> Result<(), MoneyError> {
+        split::split_i128(raw, out)
+    }
+    fn split_each(
+        raw: i128,
+        n: usize,
+        write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
+    ) -> Result<(), MoneyError> {
+        split::split_i128_each(raw, n, write)
+    }
+    fn allocate_into_raw(raw: i128, weights: &[u32], out: &mut [i128]) -> Result<(), MoneyError> {
+        split::allocate_i128(raw, weights, out)
+    }
+    fn allocate_each(
+        raw: i128,
+        weights: &[u32],
+        n: usize,
+        write: impl FnMut(usize, i128) -> Result<(), MoneyError>,
+    ) -> Result<(), MoneyError> {
+        split::allocate_i128_each(raw, weights, n, write)
+    }
+    #[cfg(feature = "alloc")]
+    fn split_vec_raw(raw: i128, n: usize) -> Result<alloc::vec::Vec<i128>, MoneyError> {
+        let mut out = alloc::vec![0; n];
+        split::split_i128(raw, &mut out)?;
+        Ok(out)
+    }
+    #[cfg(feature = "alloc")]
+    fn allocate_vec_raw(raw: i128, weights: &[u32]) -> Result<alloc::vec::Vec<i128>, MoneyError> {
+        let mut out = alloc::vec![0; weights.len()];
+        split::allocate_i128(raw, weights, &mut out)?;
+        Ok(out)
+    }
+}
+
+impl ZeroRaw for Minor<i64> {
+    fn zero_raw() -> i64 {
+        0
+    }
+}
+
+impl ZeroRaw for Minor<i128> {
+    fn zero_raw() -> i128 {
+        0
+    }
+}
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i64>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

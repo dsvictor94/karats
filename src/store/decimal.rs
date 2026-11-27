@@ -8,6 +8,7 @@
 use core::fmt;
 use core::str::FromStr;
 
+use super::capability::{CoreArithmetic, ZeroRaw};
 use super::Store;
 use super::sealed::Sealed;
 use crate::currency::StaticCurrency;
@@ -15,7 +16,8 @@ use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
 use crate::format::{self, display_amount_scaled};
 
-use crate::money::{AnyMoney, Money};
+use crate::any_money::AnyMoney;
+use crate::money::Money;
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
 use rust_decimal::Decimal;
@@ -37,6 +39,55 @@ impl Sealed for Dec {}
 
 impl Store for Dec {
     type Raw = Decimal;
+}
+
+fn rem_dec(a: Decimal, b: Decimal) -> Result<Decimal, MoneyError> {
+    if b.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    a.checked_rem(b).ok_or(MoneyError::Overflow)
+}
+
+impl CoreArithmetic for Dec {
+    fn checked_add_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
+        lhs.checked_add(rhs).ok_or(MoneyError::Overflow)
+    }
+    fn checked_sub_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
+        lhs.checked_sub(rhs).ok_or(MoneyError::Overflow)
+    }
+    fn checked_neg_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
+        Ok(-raw)
+    }
+    fn checked_rem_raw(lhs: Decimal, rhs: Decimal) -> Result<Decimal, MoneyError> {
+        rem_dec(lhs, rhs)
+    }
+    fn is_zero_raw(raw: Decimal) -> bool {
+        raw.is_zero()
+    }
+    fn is_positive_raw(raw: Decimal) -> bool {
+        !raw.is_zero() && !raw.is_sign_negative()
+    }
+    fn is_negative_raw(raw: Decimal) -> bool {
+        !raw.is_zero() && raw.is_sign_negative()
+    }
+    fn signum_raw(raw: Decimal) -> i8 {
+        if raw.is_zero() {
+            0
+        } else if raw.is_sign_negative() {
+            -1
+        } else {
+            1
+        }
+    }
+    fn checked_abs_raw(raw: Decimal) -> Result<Decimal, MoneyError> {
+        Ok(raw.abs())
+    }
+}
+
+impl ZeroRaw for Dec {
+    fn zero_raw() -> Decimal {
+        Decimal::ZERO
+    }
 }
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {

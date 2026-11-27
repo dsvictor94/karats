@@ -71,6 +71,7 @@ pub mod currency_sealed {
 }
 mod error;
 mod format;
+mod any_money;
 mod guard;
 mod money;
 mod pow10;
@@ -103,7 +104,8 @@ pub use currency::{Currency, CurrencyKind, StaticCurrency, MAX_CURRENCY_SCALE};
 pub use amount_display::AmountDisplay;
 pub use error::MoneyError;
 pub use guard::{BrandedCurrency, CurrencyGuard};
-pub use money::{AnyMoney, Money};
+pub use any_money::AnyMoney;
+pub use money::Money;
 pub use round::Round;
 pub use scalar::ScalarFor;
 pub use store::{Fixed, Minor, Store};

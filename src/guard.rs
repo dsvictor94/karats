@@ -1,4 +1,5 @@
 //! Bind one runtime [`Currency`] to a unique generativity brand.
+#![allow(private_bounds)]
 //!
 //! Amounts minted by the guard are [`Money<BrandedCurrency<'id>, _>`](crate::Money).
 //! The brand is the lifetime. The amount is still only the raw value.
@@ -10,7 +11,9 @@ use generativity::Id;
 
 use crate::currency::{Currency, CurrencyKind, StaticCurrency};
 use crate::error::MoneyError;
-use crate::money::{AnyMoney, Money};
+use crate::any_money::AnyMoney;
+use crate::money::Money;
+use crate::store::capability::{CoreArithmetic, ZeroRaw};
 use crate::round::Round;
 #[cfg(feature = "decimal")]
 use crate::store::Dec;
@@ -767,5 +770,45 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     ) -> Result<Money<BrandedCurrency<'id>, Fixed<i128, TO>>, MoneyError> {
         let raw = crate::store::decimal::decimal_to_int(money.raw(), TO, round)?;
         Ok(Money::new_raw(raw))
+    }
+}
+
+impl<'id, S> CurrencyGuard<'id, '_, S>
+where
+    S: Store + ZeroRaw,
+{
+    #[must_use]
+    pub fn zero(&self) -> Money<BrandedCurrency<'id>, S> {
+        let _ = self;
+        Money::new_raw(S::zero_raw())
+    }
+}
+
+impl<'id, S> CurrencyGuard<'id, '_, S>
+where
+    S: Store + CoreArithmetic + ZeroRaw,
+{
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when any checked addition fails.
+    pub fn try_sum(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, S>>,
+    ) -> Result<Money<BrandedCurrency<'id>, S>, MoneyError> {
+        let mut acc = self.zero();
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
+    }
+
+    /// # Panics
+    ///
+    /// Panics when [`Self::try_sum`] would return [`MoneyError::Overflow`].
+    pub fn sum(
+        &self,
+        iter: impl IntoIterator<Item = Money<BrandedCurrency<'id>, S>>,
+    ) -> Money<BrandedCurrency<'id>, S> {
+        self.try_sum(iter).expect("money sum overflowed")
     }
 }
