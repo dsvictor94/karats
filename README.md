@@ -48,12 +48,14 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 ## Where to extend
 
 - `src/store` — one module per representation (`Minor`, `Fixed`, `Dec`). Arithmetic that depends on the representation lives with the store.
-- `src/round.rs` — the ten rounding modes and bump/finish helpers. No scalar arithmetic.
-- `src/store/mod.rs` — `ScaleBy<Scl>` and marker `ExactScaleBy<Scl>` for exact `money * scalar` / `*=` (right-hand only); `src/helpers/scalar.rs` holds shared raw scaling helpers. `f64` is not a scalar.
+- `src/round.rs` — the ten rounding modes and `half_u128` / `should_bump`. No scalar arithmetic.
+- `src/math/` — rescale, division, powers of ten, `U256`, and (with `decimal`) mantissa scaling.
+- `src/text.rs` — strict and rounding parse of amount text; display formatting.
+- `src/store/mod.rs` — `ScaleBy<Scl>` and marker `ExactScaleBy<Scl>` for exact `money * scalar` / `*=` (right-hand only); `store/dec_arith/` holds `Dec` raw scaling. `f64` is not a scalar.
 - `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
 - `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
-- `src/helpers/split.rs` — largest-remainder split and allocate.
+- `src/store/split.rs` — largest-remainder split and allocate.
 
 Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this crate yet.
 

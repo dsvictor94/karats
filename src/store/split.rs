@@ -6,14 +6,14 @@
 //!
 //! An `i64` amount is split with `u64` division. Allocation multiplies that
 //! magnitude by a `u32` weight; the product fits in `u128`. An `i128` amount
-//! times a weight can exceed `u128`, so that product uses [`crate::helpers::wide::U256`].
+//! times a weight can exceed `u128`, so that product uses [`crate::math::u256::U256`].
 
 use core::marker::PhantomData;
 
 use crate::error::MoneyError;
+use crate::math::u256::U256;
+use crate::math::{fit_i64_u64, fit_i128_u128};
 use crate::store::SplitAllocate;
-use super::wide::U256;
-use super::wide::{fit_i64_u64, fit_i128_u128};
 
 /// Exact-size iterator of equal split parts.
 pub(crate) struct SplitParts<S: SplitAllocate> {
@@ -196,7 +196,7 @@ fn weight_total(weights: &[u32]) -> Result<u128, MoneyError> {
 
 /// `(raw * num) / den` truncated toward zero; remainder `(|raw| * num) % den`.
 #[inline]
-pub(crate) fn mul_div_rem_i64(raw: i64, num: u32, den: u128) -> Result<(i64, u128), MoneyError> {
+pub(super) fn mul_div_rem_i64(raw: i64, num: u32, den: u128) -> Result<(i64, u128), MoneyError> {
     let neg = raw < 0;
     let abs = raw.unsigned_abs();
     let prod = u128::from(abs) * u128::from(num);
@@ -209,7 +209,7 @@ pub(crate) fn mul_div_rem_i64(raw: i64, num: u32, den: u128) -> Result<(i64, u12
 
 /// `(raw * num) / den` truncated toward zero; remainder `(|raw| * num) % den`.
 #[inline]
-pub(crate) fn mul_div_rem_i128(
+pub(super) fn mul_div_rem_i128(
     raw: i128,
     num: u32,
     den: u128,
@@ -233,10 +233,10 @@ fn mul_div_rem_i128_weighted(
 ) -> Result<(i128, u128), MoneyError> {
     let prod = U256::from_u128(abs).mul_u128(u128::from(num))?;
     let (quot, rem) = prod.div_rem_u128(den)?;
-    if quot.hi != 0 {
+    if quot.hi() != 0 {
         return Err(MoneyError::Overflow);
     }
-    let base = fit_i128_u128(neg, quot.lo)?;
+    let base = fit_i128_u128(neg, quot.lo())?;
     Ok((base, rem))
 }
 

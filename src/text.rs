@@ -12,9 +12,9 @@
 use core::fmt;
 
 use crate::error::MoneyError;
-use super::pow10::{pow10_u64, pow10_u128};
-use crate::round::Round;
-use super::wide::{fit_i64_u64, fit_i128_u128};
+use crate::math::pow10::{pow10_u64, pow10_u128};
+use crate::math::{fit_i64_u64, fit_i128_u128};
+use crate::round::{self, Half, Round};
 
 /// Digits past the target scale, compared with half a minor unit.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,33 +53,13 @@ fn bump_tail(odd: bool, neg: bool, tail: Tail, round: Round) -> Result<bool, Mon
     if matches!(tail, Tail::Exact | Tail::Zeros) {
         return Ok(false);
     }
-    if round == Round::Unnecessary {
-        return Err(MoneyError::Inexact);
-    }
-    let bump = match tail {
-        Tail::Exact | Tail::Zeros => false,
-        Tail::Below => match round {
-            Round::Up => true,
-            Round::Ceiling => !neg,
-            Round::Floor => neg,
-            _ => false,
-        },
-        Tail::Above => match round {
-            Round::Down => false,
-            Round::Floor => neg,
-            Round::Ceiling => !neg,
-            _ => true,
-        },
-        Tail::Half => match round {
-            Round::Down | Round::HalfDown => false,
-            Round::Up | Round::HalfUp => true,
-            Round::Ceiling | Round::HalfCeiling => !neg,
-            Round::Floor | Round::HalfFloor => neg,
-            Round::HalfEven => odd,
-            Round::Unnecessary => false,
-        },
+    let half = match tail {
+        Tail::Below => Half::Less,
+        Tail::Half => Half::Equal,
+        Tail::Above => Half::Greater,
+        Tail::Exact | Tail::Zeros => unreachable!(),
     };
-    Ok(bump)
+    round::should_bump(odd, neg, round, half)
 }
 
 trait Digits: Copy {
@@ -142,7 +122,7 @@ impl Digits for u128 {
         if self == 0 || exp == 0 {
             return Ok(self);
         }
-        let factor = pow10_u128(exp)?;
+        let factor = pow10_u128(exp).ok_or(MoneyError::Overflow)?;
         self.checked_mul(factor).ok_or(MoneyError::Overflow)
     }
     fn add_one(self) -> Result<Self, MoneyError> {
@@ -291,13 +271,13 @@ fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, Mone
 }
 
 /// Fractional length must equal `scale`. No rounding.
-#[cfg_attr(not(feature = "serde"), allow(dead_code))]
+#[cfg(any(feature = "serde", test))]
 pub(crate) fn parse_strict_i64(text: &str, scale: u32) -> Result<i64, MoneyError> {
     parse_strict_digits::<u64>(text, scale)
 }
 
 /// Fractional length must equal `scale`. No rounding.
-#[cfg_attr(not(feature = "serde"), allow(dead_code))]
+#[cfg(any(feature = "serde", test))]
 pub(crate) fn parse_strict_i128(text: &str, scale: u32) -> Result<i128, MoneyError> {
     parse_strict_digits::<u128>(text, scale)
 }
@@ -338,7 +318,7 @@ pub(crate) fn display_amount_scaled(
     if scale == 0 {
         core::fmt::Write::write_fmt(&mut writer, format_args!("{abs}"))?;
     } else {
-        let factor = super::pow10::pow10_u128(scale).map_err(|_| fmt::Error)?;
+        let factor = crate::math::pow10::pow10_u128(scale).ok_or(fmt::Error)?;
         let int_part = abs / factor;
         let frac_part = abs % factor;
         core::fmt::Write::write_fmt(

@@ -13,7 +13,7 @@ use super::sealed::Sealed;
 use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
 use crate::amount_display::AmountDisplay;
-use crate::helpers::format::{self, display_amount_scaled};
+use crate::text::{self as format, display_amount_scaled};
 
 use crate::any_money::AnyMoney;
 use crate::money::Money;
@@ -95,22 +95,22 @@ impl CoreArithmetic for Dec {
 impl ScaleBy<i64> for Dec {
     #[inline]
     fn checked_mul_raw(raw: Decimal, scalar: i64, round: Round) -> Result<Decimal, MoneyError> {
-        crate::helpers::scalar::dec_checked_mul_raw_i64(raw, scalar, round)
+        crate::store::dec_arith::dec_checked_mul_raw_i64(raw, scalar, round)
     }
     #[inline]
     fn checked_div_raw(raw: Decimal, scalar: i64, round: Round) -> Result<Decimal, MoneyError> {
-        crate::helpers::scalar::dec_checked_div_raw_i64(raw, scalar, round)
+        crate::store::dec_arith::dec_checked_div_raw_i64(raw, scalar, round)
     }
 }
 
 impl ScaleBy<Decimal> for Dec {
     #[inline]
     fn checked_mul_raw(raw: Decimal, scalar: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        crate::helpers::scalar::dec_checked_mul_raw_decimal(raw, scalar, round)
+        crate::store::dec_arith::dec_checked_mul_raw_decimal(raw, scalar, round)
     }
     #[inline]
     fn checked_div_raw(raw: Decimal, scalar: Decimal, round: Round) -> Result<Decimal, MoneyError> {
-        crate::helpers::scalar::dec_checked_div_raw_decimal(raw, scalar, round)
+        crate::store::dec_arith::dec_checked_div_raw_decimal(raw, scalar, round)
     }
 }
 
@@ -143,7 +143,7 @@ impl<'a> AnyMoney<'a, Dec> {
     }
 
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
-        let raw = expect_money(crate::helpers::scalar::decimal_from_i128(
+        let raw = expect_money(crate::store::dec_arith::decimal_from_i128(
             i128::from(minor),
             u32::from(currency.scale()),
             Round::Unnecessary,
@@ -263,7 +263,7 @@ impl<C: StaticCurrency> Money<C, Dec> {
     }
 
     pub fn from_minor(minor: i64) -> Self {
-        let raw = expect_money(crate::helpers::scalar::decimal_from_i128(
+        let raw = expect_money(crate::store::dec_arith::decimal_from_i128(
             i128::from(minor),
             u32::from(C::INFO.scale()),
             Round::Unnecessary,
@@ -401,7 +401,7 @@ impl<'a> AnyMoney<'a, Dec> {
 }
 
 pub(crate) fn decimal_to_int(raw: Decimal, to_scale: u8, round: Round) -> Result<i128, MoneyError> {
-    crate::helpers::cast::rescale_i128(raw.mantissa(), raw.scale(), u32::from(to_scale), round)
+    crate::math::rescale::rescale_i128(raw.mantissa(), raw.scale(), u32::from(to_scale), round)
 }
 
 impl<C: StaticCurrency> FromStr for Money<C, Dec> {
@@ -419,13 +419,13 @@ impl FromStr for AnyMoney<'_, Dec> {
 }
 
 fn parse_decimal_amount(text: &str, round: Round) -> Result<Decimal, MoneyError> {
-    crate::helpers::scalar::parse_decimal_text(text, round)
+    crate::store::dec_arith::parse_decimal_text(text, round)
 }
 
 #[cfg(test)]
 mod display_amount_tests {
     use super::*;
-    use crate::helpers::format::write_display_to_buf;
+    use crate::text::write_display_to_buf;
     use crate::{define_currency, AnyMoney, Money};
 
     define_currency!(DaUsd, "DAUSX", 2);
@@ -513,7 +513,7 @@ mod display_amount_tests {
 #[cfg(test)]
 mod parse_amount_tests {
     use super::*;
-    use crate::helpers::format::write_display_to_buf;
+    use crate::text::write_display_to_buf;
     use crate::{define_currency, Money};
 
     define_currency!(DaUsd, "DAUSX", 2);

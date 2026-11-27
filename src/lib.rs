@@ -79,7 +79,8 @@ pub mod currency_sealed {
 mod error;
 mod any_money;
 mod guard;
-mod helpers;
+mod math;
+mod text;
 mod money;
 mod round;
 mod store;

@@ -2,7 +2,7 @@
 //! and [`Money`](crate::Money) does not.
 
 use crate::error::MoneyError;
-use crate::helpers::format;
+use crate::text as format;
 use crate::round::Round;
 
 /// Largest supported currency scale. Scales fit in four bits (`0..=15`).
@@ -52,7 +52,7 @@ impl<'a> Currency<'a> {
 
     /// `10^scale` as `i64`. `None` only when `scale` is out of range for [`Self::new`].
     pub(crate) const fn scale_factor(self) -> Option<i64> {
-        crate::helpers::pow10::pow10_i64(self.scale as u32)
+        crate::math::pow10::pow10_i64(self.scale as u32)
     }
 
     /// Whole major units as minor counts in `i64`.
@@ -140,7 +140,7 @@ impl<'a> Currency<'a> {
         round: Round,
     ) -> Result<rust_decimal::Decimal, MoneyError> {
         let _ = self;
-        crate::helpers::scalar::parse_decimal_text(amount, round)
+        crate::store::dec_arith::parse_decimal_text(amount, round)
     }
 
 }
