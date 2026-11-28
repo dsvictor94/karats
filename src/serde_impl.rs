@@ -65,12 +65,14 @@ fn strict_i128<E: de::Error>(text: &str, scale: u32) -> Result<i128, E> {
     text::parse_strict_i128(text, scale).map_err(money_error)
 }
 
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<C: StaticCurrency> Serialize for Money<C, Minor<i64>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i64>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
@@ -80,12 +82,14 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i64>> {
     }
 }
 
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<C: StaticCurrency> Serialize for Money<C, Minor<i128>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i128>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
@@ -95,12 +99,14 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i128>> {
     }
 }
 
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<C: StaticCurrency, const SCALE: u8> Serialize for Money<C, Fixed<i64, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixed<i64, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
@@ -110,12 +116,14 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
     }
 }
 
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<C: StaticCurrency, const SCALE: u8> Serialize for Money<C, Fixed<i128, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
         emit(serializer, C::INFO.code(), &amount)
     }
 }
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixed<i128, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
@@ -125,6 +133,7 @@ impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixe
     }
 }
 
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl Serialize for AnyMoney<'_, Minor<i64>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
@@ -132,6 +141,7 @@ impl Serialize for AnyMoney<'_, Minor<i64>> {
     }
 }
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "registry"))))]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i64>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -141,6 +151,7 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i64>> {
         Ok(AnyMoney::from_raw(*found, raw))
     }
 }
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl Serialize for AnyMoney<'_, Minor<i128>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
@@ -148,6 +159,7 @@ impl Serialize for AnyMoney<'_, Minor<i128>> {
     }
 }
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "registry"))))]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i128>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -158,6 +170,7 @@ impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i128>> {
     }
 }
 
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i64, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
@@ -165,6 +178,7 @@ impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i64, SCALE>> {
     }
 }
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "registry"))))]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i64, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -174,6 +188,7 @@ impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i64, SCAL
         Ok(AnyMoney::from_raw(*found, raw))
     }
 }
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i128, SCALE>> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
@@ -181,6 +196,7 @@ impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i128, SCALE>> {
     }
 }
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "registry"))))]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i128, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -192,6 +208,7 @@ impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i128, SCA
 }
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "decimal"))))]
 impl<C: StaticCurrency> Serialize for Money<C, Dec> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
@@ -199,6 +216,7 @@ impl<C: StaticCurrency> Serialize for Money<C, Dec> {
     }
 }
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "decimal"))))]
 impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
@@ -208,6 +226,7 @@ impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
     }
 }
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "decimal"))))]
 impl Serialize for AnyMoney<'_, Dec> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let amount = self.display_amount().to_string();
@@ -215,6 +234,10 @@ impl Serialize for AnyMoney<'_, Dec> {
     }
 }
 #[cfg(all(feature = "decimal", feature = "registry"))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(all(feature = "serde", feature = "decimal", feature = "registry")))
+)]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

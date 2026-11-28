@@ -270,6 +270,7 @@ mod text;
 pub mod iso;
 
 #[cfg(feature = "serde")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 mod serde_impl;
 
 /// Supported [`generativity`](https://docs.rs/generativity) surface.

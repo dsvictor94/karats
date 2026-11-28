@@ -187,6 +187,7 @@ impl ExactScaleBy<i64> for Minor<i64> {}
 impl ExactScaleBy<i64> for Minor<i128> {}
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl ScaleBy<rust_decimal::Decimal> for Minor<i64> {
     fn checked_mul_raw(
         raw: i64,
@@ -205,6 +206,7 @@ impl ScaleBy<rust_decimal::Decimal> for Minor<i64> {
 }
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl ScaleBy<rust_decimal::Decimal> for Minor<i128> {
     fn checked_mul_raw(
         raw: i128,
@@ -387,6 +389,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -449,6 +452,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -625,6 +629,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -694,6 +699,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -854,6 +860,7 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
 }
 
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Minor<i64>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -862,6 +869,7 @@ impl FromStr for AnyMoney<'_, Minor<i64>> {
 }
 
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Minor<i128>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {

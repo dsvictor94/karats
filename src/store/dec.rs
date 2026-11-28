@@ -427,6 +427,7 @@ impl<C: StaticCurrency> FromStr for Money<C, Dec> {
 }
 
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {

@@ -195,6 +195,7 @@ impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i64, SCALE> {}
 impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i128, SCALE> {}
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {
     fn checked_mul_raw(
         raw: i64,
@@ -213,6 +214,7 @@ impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {
 }
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i128, SCALE> {
     fn checked_mul_raw(
         raw: i128,
@@ -428,6 +430,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -492,6 +495,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -705,6 +709,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -771,6 +776,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -1010,6 +1016,7 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>
 }
 
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -1018,6 +1025,7 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
 }
 
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {

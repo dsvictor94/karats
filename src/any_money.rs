@@ -425,11 +425,13 @@ where
 }
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 mod dec_ops {
     use super::*;
     use crate::store::Dec;
     use rust_decimal::Decimal;
 
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     impl<'a> Mul<Decimal> for AnyMoney<'a, Dec>
     where
         Dec: ExactScaleBy<Decimal>,
@@ -446,6 +448,7 @@ mod dec_ops {
         }
     }
 
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     impl MulAssign<Decimal> for AnyMoney<'_, Dec>
     where
         Dec: ExactScaleBy<Decimal>,
