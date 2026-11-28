@@ -2,7 +2,7 @@
 
 A Rust money library where the currency is part of the type, the value in memory is only the amount, and the storage format is chosen per type. Arithmetic, rounding, splitting, and allocation are modeled on libraries that have already paid for these mistakes: Haskell `safe-money`, dinero.js, PHP `moneyphp`, Java Joda-Money and JSR 354, C# NodaMoney, the Rust crate `rusty_money`, and Martin Fowler's Money pattern.
 
-This document is the plan and the public API. It is not an implementation.
+This document is the public API of karats 0.1 and the layout that implements it. `Rate` is specified below and is not in the crate.
 
 ## What the type is
 
@@ -31,7 +31,7 @@ Layout the tests must lock in:
 
 `Money<Usd>` means `Money<Usd, Minor<i64>>` via the default parameter. That default is a convenience for prices, not a recommendation for ledgers. An `i64` of USD cents tops out near ninety-two quadrillion dollars. Ledger sums should use `Minor<i128>`.
 
-Every planned store is `Copy`. Operations take `self` by value and return a new value. There is no mutable money.
+Every store is `Copy`. `+`, `-`, and unary `-` take `self` by value and return a new value. `+=`, `-=`, and `*=` replace the binding and panic on the same conditions as the operators.
 
 ## What is borrowed from existing libraries
 
@@ -68,23 +68,16 @@ impl<'a> Currency<'a> {
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
     pub fn scale(self) -> u8;
 
-    /// `10^scale` as `i64`. `None` when `scale > 18`.
-    pub fn scale_factor(self) -> Option<i64>;
-    pub fn major_to_minor(self, major: i64) -> Option<i64>;
-    /// Truncating division into major units and a remainder minor part.
-    pub fn split_minor(self, minor: i64) -> (i64, i64);
-    /// Parse an amount at this scale. Extra fractional digits are rounded
-    /// with `round`. `Round::Unnecessary` fails with `Inexact` when a
-    /// discarded digit is nonzero.
-    // `parse` and `parse_dec` are `pub(crate)`; integration code uses
-    // `Money::<C>::parse` / `Money::<C, Dec>::parse` and `Display`.
+    // `scale_factor`, `major_to_minor`, `split_minor`, and `parse` are `pub(crate)`.
+    // Integration code uses `Money::<C>::parse` / `parse_amount` and `Display`.
 }
 ```
 
 The code is borrowed. A static ISO row is `Currency<'static>`. An unknown code from input is `Currency` borrowing that input. Neither copy stores a numeric code or a symbol. `Currency` is 24 bytes (one `&str` plus a `u8`) and is `Copy`. It is not a field of `Money`.
 
 ```rust
-pub trait CurrencyKind: Copy + Send + Sync {}
+/// Sealed. `define_currency!` markers and `BrandedCurrency` implement it.
+pub trait CurrencyKind: sealed::Sealed {}
 
 /// A marker that carries no runtime data. `INFO` is the description.
 pub trait StaticCurrency: CurrencyKind + 'static {
@@ -190,8 +183,10 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
     pub fn bind(guard: karats::generativity::Guard<'id>, currency: Currency<'a>) -> Self;
 }
 
-// Per store `R`: `zero`, `parse`, `format` (feature alloc), `try_sum`, `sum`, and `to_*` casts.
-// `Minor<i64>` also has `from_major`. Default store after `bind` is `Minor<i64>`.
+// Per store `R`: `zero`, `parse`, `parse_amount`, `try_sum`, `sum`, and `to_*` casts.
+// Display and `display_amount` format the amount. There is no `format` method.
+// `ToString` needs `alloc`. Default store after `bind` is `Minor<i64>`.
+// `Minor<i64>` also has `from_major`.
 ```
 
 `make_guard!` is the only safe way to obtain a `Guard`. Its `'id` is invariant, unique among trusted brands, and does not unify with `'static` or with the next `make_guard!`. `Id` is a zero-sized phantom. `CurrencyGuard` stores that `Id` and a copy of `Currency<'a>`. A branded `Money` stores neither. `size_of::<Money<BrandedCurrency<'id>, Minor<i64>>>()` is 8.
@@ -453,13 +448,15 @@ impl<C: StaticCurrency, R: Store> Sum for Money<C, R> {
 }
 ```
 
-Operators, all strict (panic on overflow or on division by zero, in every profile):
+Operators panic on overflow in every profile, including release. There is no operator for division. `checked_div` and `checked_rem` return `DivisionByZero`.
 
 | Expression | Output | When it panics |
 |---|---|---|
-| `a + b`, `a - b`, `-a` | `Money<C, R>` | Overflow, including `-i64::MIN` |
-| `a * n`, `n * a` for an `i64` scalar | `Money<C, R>` | Overflow. On `Dec`, also when the exact product's scale does not fit without dropping a nonzero digit |
-| `a * d`, `d * a` for a `Decimal` on `Dec` | `Money<C, Dec>` | The exact product's coefficient or scale does not fit |
+| `a + b`, `a - b`, `-a`, and `+=` / `-=` | `Money<C, R>` | Overflow, including `-i64::MIN` |
+| `a * n` for an `i64` scalar, and `*=` | `Money<C, R>` | Overflow. On `Dec`, also when the exact product's scale does not fit without dropping a nonzero digit |
+| `a * d` for a `Decimal` on `Dec`, and `*=` | `Money<C, Dec>` | The exact product's coefficient or scale does not fit |
+
+There is no `n * a` and no `d * a`. Multiplication is right-hand only.
 
 `a * b` and `a / b` for two monies do not compile. The product of two amounts of currency `C` is not an amount of `C`. `safe-money` documents the same refusal and implements `*` only as scalar multiplication. Quantity is a scalar (`price * 3`). The remainder of one amount divided by another is `checked_rem`, moneyphp's `mod`.
 
@@ -630,14 +627,20 @@ src/
   lib.rs            re-exports
   currency.rs       Currency, CurrencyKind, StaticCurrency, define_currency!
   guard.rs          CurrencyGuard, BrandedCurrency
-  money.rs          Money, AnyMoney
+  money.rs          Money
+  any_money.rs      AnyMoney
+  amount_display.rs amount text without the currency code
   iso.rs            generated ISO 4217 zero-sized currencies
+  error.rs
+  round.rs          Round, half_u128, should_bump
+  text.rs           parse and display amount strings
+  serde_impl.rs     feature = "serde"
   store/
+    mod.rs          Store, ScaleBy, ExactScaleBy
     minor.rs
     fixed.rs
     dec.rs          feature = "decimal"
     split.rs        largest-remainder split and allocate
-  round.rs
   math/
     mod.rs          fit_i64_u64, fit_i128_u128, gcd_u128 (decimal)
     pow10.rs
@@ -646,11 +649,9 @@ src/
     rescale.rs
     dec.rs          feature = "decimal"; Dec × scalar raw arithmetic
     mantissa.rs     feature = "decimal"; integer stores × Decimal
-  text.rs           parse and display amount strings
-  store/*.rs        ScaleBy and ExactScaleBy per store/scalar pair
-  error.rs
-  rate.rs           phase 6, not implemented
 ```
+
+`Rate` is not implemented. There is no `rate.rs`.
 
 Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and `linkme`. Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans.
 
@@ -670,7 +671,7 @@ Core is `no_std`. `alloc` turns on `Vec` split/allocate. `iso` is only a list of
 
 Each phase is independently testable and does not add a type that a later phase would have to break.
 
-**0. Layout and minor units.** `Currency` (code and scale only), `StaticCurrency`, `BrandedCurrency`, `CurrencyGuard::bind` on `karats::generativity::make_guard!`, `Money`, `AnyMoney`, `define_currency!(Usd, "USD", 2)`, `Minor<i64>`, `Minor<i128>`. `from_minor` and `zero` for static markers. The same constructors for a brand exist only on the guard. `Money::raw()` exposes the store value (`i64`, `i128`, or `Decimal`); `Currency::scale()` is the decimal places. `scale` is not named `minor_units` anywhere in the public API. `try_into_static`, `try_adopt`, `try_brand`. `AnyMoney::checked_neg`, `checked_add`, and `checked_sub`. Compile-fail tests: `Usd` plus `Eur`, two different brands added, `Minor<i64>` plus `Minor<i128>`, `BrandedCurrency` constructed outside the guard. Const assertions: `size_of::<Usd>() == 0`, `size_of::<Money<Usd, Minor<i64>>>()` and `size_of::<Money<BrandedCurrency, Minor<i64>>>()` equal `size_of::<i64>()`, `Money` is `transparent`. `Usd::INFO.scale() == 2`. `Currency::find("usd")` is that same entry. `Currency::find("NOPE")` is `InvalidCurrency`. `AnyMoney` add of USD and EUR, and `try_adopt` across those codes, return `CurrencyMismatch`. Overflow at `i64::MAX`. The default container is `i64`. `i32` cents stop near $21,474,836.47.
+**0. Layout and minor units.** `Currency` (code and scale only), `StaticCurrency`, `BrandedCurrency`, `CurrencyGuard::bind` on `karats::generativity::make_guard!`, `Money`, `AnyMoney`, `define_currency!(Usd, "USD", 2)`, `Minor<i64>`, `Minor<i128>`. `from_minor` and `zero` for static markers. The same constructors for a brand exist only on the guard. `Money::raw()` exposes the store value (`i64`, `i128`, or `Decimal`); `Currency::scale()` is the decimal places. `scale` is not named `minor_units` anywhere in the public API. `try_into_static`, `try_adopt`, `try_brand`. `AnyMoney::checked_neg`, `checked_add`, and `checked_sub`. Compile-fail tests: `Usd` plus `Eur`, two different brands added, `Minor<i64>` plus `Minor<i128>`, `BrandedCurrency` constructed outside the guard. Const assertions: `size_of::<Usd>() == 0`, `size_of::<Money<Usd, Minor<i64>>>()` and `size_of::<Money<BrandedCurrency, Minor<i64>>>()` equal `size_of::<i64>()`, `Money` is `transparent`. `Usd::INFO.scale() == 2`. `Currency::find("USD")` is that same entry. `Currency::find("usd")` and `Currency::find("NOPE")` are `InvalidCurrency`. `AnyMoney` add of USD and EUR, and `try_adopt` across those codes, return `CurrencyMismatch`. Overflow at `i64::MAX`. The default container is `i64`. `i32` cents stop near $21,474,836.47.
 
 **1. Rounding and `i64` scalars.** The ten modes, tested against the table above for several scales and both signs. `ScaleBy<i64>` and `ExactScaleBy<i64>`. `checked_div`, `checked_mul`, strict `Mul` on the right (`price * 3`). The same scalar ops on `AnyMoney`. `Fixed<I, SCALE>`, `rescale`, `cast`. `Round::Unnecessary`. `parse(text, round)`.
 

@@ -1,18 +1,19 @@
 //! `rust_decimal::Decimal` store. Scale lives in the decimal, not in the currency.
 //!
-//! `Eq`, `Hash`, and `Ord` use the decimal's coefficient and scale. [`Display`](core::fmt::Display)
-//! formats with that scale, so `1.50` and `1.5` compare equal but may display differently.
+//! [`Eq`](Eq), [`Hash`](core::hash::Hash), and [`Ord`](Ord) follow `rust_decimal`:
+//! `1.50` and `1.5` compare and hash equal. [`Display`](core::fmt::Display) and
+//! serde keep the stored scale, so those two values can still render differently.
 
 #![allow(clippy::double_must_use)]
 
 use core::fmt;
 use core::str::FromStr;
 
-use super::{CoreArithmetic, ExactScaleBy, ScaleBy, Store};
 use super::sealed::Sealed;
+use super::{CoreArithmetic, ExactScaleBy, ScaleBy, Store};
+use crate::amount_display::AmountDisplay;
 use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
-use crate::amount_display::AmountDisplay;
 use crate::text::{self as format, display_amount_scaled};
 
 use crate::any_money::AnyMoney;
@@ -142,6 +143,12 @@ impl<'a> AnyMoney<'a, Dec> {
         Self::from_raw(currency, Decimal::from(major))
     }
 
+    /// Builds an amount from an `i64` minor-unit count at the currency scale.
+    ///
+    /// # Panics
+    ///
+    /// Panics when that count is not an exact `Decimal`. A legal currency scale
+    /// (`0..=15`) and an `i64` count fit.
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         let raw = expect_money(crate::math::dec::decimal_from_i128(
             i128::from(minor),
@@ -155,11 +162,12 @@ impl<'a> AnyMoney<'a, Dec> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
-    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
-    /// or extra spaces in the tag; [`MoneyError::Overflow`] when the integer part overflows
-    /// or the rounded value does not fit; and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
-    /// when rounding would be required.
+    /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
+    /// or the amount is malformed;
+    /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
+    /// [`MoneyError::Overflow`] when the coefficient does not fit;
+    /// and [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// would be discarded.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         text: &str,
@@ -209,7 +217,6 @@ impl<'a> AnyMoney<'a, Dec> {
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
-
 }
 
 impl fmt::Display for AnyMoney<'_, Dec> {
@@ -225,30 +232,13 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Dec>> {
     }
 }
 
-
 // `*` is the exact product. It panics when that product's coefficient does not
 // fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
 // digit. Callers who want a rounded result use `checked_mul`.
 
-
-
-
-
-
-
-
-
 // `*` is the exact product. It panics when that product's coefficient does not
 // fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
 // digit. Callers who want a rounded result use `checked_mul`.
-
-
-
-
-
-
-
-
 
 impl<C: StaticCurrency> Money<C, Dec> {
     /// Zero in `C`.
@@ -262,6 +252,12 @@ impl<C: StaticCurrency> Money<C, Dec> {
         Self::new_raw(Decimal::from(major))
     }
 
+    /// Builds an amount from an `i64` minor-unit count at `C`'s scale.
+    ///
+    /// # Panics
+    ///
+    /// Panics when that count is not an exact `Decimal`. A legal currency scale
+    /// (`0..=15`) and an `i64` count fit.
     pub fn from_minor(minor: i64) -> Self {
         let raw = expect_money(crate::math::dec::decimal_from_i128(
             i128::from(minor),
@@ -277,11 +273,12 @@ impl<C: StaticCurrency> Money<C, Dec> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
-    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
-    /// or extra spaces in the tag; [`MoneyError::Overflow`] when the integer part overflows
-    /// or the rounded value does not fit; and [`MoneyError::Inexact`] under [`Round::Unnecessary`]
-    /// when rounding would be required.
+    /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
+    /// or the amount is malformed;
+    /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
+    /// [`MoneyError::Overflow`] when the coefficient does not fit;
+    /// and [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// would be discarded.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
@@ -307,6 +304,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
         AmountDisplay(self)
     }
 
+    /// Converts this amount into [`Minor<i64>`](crate::Minor).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
@@ -317,6 +316,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
         ))
     }
 
+    /// Converts this amount into [`Minor<i128>`](crate::Minor).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
@@ -325,6 +326,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
         Ok(Money::new_raw(raw))
     }
 
+    /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -339,6 +342,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
         ))
     }
 
+    /// Converts this amount into [`Fixed<i128, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -353,6 +358,8 @@ impl<C: StaticCurrency> Money<C, Dec> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
+    /// Converts this amount into [`Minor<i64>`](crate::Minor).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
@@ -364,6 +371,8 @@ impl<'a> AnyMoney<'a, Dec> {
         ))
     }
 
+    /// Converts this amount into [`Minor<i128>`](crate::Minor).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
@@ -372,6 +381,8 @@ impl<'a> AnyMoney<'a, Dec> {
         Ok(AnyMoney::from_raw(self.currency, raw))
     }
 
+    /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -387,6 +398,8 @@ impl<'a> AnyMoney<'a, Dec> {
         ))
     }
 
+    /// Converts this amount into [`Fixed<i128, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -426,7 +439,7 @@ fn parse_decimal_amount(text: &str, round: Round) -> Result<Decimal, MoneyError>
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{define_currency, AnyMoney, Money};
+    use crate::{AnyMoney, Money, define_currency};
 
     define_currency!(DaUsd, "DAUSX", 2);
 
@@ -474,10 +487,7 @@ mod display_amount_tests {
         const MAX_MANTISSA: i128 = 79_228_162_514_264_337_593_543_950_335;
         let max = Decimal::try_from_i128_with_scale(MAX_MANTISSA, 28).unwrap();
         let m = Money::<DaUsd, Dec>::from_raw(max);
-        assert_show(
-            "7.9228162514264337593543950335",
-            m.display_amount(),
-        );
+        assert_show("7.9228162514264337593543950335", m.display_amount());
     }
 
     #[test]
@@ -514,7 +524,7 @@ mod display_amount_tests {
 mod parse_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{define_currency, Money};
+    use crate::{Money, define_currency};
 
     define_currency!(DaUsd, "DAUSX", 2);
 

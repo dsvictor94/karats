@@ -3,12 +3,17 @@
 //! The currency code is omitted; see [`Money::display_amount`](crate::Money::display_amount)
 //! and [`AnyMoney::display_amount`](crate::AnyMoney::display_amount).
 
-/// Borrows `T` and writes that store's canonical amount text.
+/// Borrows `T` and writes that store's amount text, without the currency code.
 ///
-/// The reference is the type argument, so this wrapper has no coefficient
-/// and no scale of its own. Construct it only via
+/// The reference is the type argument, so this wrapper has no coefficient and
+/// no scale of its own. Construct it only via
 /// [`Money::display_amount`](crate::Money::display_amount) or
 /// [`AnyMoney::display_amount`](crate::AnyMoney::display_amount).
+///
+/// The text is an optional minus, digits, and a dot when the scale is nonzero.
+/// No thousands separator. Scale 2 for `-199` minor units is `-1.99`. Scale 0
+/// has no decimal point. Turning it into a [`String`](alloc::string::String)
+/// needs the `alloc` feature. [`Display`](core::fmt::Display) itself does not.
 pub struct AmountDisplay<T>(pub(crate) T);
 
 impl<T> Copy for AmountDisplay<T> where T: Copy {}

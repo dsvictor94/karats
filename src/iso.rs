@@ -1,8 +1,25 @@
 //! ISO 4217 alphabetic codes and minor-unit scales.
 //!
+//! Enabled with the `iso` feature (on by default). Each code is a
+//! [`define_currency`] marker: zero-sized, registered
+//! for [`Currency::find`](crate::Currency::find), code and scale only.
 //! Currencies with no canonical minor unit (precious metals, funds with an
-//! undefined exponent, and test codes) are omitted. `Minor` is not given a
-//! pretend scale for those.
+//! undefined exponent, and test codes) are omitted. [`Minor`](crate::Minor) is
+//! not given a pretend scale for those.
+//!
+//! Marker names are the code in type case (`Usd` for `USD`, `Htg` for `HTG`).
+//! `Try` is the marker for `TRY` because `try` is a keyword. `All` is the
+//! marker for `ALL`.
+//!
+//! ```
+//! use karats::{Bhd, Jpy, Money, Usd};
+//!
+//! assert_eq!(Usd::INFO.scale(), 2);
+//! assert_eq!(Jpy::INFO.scale(), 0);
+//! assert_eq!(Bhd::INFO.scale(), 3);
+//! assert_eq!(Money::<Jpy>::from_major(500).raw(), 500);
+//! assert_eq!(Money::<Bhd>::from_major(1).raw(), 1_000);
+//! ```
 
 #![allow(dead_code)]
 

@@ -15,7 +15,11 @@ assert_eq!(line.raw(), 5_997);
 assert_eq!(price.to_string(), "USD 19.99");
 ```
 
-`Money` implements `Mul` for `i64` on every store. Those products are exact without a rounding mode. An unsuffixed literal such as `3` therefore resolves as `i64`. On `Dec`, `Mul` is also implemented for `rust_decimal::Decimal` and panics when the exact coefficient or scale does not fit. On `Minor` and `Fixed`, a `Decimal` scalar takes `checked_mul` with an explicit `Round`.
+`Money` implements right-hand `Mul<i64>` on every store (`price * 3`, not `3 * price`). The operator does not take a [`Round`]: the product must be exact, or it panics. An unsuffixed `3` infers as `i64`, the only integer scalar. On `Dec`, `Mul` is also implemented for `rust_decimal::Decimal` and panics when the exact coefficient or scale does not fit. On `Minor` and `Fixed`, a `Decimal` scalar has no `*`. Call `checked_mul` with an explicit `Round`.
+
+`Minor<i64>` is the default store (cash minor units). `Minor<i128>` is the wider minor-unit count. `Fixed<I, SCALE>` is an integer at an explicit scale, independent of the currency. `Dec` (feature `decimal`) stores a `rust_decimal::Decimal`. `Money<C, _>` is a static marker, `AnyMoney` borrows a `Currency`, and `CurrencyGuard` brands a runtime currency for the scope of one `make_guard!`.
+
+The crate is `no_std`. MSRV is 1.85. `Display` does not allocate. `ToString`, `split_vec`, and `allocate_vec` need `alloc` (enabled by `std`).
 
 ## Runtime currencies
 
@@ -47,6 +51,7 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 
 ## Where to extend
 
+- `src/money.rs` — `Money`. `src/any_money.rs` — `AnyMoney`. `src/amount_display.rs` — amount text without the code.
 - `src/store` — one module per representation (`Minor`, `Fixed`, `Dec`). Arithmetic that depends on the representation lives with the store.
 - `src/round.rs` — the ten rounding modes and `half_u128` / `should_bump`. No scalar arithmetic.
 - `src/math/` — rescale, division, powers of ten, `U256`, and (with `decimal`) mantissa scaling.
@@ -66,7 +71,7 @@ Default features are `std` and `iso`. `std` enables `alloc`. `serde` implies `al
 | Feature | Default | Effect |
 |---|---|---|
 | `std` | yes | Pulls in `alloc` |
-| `alloc` | via `std` | `String` formatting, `split_vec`, `allocate_vec` |
+| `alloc` | via `std` | `ToString`, `split_vec`, `allocate_vec`. `Display` itself does not allocate |
 | `iso` | yes | Built-in ISO 4217 markers |
 | `serde` | no | `{ currency, amount }` (requires `alloc`) |
 | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars |

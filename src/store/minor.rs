@@ -9,13 +9,13 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::str::FromStr;
 
-use super::{CoreArithmetic, ExactScaleBy, ScaleBy, SplitAllocate};
 use super::sealed::Sealed;
+use super::{CoreArithmetic, ExactScaleBy, ScaleBy, SplitAllocate};
 use super::{Fixed, Store};
-use crate::store::split;
+use crate::amount_display::AmountDisplay;
 use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
-use crate::amount_display::AmountDisplay;
+use crate::store::split;
 use crate::text::{self as format, display_amount_scaled};
 
 use crate::any_money::AnyMoney;
@@ -173,7 +173,8 @@ impl ScaleBy<i64> for Minor<i64> {
 impl ScaleBy<i64> for Minor<i128> {
     #[inline]
     fn checked_mul_raw(raw: i128, scalar: i64, _round: Round) -> Result<i128, MoneyError> {
-        raw.checked_mul(i128::from(scalar)).ok_or(MoneyError::Overflow)
+        raw.checked_mul(i128::from(scalar))
+            .ok_or(MoneyError::Overflow)
     }
     #[inline]
     fn checked_div_raw(raw: i128, scalar: i64, round: Round) -> Result<i128, MoneyError> {
@@ -240,10 +241,13 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Self::from_raw(currency, 0)
     }
 
+    /// Builds an amount from an `i64` minor-unit count.
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor)
     }
 
+    /// Builds an amount from a whole number of major units.
+    ///
     /// # Panics
     ///
     /// Panics when the scaled major does not fit in `i64` (same as [`Money::from_major`]).
@@ -258,11 +262,12 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
-    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
-    /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
-    /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
-    /// does not fit.
+    /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
+    /// or the amount is malformed;
+    /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// would be discarded;
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         text: &str,
@@ -284,9 +289,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     ///
     /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
-    /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
-    /// [`MoneyError::CurrencyMismatch`] when the tag does not match the resolved currency (should not occur
-    /// after a successful `find`);
+    /// [`MoneyError::ConflictingCurrency`] when the code is registered at two scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
@@ -315,7 +318,6 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
-
 }
 
 impl fmt::Display for AnyMoney<'_, Minor<i64>> {
@@ -335,19 +337,6 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Minor<i64>>> {
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// Widens to `Minor<i128>`.
     #[must_use]
@@ -356,6 +345,8 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[must_use]
+    /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -374,6 +365,8 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[must_use]
+    /// Converts this amount into [`Fixed<i128, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -392,6 +385,8 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[cfg(feature = "decimal")]
+    /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the value does not fit,
@@ -405,7 +400,6 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         )?;
         Ok(Money::new_raw(raw))
     }
-
 }
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
@@ -414,6 +408,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         AnyMoney::from_raw(self.currency, i128::from(self.raw))
     }
 
+    /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -431,6 +427,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(AnyMoney::from_raw(self.currency, wide))
     }
 
+    /// Converts this amount into [`Fixed<i128, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -449,6 +447,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
 
     #[cfg(feature = "decimal")]
+    /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the value does not fit,
@@ -463,7 +463,6 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(AnyMoney::from_raw(self.currency, raw))
     }
 }
-
 
 impl<C: StaticCurrency> fmt::Display for Money<C, Minor<i128>> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -484,10 +483,12 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Self::from_raw(currency, 0)
     }
 
+    /// Builds an amount from an `i64` minor-unit count.
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor as i128)
     }
 
+    /// Builds an amount from a whole number of major units.
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(currency.scale() as u32).unwrap();
         Self::from_raw(currency, (major as i128) * factor)
@@ -497,11 +498,12 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
-    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
-    /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
-    /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
-    /// does not fit.
+    /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
+    /// or the amount is malformed;
+    /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// would be discarded;
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
         text: &str,
@@ -552,7 +554,6 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
-
 }
 
 impl fmt::Display for AnyMoney<'_, Minor<i128>> {
@@ -568,19 +569,6 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Minor<i128>>> {
     }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// Narrows to `Minor<i64>`.
     ///
@@ -593,6 +581,8 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         ))
     }
 
+    /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -611,6 +601,8 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         Ok(Money::new_raw(wide))
     }
 
+    /// Converts this amount into [`Fixed<i128, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -629,6 +621,8 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     }
 
     #[cfg(feature = "decimal")]
+    /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
@@ -656,6 +650,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         ))
     }
 
+    /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -674,6 +670,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Ok(AnyMoney::from_raw(self.currency, wide))
     }
 
+    /// Converts this amount into [`Fixed<i128, SCALE>`](crate::Fixed).
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion
@@ -692,6 +690,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     #[cfg(feature = "decimal")]
+    /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the value does not fit,
@@ -709,6 +709,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
+    /// Builds an amount from an `i64` minor-unit count.
     pub fn from_minor(minor: i64) -> Self {
         Self::new_raw(minor)
     }
@@ -717,11 +718,12 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
-    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
-    /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
-    /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
-    /// does not fit.
+    /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
+    /// or the amount is malformed;
+    /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// would be discarded;
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
@@ -747,9 +749,28 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
         AmountDisplay(self)
     }
 
+    /// Builds an amount from a whole number of major units.
+    ///
+    /// `from_major(1)` for a scale-2 currency is `100` minor units.
+    ///
     /// # Panics
     ///
-    /// Panics when the scaled major does not fit in `i64`.
+    /// Panics when `major * 10^scale` does not fit in `i64`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{define_currency, Money};
+    ///
+    /// define_currency!(Usd, "USD", 2);
+    /// assert_eq!(Money::<Usd>::from_major(19).raw(), 1_900);
+    /// ```
+    ///
+    /// ```should_panic
+    /// use karats::{define_currency, Money};
+    /// define_currency!(Usd, "USD", 2);
+    /// let _ = Money::<Usd>::from_major(i64::MAX);
+    /// ```
     pub fn from_major(major: i64) -> Self {
         match C::INFO.major_to_minor(major) {
             Some(minor) => Self::from_minor(minor),
@@ -763,6 +784,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
+    /// Builds an amount from an `i64` minor-unit count.
     pub fn from_minor(minor: i64) -> Self {
         Self::new_raw(minor as i128)
     }
@@ -771,11 +793,12 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::InvalidAmount`] for malformed text, a missing code tag, or bad spacing;
-    /// [`MoneyError::CurrencyMismatch`] when the code does not match the expected currency.
-    /// or extra spaces in the tag; [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`]
-    /// and rounding would discard a nonzero digit; and [`MoneyError::Overflow`] when the result
-    /// does not fit.
+    /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
+    /// or the amount is malformed;
+    /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
+    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// would be discarded;
+    /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         if code != C::INFO.code() {
@@ -801,11 +824,15 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
         AmountDisplay(self)
     }
 
+    /// Builds an amount from a whole number of major units, as an `i128` minor count.
+    ///
+    /// A legal currency scale (`0..=15`) times an `i64` major always fits in `i128`.
+    /// Counts outside `i64` still use [`from_raw`](crate::Money::from_raw); this
+    /// method takes an `i64` major, not an `i128` minor count.
     pub fn from_major(major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(C::INFO.scale() as u32).unwrap();
         Self::new_raw((major as i128) * factor)
     }
-
 }
 
 impl<C: StaticCurrency> FromStr for Money<C, Minor<i64>> {
@@ -840,7 +867,7 @@ impl FromStr for AnyMoney<'_, Minor<i128>> {
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{define_currency, AnyMoney, Money};
+    use crate::{AnyMoney, Money, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
     define_currency!(DaJpy, "DAJPY", 0);
@@ -858,7 +885,10 @@ mod display_amount_tests {
         assert_show("19.99", usd.display_amount());
         assert_show("-1.99", Money::<DaUsd>::from_minor(-199).display_amount());
         assert_show("0.00", Money::<DaUsd>::zero().display_amount());
-        assert_show("-92233720368547758.08", Money::<DaUsd>::from_raw(i64::MIN).display_amount());
+        assert_show(
+            "-92233720368547758.08",
+            Money::<DaUsd>::from_raw(i64::MIN).display_amount(),
+        );
         let jpy = Money::<DaJpy>::from_minor(500);
         assert_show("500", jpy.display_amount());
     }
@@ -927,7 +957,10 @@ mod display_amount_tests {
 
     #[test]
     fn minor_i128_money_display() {
-        assert_show("DAUSD 19.99", Money::<DaUsd, Minor<i128>>::from_minor(1_999));
+        assert_show(
+            "DAUSD 19.99",
+            Money::<DaUsd, Minor<i128>>::from_minor(1_999),
+        );
         assert_show(
             "DAUSD -1701411834604692317316873037158841057.28",
             Money::<DaUsd, Minor<i128>>::from_raw(i128::MIN),
@@ -937,7 +970,10 @@ mod display_amount_tests {
     #[test]
     fn minor_i128_any_display() {
         let c = *DaUsd::INFO;
-        assert_show("DAUSD 19.99", AnyMoney::<Minor<i128>>::from_raw(c, 1_999_i128));
+        assert_show(
+            "DAUSD 19.99",
+            AnyMoney::<Minor<i128>>::from_raw(c, 1_999_i128),
+        );
         assert_show(
             "DAUSD -1701411834604692317316873037158841057.28",
             AnyMoney::<Minor<i128>>::from_raw(c, i128::MIN),
@@ -956,7 +992,7 @@ mod display_amount_tests {
 #[cfg(test)]
 mod parse_tests {
     use super::*;
-    use crate::{define_currency, AnyMoney, Money};
+    use crate::{AnyMoney, Money, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
 
@@ -968,7 +1004,9 @@ mod parse_tests {
         let len = write_display_to_buf(&m, &mut buf);
         let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
         assert_eq!(
-            Money::<DaUsd>::parse(text, Round::Unnecessary).unwrap().raw(),
+            Money::<DaUsd>::parse(text, Round::Unnecessary)
+                .unwrap()
+                .raw(),
             m.raw()
         );
     }
@@ -999,7 +1037,7 @@ mod parse_tests {
 mod parse_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{define_currency, AnyMoney, Money};
+    use crate::{AnyMoney, Money, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
 
@@ -1007,7 +1045,9 @@ mod parse_amount_tests {
     fn minor_parse_amount() {
         let c = *DaUsd::INFO;
         assert_eq!(
-            Money::<DaUsd>::parse_amount("1.005", Round::HalfUp).unwrap().raw(),
+            Money::<DaUsd>::parse_amount("1.005", Round::HalfUp)
+                .unwrap()
+                .raw(),
             101
         );
         assert_eq!(
@@ -1023,7 +1063,9 @@ mod parse_amount_tests {
         let len = write_display_to_buf(m.display_amount(), &mut buf);
         let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
         assert_eq!(
-            Money::<DaUsd>::parse_amount(text, Round::Unnecessary).unwrap().raw(),
+            Money::<DaUsd>::parse_amount(text, Round::Unnecessary)
+                .unwrap()
+                .raw(),
             m.raw()
         );
         assert_eq!(

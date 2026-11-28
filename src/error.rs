@@ -6,29 +6,63 @@
 use core::fmt;
 
 /// A recoverable money operation failed.
+///
+/// [`Copy`](Copy), and it does not embed a currency code. Operators panic
+/// instead of returning [`Overflow`](Self::Overflow). The set of variants is
+/// [`non_exhaustive`](https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute).
+/// Match with a wildcard.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MoneyError {
-    /// The result does not fit in the destination integer or decimal.
+    /// The result does not fit in the store.
+    ///
+    /// Checked arithmetic, casts, parsing, and allocation. Operators panic
+    /// on this condition instead of returning it.
     Overflow,
-    /// A divisor or a split count was zero.
+    /// A divisor was zero.
+    ///
+    /// [`crate::Money::checked_div`] and [`crate::Money::checked_rem`]. A zero
+    /// split count is [`SplitByZero`](Self::SplitByZero), not this variant.
     DivisionByZero,
     /// [`crate::Round::Unnecessary`] would discard a nonzero digit.
+    ///
+    /// Also returned by casts and by `parse` / `parse_amount` when the text
+    /// continues past the destination scale with a nonzero digit. A trailing
+    /// zero does not count.
     Inexact,
-    /// Malformed amount text or illegal constructor arguments.
+    /// The amount text is malformed, or the display tag is not `CODE amount`.
+    ///
+    /// Amount text is an optional ASCII sign and one decimal point. Spaces,
+    /// grouping marks, and a missing amount are rejected. A bad currency code
+    /// is [`InvalidCurrency`](Self::InvalidCurrency) or
+    /// [`CurrencyMismatch`](Self::CurrencyMismatch).
     InvalidAmount,
-    /// `split` was asked for zero parts.
+    /// `split_array`, `split_into`, or `split_vec` was asked for zero parts.
     SplitByZero,
-    /// `allocate` was given no weights.
+    /// `allocate_into` or `allocate_vec` was given an empty weight list.
+    ///
+    /// A length mismatch between `weights` and `out` panics instead.
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
     /// [`crate::Currency::new`] rejected the code or scale, or
     /// [`crate::Currency::find`] does not know the code.
+    ///
+    /// Codes are 1 to 16 ASCII letters or digits. Scales are
+    /// `0..=`[`crate::MAX_CURRENCY_SCALE`]. Lookup is case-sensitive. With
+    /// `serde`, an unregistered `currency` field is this variant.
     InvalidCurrency,
-    /// The same code is registered at two different scales.
+    /// The same code is registered at two scales.
+    ///
+    /// [`crate::Currency::find`] returns this instead of picking an entry.
+    /// Same code and same scale is not a conflict.
     ConflictingCurrency,
-    /// Two runtime amounts differ in code or scale.
+    /// Code or scale differs.
+    ///
+    /// [`crate::AnyMoney`] checked ops and `try_sum`, `try_into_static`,
+    /// [`crate::CurrencyGuard`] adopt and brand conversions, and `parse` when
+    /// the tag is present but is not the expected code. Two static markers, or
+    /// two different brands, do not compile, so they never produce this error.
     CurrencyMismatch,
 }
 
