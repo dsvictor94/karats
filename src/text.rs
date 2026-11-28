@@ -157,6 +157,8 @@ pub(crate) fn amount_byte_rejected(b: u8) -> bool {
     b.is_ascii_whitespace() || matches!(b, b'e' | b'E' | b'_' | b'+' | b'-')
 }
 
+/// Splits strict `CODE amount` display text: one ASCII space, nonempty code and amount, no
+/// further spaces in the amount.
 pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
     let Some((code, rest)) = text.split_once(' ') else {
         return Err(MoneyError::InvalidAmount);
