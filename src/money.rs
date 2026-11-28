@@ -53,7 +53,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
     /// Stored raw amount for store `R`.
     ///
     /// A minor-unit count for [`Minor`](crate::Minor), a scaled integer for
-    /// [`Fixed`](crate::Fixed), and `rust_decimal::Decimal` for [`Dec`](crate::Dec)
+    /// [`Fixed`](crate::Fixed), and `rust_decimal::Decimal` for `Dec`
     /// (feature `decimal`).
     pub fn raw(self) -> R::Raw {
         self.raw
@@ -236,13 +236,13 @@ where
     ///
     /// The sign matches `self`, as with Rust `%`. `i64::MIN` divided by `-1`
     /// is `Ok(0)` on integer stores: the remainder is zero, and the overflowing
-    /// quotient is not produced. On [`Dec`](crate::Dec) the remainder can also
+    /// quotient is not produced. On `Dec` the remainder can also
     /// overflow the decimal coefficient.
     ///
     /// # Errors
     ///
     /// Returns [`MoneyError::DivisionByZero`] when `rhs` is zero, and
-    /// [`MoneyError::Overflow`] when a [`Dec`](crate::Dec) remainder does not fit.
+    /// [`MoneyError::Overflow`] when a `Dec` remainder does not fit.
     ///
     /// # Examples
     ///
@@ -297,7 +297,7 @@ where
     ///
     /// Requires [`ScaleBy<Scl>`](crate::ScaleBy). An `i64` product on [`Minor`](crate::Minor)
     /// or [`Fixed`](crate::Fixed) is exact: `round` is accepted and does not change
-    /// a product that fits. On [`Dec`](crate::Dec), and for a `Decimal` scalar, one
+    /// a product that fits. On `Dec`, and for a `Decimal` scalar, one
     /// rounding is applied when the exact coefficient or scale does not fit.
     ///
     /// # Errors
@@ -625,7 +625,7 @@ where
     /// # Panics
     ///
     /// Panics when the exact product does not fit, or when keeping it would drop
-    /// a nonzero digit. On [`Dec`](crate::Dec) that includes a coefficient that
+    /// a nonzero digit. On `Dec` that includes a coefficient that
     /// does not fit in 96 bits or a scale above 28. Same condition as
     /// [`Money::checked_mul`](Self::checked_mul) with [`Round::Unnecessary`](crate::Round::Unnecessary).
     fn mul(self, rhs: Scl) -> Self {

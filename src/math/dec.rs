@@ -1427,6 +1427,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "alloc")]
     #[test]
     fn parse_many_fraction_digits_rounds_once() {
         let dotted_ones = |n: usize| {

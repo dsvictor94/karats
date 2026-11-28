@@ -192,6 +192,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     #[cfg(feature = "registry")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;

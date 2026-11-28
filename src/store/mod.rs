@@ -33,7 +33,7 @@ use crate::round::Round;
 ///
 /// Sealed. Implemented for [`Minor<i64>`](crate::Minor), [`Minor<i128>`](crate::Minor),
 /// [`Fixed<i64, SCALE>`](crate::Fixed), [`Fixed<i128, SCALE>`](crate::Fixed), and,
-/// with the `decimal` feature, [`Dec`](crate::Dec). Not implemented downstream.
+/// with the `decimal` feature, `Dec`. Not implemented downstream.
 pub(crate) trait CoreArithmetic: Store {
     fn zero_raw() -> Self::Raw;
     fn checked_add_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Self::Raw, MoneyError>;
@@ -50,7 +50,7 @@ pub(crate) trait CoreArithmetic: Store {
 /// Equal split and weighted allocate on integer stores.
 ///
 /// Sealed. Implemented for [`Minor`](crate::Minor) and [`Fixed`](crate::Fixed),
-/// both `i64` and `i128`. Not implemented for [`Dec`](crate::Dec): round onto an
+/// both `i64` and `i128`. Not implemented for `Dec`: round onto an
 /// integer store first, then split. Not implemented downstream.
 pub(crate) trait SplitAllocate: CoreArithmetic {
     /// Computes truncating `(raw * num) / den` (toward zero) and the non-negative
@@ -68,14 +68,14 @@ pub(crate) trait SplitAllocate: CoreArithmetic {
 /// - [`Minor<i64>`](Minor) and [`Minor<i128>`](Minor)
 /// - [`Fixed<i64, SCALE>`](Fixed) and [`Fixed<i128, SCALE>`](Fixed), with
 ///   `SCALE` in `0..=`[`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)
-/// - [`Dec`](crate::Dec), feature `decimal`
+/// - `Dec`, feature `decimal`
 ///
 /// Downstream crates cannot add a store.
 pub trait Store: Copy + sealed::Sealed {
     /// The only word stored in [`Money`](crate::Money) and [`AnyMoney`](crate::AnyMoney).
     ///
     /// `i64` or `i128` for [`Minor`] and [`Fixed`]. With the `decimal` feature,
-    /// [`Dec`](crate::Dec) stores a `rust_decimal::Decimal`.
+    /// `Dec` stores a `rust_decimal::Decimal`.
     type Raw: Copy;
 }
 
@@ -100,7 +100,7 @@ pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
 /// Store and scalar pair whose multiplication is exact without a [`Round`].
 ///
 /// Sealed marker. Implemented for `i64` on every store. With the `decimal`
-/// feature, also implemented for `rust_decimal::Decimal` on [`Dec`](crate::Dec)
+/// feature, also implemented for `rust_decimal::Decimal` on `Dec`
 /// only. A `Decimal` scalar on [`Minor`] or [`Fixed`] implements [`ScaleBy`] and
 /// not this trait, so that product has no `*` operator.
 ///

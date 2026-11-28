@@ -162,6 +162,7 @@ impl<'a> Currency<'a> {
 }
 
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl Currency<'static> {
     /// Case-sensitive lookup of a [`define_currency`](crate::define_currency) entry.
     ///
@@ -236,6 +237,7 @@ pub trait StaticCurrency: CurrencyKind + 'static {
 /// Registered [`define_currency!`] entries, collected at link time when the
 /// `registry` feature is enabled.
 #[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 #[doc(hidden)]
 #[linkme::distributed_slice]
 pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
@@ -263,7 +265,7 @@ macro_rules! __define_currency_register {
 }
 
 /// Defines a static currency marker. With the default `registry` feature, the
-/// marker is also published for [`Currency::find`] (enabled by `registry`).
+/// marker is also published for `Currency::find` when `registry` is enabled.
 ///
 /// Downstream crates need only depend on `karats`; they must not add a direct
 /// `linkme` dependency. A scale above [`MAX_CURRENCY_SCALE`], an empty code, or
@@ -322,7 +324,6 @@ macro_rules! define_currency {
 
 #[cfg(all(test, not(feature = "registry")))]
 mod without_registry {
-    use super::*;
     use crate::define_currency;
 
     define_currency!(NoRegTest, "NOREG", 2);

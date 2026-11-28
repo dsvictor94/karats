@@ -8,7 +8,7 @@
 //!
 //! [`Money`] deserialization matches the `currency` field to [`StaticCurrency::INFO`]
 //! (code only; no registry lookup). [`AnyMoney`] deserialization requires the
-//! `registry` feature and resolves the code with [`Currency::find`].
+//! `registry` feature and resolves the code with `Currency::find`.
 
 use alloc::string::{String, ToString};
 
