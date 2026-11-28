@@ -15,8 +15,7 @@ use crate::currency::{Currency, StaticCurrency};
 use crate::error::{self, MoneyError};
 use crate::money::Money;
 use crate::round::Round;
-use crate::store::ScaleBy;
-use crate::store::{CoreArithmetic, SplitAllocate};
+use crate::store::{CoreArithmetic, ExactScaleBy, SplitAllocate, ScaleBy};
 use crate::store::{Minor, Store};
 
 /// An amount plus the [`Currency`] it was denominated in.
@@ -338,8 +337,7 @@ where
 
 impl<'a, S> Mul<i64> for AnyMoney<'a, S>
 where
-    S: Store + CoreArithmetic,
-    S: ScaleBy<i64>,
+    S: Store + CoreArithmetic + ExactScaleBy<i64>,
 {
     type Output = Self;
     /// # Panics
@@ -350,24 +348,9 @@ where
     }
 }
 
-impl<'a, S> Mul<AnyMoney<'a, S>> for i64
-where
-    S: Store + CoreArithmetic,
-    S: ScaleBy<i64>,
-{
-    type Output = AnyMoney<'a, S>;
-    /// # Panics
-    ///
-    /// Panics when the product is not exact or does not fit.
-    fn mul(self, rhs: AnyMoney<'a, S>) -> AnyMoney<'a, S> {
-        error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-    }
-}
-
 impl<'a, S> MulAssign<i64> for AnyMoney<'a, S>
 where
-    S: Store + CoreArithmetic,
-    S: ScaleBy<i64>,
+    S: Store + CoreArithmetic + ExactScaleBy<i64>,
 {
     fn mul_assign(&mut self, rhs: i64) {
         *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
@@ -382,7 +365,7 @@ mod dec_ops {
 
     impl<'a> Mul<Decimal> for AnyMoney<'a, Dec>
     where
-        Dec: ScaleBy<Decimal>,
+        Dec: ExactScaleBy<Decimal>,
     {
         type Output = AnyMoney<'a, Dec>;
         /// # Panics
@@ -393,22 +376,9 @@ mod dec_ops {
         }
     }
 
-    impl<'a> Mul<AnyMoney<'a, Dec>> for Decimal
-    where
-        Dec: ScaleBy<Decimal>,
-    {
-        type Output = AnyMoney<'a, Dec>;
-        /// # Panics
-        ///
-        /// Panics when the product is not exact or does not fit.
-        fn mul(self, rhs: AnyMoney<'a, Dec>) -> AnyMoney<'a, Dec> {
-            error::expect_mul_exact(rhs.checked_mul(self, Round::Unnecessary))
-        }
-    }
-
     impl<'a> MulAssign<Decimal> for AnyMoney<'a, Dec>
     where
-        Dec: ScaleBy<Decimal>,
+        Dec: ExactScaleBy<Decimal>,
     {
         fn mul_assign(&mut self, rhs: Decimal) {
             *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));

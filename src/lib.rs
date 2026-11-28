@@ -59,6 +59,14 @@
 //! let price = Money::<Usd>::from_minor(10);
 //! let _ = 3 * price;
 //! ```
+//!
+//! [`AnyMoney`] follows the same rule: `amount * 3`, not `3 * amount`.
+//!
+//! ```compile_fail
+//! use karats::{AnyMoney, Minor, Usd};
+//! let price = AnyMoney::<Minor<i64>>::from_minor(*Usd::INFO, 10);
+//! let _ = 3 * price;
+//! ```
 
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]

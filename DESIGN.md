@@ -256,7 +256,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
 
 `Eq` compares code, scale, and the raw value. `PartialOrd` compares the raw amount when currencies match and returns `None` on a mismatch (there is no `Ord`). `Hash` covers the currency (code and scale) and the raw amount. Every operation that takes a second `AnyMoney` compares code and scale and returns `CurrencyMismatch` when they differ. That is `checked_add`, `checked_sub`, `checked_rem`, and `try_sum`. Scalar multiply and divide, negation, split, and allocate have only one currency, so they copy it onto the result. `to_minor_*` reads that currency's scale. `AnyMoney` does not implement `allocate_vec` on `Dec` (variable decimal scale).
 
-There is no `+` on `AnyMoney`. A currency mismatch must stay a `Result`. The same store is still a type error: `AnyMoney<Minor<i64>>` does not add to `AnyMoney<Minor<i128>>`. Scalar `*` and `*=` mirror `Money` per store (`i64` on every store; `Decimal` on `Dec` under the `decimal` feature), exact-or-panic via `Round::Unnecessary`, and never compare currencies.
+There is no `+` on `AnyMoney`. A currency mismatch must stay a `Result`. The same store is still a type error: `AnyMoney<Minor<i64>>` does not add to `AnyMoney<Minor<i128>>`. Scalar `*` and `*=` mirror `Money` per store, right-hand only (`amount * scalar`, not `scalar * amount`), with `S: ExactScaleBy<Scl>` (`i64` where exact; `Decimal` on `Dec` under the `decimal` feature). Exact-or-panic via `Round::Unnecessary`; scalar `*` never compares currencies.
 
 `AnyMoney` is the mixed and stored form. `CurrencyGuard` is the form in which an unknown currency behaves like `Usd`: addition is a type check. Branding an `AnyMoney` is `try_brand`. Leaving the brand is `to_any`.
 

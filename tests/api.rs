@@ -514,7 +514,6 @@ fn anymoney_store_parity() {
 
         let two = Decimal::new(2, 0);
         assert_eq!((dec_row * two).raw().mantissa(), 3_998);
-        assert_eq!((two * dec_row).raw().mantissa(), 3_998);
 
         let mut dec_scaled = dec_row;
         dec_scaled *= 2i64;
