@@ -15,16 +15,19 @@ use crate::currency::{Currency, StaticCurrency};
 use crate::error::{self, MoneyError};
 use crate::money::Money;
 use crate::round::Round;
-use crate::store::{CoreArithmetic, ExactScaleBy, SplitAllocate, ScaleBy};
+use crate::store::{CoreArithmetic, ExactScaleBy, ScaleBy, SplitAllocate};
 use crate::store::{Minor, Store};
 
 /// An amount plus the [`Currency`] it was denominated in.
 ///
 /// There is no `+` operator. A mismatch is a [`MoneyError::CurrencyMismatch`],
-/// which only `Result` can carry.
+/// which only [`Result`](Result) can carry. Scalar `*` is right-hand only
+/// (`amount * 3`), same as [`Money`](crate::Money).
 ///
-/// [`PartialOrd`] compares the raw amount when [`currency`](Self::currency) matches
-/// (same code and scale) and returns `None` on a mismatch. There is no [`Ord`].
+/// [`Eq`](Eq) compares code, scale, and the raw value. [`PartialOrd`] compares
+/// the raw amount when [`currency`](Self::currency) matches (same code and scale)
+/// and returns `None` on a mismatch. There is no [`Ord`](Ord). [`Hash`](core::hash::Hash)
+/// covers the currency and the raw amount.
 #[derive(Clone, Copy, Debug)]
 pub struct AnyMoney<'a, R: Store = Minor<i64>> {
     pub(crate) currency: Currency<'a>,
@@ -32,19 +35,24 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 }
 
 impl<'a, R: Store> AnyMoney<'a, R> {
+    /// Builds a value from the store's raw representation.
     pub fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
         let _ = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
         Self { currency, raw }
     }
 
+    /// Returns the currency description carried by this value.
     pub fn currency(self) -> Currency<'a> {
         self.currency
     }
 
+    /// Returns the stored raw amount.
     pub fn raw(self) -> R::Raw {
         self.raw
     }
 
+    /// Converts into static [`Money`](crate::Money) when the currency matches `C`.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currency does not match.
@@ -97,10 +105,7 @@ where
     }
 }
 
-fn same_currency<'a>(
-    lhs: Currency<'a>,
-    rhs: Currency<'_>,
-) -> Result<(), MoneyError> {
+fn same_currency<'a>(lhs: Currency<'a>, rhs: Currency<'_>) -> Result<(), MoneyError> {
     if lhs == rhs {
         Ok(())
     } else {
@@ -112,6 +117,8 @@ impl<'a, S> AnyMoney<'a, S>
 where
     S: Store + CoreArithmetic,
 {
+    /// Negates this amount.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the negation does not fit.
@@ -121,10 +128,38 @@ where
             raw,
         })
     }
+    /// Adds `rhs` when both values share a code and a scale.
+    ///
+    /// The result keeps `self`'s currency. Different stores do not compile.
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
-    /// [`MoneyError::Overflow`] when the result does not fit.
+    /// Returns [`MoneyError::CurrencyMismatch`] when the code or scale differs,
+    /// and [`MoneyError::Overflow`] when the sum does not fit.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{AnyMoney, Currency, Minor, MoneyError};
+    ///
+    /// let usd = Currency::new("USD", 2).unwrap();
+    /// let eur = Currency::new("EUR", 2).unwrap();
+    /// let mills = Currency::new("USD", 3).unwrap();
+    /// let price = AnyMoney::<Minor<i64>>::from_minor(usd, 10);
+    /// assert_eq!(
+    ///     price.checked_add(AnyMoney::<Minor<i64>>::from_minor(eur, 1)),
+    ///     Err(MoneyError::CurrencyMismatch)
+    /// );
+    /// assert_eq!(
+    ///     price.checked_add(AnyMoney::<Minor<i64>>::from_minor(mills, 1)),
+    ///     Err(MoneyError::CurrencyMismatch)
+    /// );
+    /// assert_eq!(
+    ///     price.partial_cmp(&AnyMoney::<Minor<i64>>::from_minor(eur, 10)),
+    ///     None
+    /// );
+    /// assert!(price < AnyMoney::<Minor<i64>>::from_minor(usd, 11));
+    /// ```
     pub fn checked_add(self, rhs: AnyMoney<'_, S>) -> Result<Self, MoneyError> {
         same_currency(self.currency, rhs.currency)?;
         S::checked_add_raw(self.raw, rhs.raw).map(|raw| Self {
@@ -132,6 +167,8 @@ where
             raw,
         })
     }
+    /// Subtracts `rhs`.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
@@ -143,15 +180,13 @@ where
             raw,
         })
     }
+    /// Multiplies by `scalar`, rounding with `round` when the product is not exact.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
     /// does not fit or is not exact for the given [`Round`].
-    pub fn checked_mul<Scl: Copy>(
-        self,
-        scalar: Scl,
-        round: Round,
-    ) -> Result<Self, MoneyError>
+    pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
     {
@@ -160,16 +195,14 @@ where
             raw,
         })
     }
+    /// Divides by `scalar`, rounding the quotient with `round`.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
     /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
     /// and [`MoneyError::Overflow`] when the result does not fit.
-    pub fn checked_div<Scl: Copy>(
-        self,
-        scalar: Scl,
-        round: Round,
-    ) -> Result<Self, MoneyError>
+    pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
     {
@@ -178,6 +211,8 @@ where
             raw,
         })
     }
+    /// Remainder of this amount divided by `rhs`. The sign matches `self`, as with Rust `%`.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
@@ -190,18 +225,24 @@ where
         })
     }
 
+    /// Reports whether the stored amount is zero.
     pub fn is_zero(self) -> bool {
         S::is_zero_raw(self.raw)
     }
+    /// Reports whether the stored amount is greater than zero.
     pub fn is_positive(self) -> bool {
         S::is_positive_raw(self.raw)
     }
+    /// Reports whether the stored amount is less than zero.
     pub fn is_negative(self) -> bool {
         S::is_negative_raw(self.raw)
     }
+    /// Returns `-1`, `0`, or `1` for the sign of the stored amount.
     pub fn signum(self) -> i8 {
         S::signum_raw(self.raw)
     }
+    /// Absolute value of this amount.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the operation does not fit.
@@ -217,6 +258,8 @@ impl<'a, S> AnyMoney<'a, S>
 where
     S: Store + SplitAllocate,
 {
+    /// Splits into `N` parts that sum to this amount.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
@@ -228,6 +271,8 @@ where
             raw: parts.next().expect("exact size iterator"),
         }))
     }
+    /// Splits into `out.len()` parts that sum to this amount.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
@@ -241,15 +286,16 @@ where
         }
         Ok(())
     }
-    /// Distributes this amount across `out` by largest remainder using `weights`
-    /// (one part per slot; `out.len()` must match `weights.len()`).
+    /// Allocates this amount across `out` by largest remainder.
     ///
-    /// On error, `out` is left unchanged.
+    /// Same rules as [`Money::allocate_into`](crate::Money::allocate_into). Every
+    /// part copies this value's currency. On error, `out` is left unchanged.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
-    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
-    /// [`MoneyError::Overflow`] when allocation does not fit.
+    /// [`MoneyError::ZeroWeightSum`] when the weights sum to zero, and
+    /// [`MoneyError::Overflow`] when a part does not fit.
     ///
     /// # Panics
     ///
@@ -271,6 +317,8 @@ where
     #[cfg(feature = "alloc")]
     #[must_use]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// Splits into `n` parts that sum to this amount.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
@@ -284,6 +332,8 @@ where
     #[cfg(feature = "alloc")]
     #[must_use]
     #[cfg_attr(docsrs, doc(cfg(feature = "alloc")))]
+    /// Allocates this amount by largest remainder into a new vector.
+    ///
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
@@ -291,9 +341,11 @@ where
     /// [`MoneyError::Overflow`] when allocation does not fit.
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
-        Ok(crate::store::split::Allocation::<S>::new(self.raw, weights)?
-            .map(|raw| Self { currency, raw })
-            .collect())
+        Ok(
+            crate::store::split::Allocation::<S>::new(self.raw, weights)?
+                .map(|raw| Self { currency, raw })
+                .collect(),
+        )
     }
 }
 
@@ -301,12 +353,16 @@ impl<'a, S> AnyMoney<'a, S>
 where
     S: Store + CoreArithmetic,
 {
-    /// Every item must match `currency`. An empty iterator is zero in that currency.
-    #[must_use]
+    /// Sums the items in `currency`.
+    ///
+    /// An empty iterator is zero in `currency`. Every item must match that code
+    /// and scale.
+    ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::CurrencyMismatch`] when the
-    /// sum does not fit or a currency differs.
+    /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs,
+    /// and [`MoneyError::Overflow`] when the sum does not fit.
+    #[must_use]
     pub fn try_sum<'b>(
         currency: Currency<'a>,
         iter: impl IntoIterator<Item = AnyMoney<'b, S>>,
@@ -327,9 +383,12 @@ where
     S: Store + CoreArithmetic,
 {
     type Output = Self;
+    /// Negates this amount.
+    ///
     /// # Panics
     ///
-    /// Panics on overflow (same as `checked_neg`).
+    /// Panics on overflow, in debug and release, including negating `i64::MIN`
+    /// or `i128::MIN`. Same condition as [`AnyMoney::checked_neg`](Self::checked_neg).
     fn neg(self) -> Self {
         self.checked_neg().expect("money negation overflowed")
     }
@@ -340,9 +399,12 @@ where
     S: Store + CoreArithmetic + ExactScaleBy<i64>,
 {
     type Output = Self;
+    /// Multiplies on the right by `rhs` (`amount * scalar`).
+    ///
     /// # Panics
     ///
-    /// Panics when the product is not exact or does not fit.
+    /// Panics when the exact product does not fit, or when keeping it would drop
+    /// a nonzero digit. There is no `scalar * amount`.
     fn mul(self, rhs: i64) -> Self {
         error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
     }
@@ -352,6 +414,11 @@ impl<'a, S> MulAssign<i64> for AnyMoney<'a, S>
 where
     S: Store + CoreArithmetic + ExactScaleBy<i64>,
 {
+    /// Multiplies this binding on the right by `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the exact product does not fit. Same condition as `*`.
     fn mul_assign(&mut self, rhs: i64) {
         *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
     }
@@ -368,9 +435,12 @@ mod dec_ops {
         Dec: ExactScaleBy<Decimal>,
     {
         type Output = AnyMoney<'a, Dec>;
+        /// Multiplies on the right by `rhs` (`amount * scalar`).
+        ///
         /// # Panics
         ///
-        /// Panics when the product is not exact or does not fit.
+        /// Panics when the exact product's coefficient does not fit in 96 bits,
+        /// or its scale does not fit in 28 without dropping a nonzero digit.
         fn mul(self, rhs: Decimal) -> Self {
             error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
         }
@@ -380,6 +450,11 @@ mod dec_ops {
     where
         Dec: ExactScaleBy<Decimal>,
     {
+        /// Multiplies this binding on the right by `rhs`.
+        ///
+        /// # Panics
+        ///
+        /// Panics when the exact product does not fit. Same condition as `*`.
         fn mul_assign(&mut self, rhs: Decimal) {
             *self = error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary));
         }

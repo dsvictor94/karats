@@ -9,29 +9,70 @@ use crate::error::MoneyError;
 
 /// How to turn an exact rational into an integer.
 ///
-/// The ten variants are the closed set for 1.x. A new rounding mode is a major
-/// API change.
+/// Passed into the operation that needs it. Not stored on the amount, and not
+/// a type parameter. The ten variants are the closed set. Names follow
+/// `java.math.RoundingMode`, plus moneyphp's two tie directions (`HalfCeiling`,
+/// `HalfFloor`). `HalfOdd` is not included.
+///
+/// Ties are the `.5` rows. The move is from the exact value onto an integer.
+///
+/// | Value | HalfEven | HalfUp | HalfDown | Down | Up | Floor | Ceiling |
+/// |---:|---:|---:|---:|---:|---:|---:|---:|
+/// | 1.5 | 2 | 2 | 1 | 1 | 2 | 1 | 2 |
+/// | 2.5 | 2 | 3 | 2 | 2 | 3 | 2 | 3 |
+/// | -1.5 | -2 | -2 | -1 | -1 | -2 | -2 | -1 |
+/// | -1.1 | -1 | -1 | -1 | -1 | -2 | -2 | -1 |
+///
+/// # Examples
+///
+/// ```
+/// use karats::{define_currency, Money, MoneyError, Round};
+///
+/// define_currency!(Yen, "YEN", 0);
+/// define_currency!(Usd, "USD", 2);
+///
+/// assert_eq!(Money::<Yen>::parse_amount("1.5", Round::HalfEven).unwrap().raw(), 2);
+/// assert_eq!(Money::<Yen>::parse_amount("2.5", Round::HalfEven).unwrap().raw(), 2);
+/// assert_eq!(Money::<Yen>::parse_amount("2.5", Round::HalfUp).unwrap().raw(), 3);
+/// assert_eq!(Money::<Yen>::parse_amount("-1.5", Round::Down).unwrap().raw(), -1);
+/// assert_eq!(Money::<Yen>::parse_amount("-1.1", Round::Floor).unwrap().raw(), -2);
+/// assert_eq!(Money::<Yen>::parse_amount("-1.1", Round::Ceiling).unwrap().raw(), -1);
+/// assert_eq!(Money::<Yen>::parse_amount("1.1", Round::Up).unwrap().raw(), 2);
+///
+/// // Scale 2. "1.005" is 100.5 minor units: half-even stays on even 100.
+/// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfEven).unwrap().raw(), 100);
+/// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfUp).unwrap().raw(), 101);
+/// assert_eq!(Money::<Usd>::parse_amount("-1.005", Round::HalfUp).unwrap().raw(), -101);
+/// // A trailing zero is not a discarded digit. A missing fraction is zeros.
+/// assert_eq!(Money::<Usd>::parse_amount("1.990", Round::Unnecessary).unwrap().raw(), 199);
+/// assert_eq!(Money::<Usd>::parse_amount("1", Round::HalfEven).unwrap().raw(), 100);
+/// assert_eq!(
+///     Money::<Usd>::parse_amount("1.005", Round::Unnecessary),
+///     Err(MoneyError::Inexact)
+/// );
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Round {
-    /// Nearest, ties to even.
+    /// Nearest value. Ties go to the even integer (IEEE 754 roundTiesToEven).
     HalfEven,
-    /// Nearest, ties away from zero.
+    /// Nearest value. Ties move away from zero (Java `HALF_UP`).
     HalfUp,
-    /// Nearest, ties toward zero.
+    /// Nearest value. Ties move toward zero (Java `HALF_DOWN`).
     HalfDown,
-    /// Nearest, ties toward +∞.
+    /// Nearest value. Ties move toward +∞.
     HalfCeiling,
-    /// Nearest, ties toward −∞.
+    /// Nearest value. Ties move toward −∞.
     HalfFloor,
-    /// Away from zero when any discarded digit is nonzero.
+    /// Away from zero when any discarded digit is nonzero (Java `UP`).
     Up,
-    /// Toward zero.
+    /// Toward zero (Java `DOWN`).
     Down,
-    /// Toward +∞.
+    /// Toward +∞ (Java `CEILING`).
     Ceiling,
-    /// Toward −∞.
+    /// Toward −∞ (Java `FLOOR`).
     Floor,
-    /// Succeeds only when the discarded part is zero.
+    /// [`Ok`](Result::Ok) only when the discarded part is zero. Otherwise
+    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact).
     Unnecessary,
 }
 
