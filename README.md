@@ -21,6 +21,8 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 The crate is `no_std`. MSRV is 1.85. `Display` does not allocate. `ToString`, `split_vec`, and `allocate_vec` need `alloc` (enabled by `std`).
 
+For **`wasm32-unknown-unknown`**, depend on karats with `default-features = false` and enable `iso`, `serde`, `decimal`, etc. as needed **without** the `registry` feature (`linkme` is unsupported on that target). Static [`define_currency!`] markers and [`Money`] serde still work; [`Currency::find`] and registry-backed [`AnyMoney`] decode/`parse_registered` require `registry` (not available on wasm).
+
 ## Runtime currencies
 
 [`Currency::find`] resolves a registered code with an exact, case-sensitive match, including its scale. Two registrations that use the same code at different scales are [`MoneyError::ConflictingCurrency`].
@@ -66,14 +68,15 @@ Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this cra
 
 ## Features
 
-Default features are `std` and `iso`. `std` enables `alloc`. `serde` implies `alloc` and needs `std` or `alloc` for string amounts. `decimal` is independent; it adds the `Dec` store and `Decimal` scalars only when enabled.
+Default features are `std`, `iso`, and `registry`. `std` enables `alloc`. `serde` implies `alloc` and needs `std` or `alloc` for string amounts. `decimal` is independent; it adds the `Dec` store and `Decimal` scalars only when enabled.
 
 | Feature | Default | Effect |
 |---|---|---|
 | `std` | yes | Pulls in `alloc` |
 | `alloc` | via `std` | `ToString`, `split_vec`, `allocate_vec`. `Display` itself does not allocate |
 | `iso` | yes | Built-in ISO 4217 markers |
-| `serde` | no | `{ currency, amount }` (requires `alloc`) |
+| `registry` | yes | [`Currency::find`], `CURRENCY_REGISTRY`, [`AnyMoney::parse_registered`], AnyMoney serde decode (`linkme`) |
+| `serde` | no | `{ currency, amount }` for static [`Money`] and AnyMoney serialize (decode needs `registry`) |
 | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars |
 
 ```bash

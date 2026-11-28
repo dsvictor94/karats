@@ -187,6 +187,7 @@ impl ExactScaleBy<i64> for Minor<i64> {}
 impl ExactScaleBy<i64> for Minor<i128> {}
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl ScaleBy<rust_decimal::Decimal> for Minor<i64> {
     fn checked_mul_raw(
         raw: i64,
@@ -205,6 +206,7 @@ impl ScaleBy<rust_decimal::Decimal> for Minor<i64> {
 }
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl ScaleBy<rust_decimal::Decimal> for Minor<i128> {
     fn checked_mul_raw(
         raw: i128,
@@ -291,6 +293,8 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at two scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -385,6 +389,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -447,6 +452,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -527,6 +533,8 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -621,6 +629,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -690,6 +699,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -849,6 +859,8 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
     }
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Minor<i64>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -856,6 +868,8 @@ impl FromStr for AnyMoney<'_, Minor<i64>> {
     }
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Minor<i128>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -1001,7 +1015,7 @@ mod parse_tests {
         use crate::text::write_display_to_buf;
         let m = Money::<DaUsd>::from_minor(1_999);
         let mut buf = [0u8; 128];
-        let len = write_display_to_buf(&m, &mut buf);
+        let len = write_display_to_buf(m, &mut buf);
         let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
         assert_eq!(
             Money::<DaUsd>::parse(text, Round::Unnecessary)
@@ -1074,6 +1088,43 @@ mod parse_amount_tests {
                 .raw(),
             1_999_i128
         );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount(".5", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            50
+        );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount("1.", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            100
+        );
+        assert_eq!(
+            AnyMoney::<Minor<i64>>::parse_amount(c, "-.5", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            -50
+        );
+        assert_eq!(
+            AnyMoney::<Minor<i128>>::parse_amount(c, "-1.", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            -100_i128
+        );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount("+1.5", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            150
+        );
+        for bad in ["", ".", "-.", "+", "+.", "++1", " 1", "1 ", "1e2", "1_0"] {
+            assert_eq!(
+                Money::<DaUsd>::parse_amount(bad, Round::Down),
+                Err(MoneyError::InvalidAmount),
+                "{bad}"
+            );
+        }
     }
 
     #[cfg(feature = "alloc")]

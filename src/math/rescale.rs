@@ -2,7 +2,7 @@
 //! Widening is exact or [`MoneyError::Overflow`]. Narrowing uses the caller's [`Round`].
 
 use crate::error::MoneyError;
-use crate::math::div::{div_i128_by_u128, div_i64_i64};
+use crate::math::div::{div_i64_i64, div_i128_by_u128};
 use crate::math::pow10::{pow10_i64, pow10_i128, pow10_u64};
 use crate::round::{self, Half, Round};
 

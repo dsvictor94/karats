@@ -1,9 +1,9 @@
 //! Integer division with a single rounding decision.
 
 use crate::error::MoneyError;
+use crate::math::fit_i128_u128;
 #[cfg(feature = "decimal")]
 use crate::math::u256::U256;
-use crate::math::fit_i128_u128;
 use crate::round::{self, Round};
 
 /// Native toward-zero `i64` division, then one rounding decision.
@@ -62,7 +62,11 @@ pub(crate) fn div_i128_i64(a: i128, b: i64, round: Round) -> Result<i128, MoneyE
 }
 
 /// Divide an `i128` by a positive `u128` magnitude with one rounding.
-pub(in crate::math) fn div_i128_by_u128(a: i128, den: u128, round: Round) -> Result<i128, MoneyError> {
+pub(in crate::math) fn div_i128_by_u128(
+    a: i128,
+    den: u128,
+    round: Round,
+) -> Result<i128, MoneyError> {
     if den == 0 {
         return Err(MoneyError::DivisionByZero);
     }
@@ -251,10 +255,7 @@ mod tests {
             div_i64_i64(i64::MIN, -1, Round::Down),
             Err(MoneyError::Overflow)
         );
-        assert_eq!(
-            div_i64_i64(i64::MIN, 2, Round::Down).unwrap(),
-            i64::MIN / 2
-        );
+        assert_eq!(div_i64_i64(i64::MIN, 2, Round::Down).unwrap(), i64::MIN / 2);
         assert_eq!(
             div_i128_by_u128(i128::MIN, 2, Round::Down).unwrap(),
             i128::MIN / 2

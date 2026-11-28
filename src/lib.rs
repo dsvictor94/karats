@@ -8,6 +8,12 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
+//! For `wasm32-unknown-unknown`, use `default-features = false` and enable the
+//! features you need **without** the `registry` feature (`linkme` is unsupported
+//! there). `Currency::find` and registry-backed `AnyMoney` parsing/serde are
+//! unavailable without `registry`; static [`Money`], [`CurrencyGuard`], and
+//! typed serde still work.
+//!
 //! # Quick start
 //!
 //! ```
@@ -47,7 +53,7 @@
 //!
 //! ## [`CurrencyGuard`]
 //!
-//! [`Currency::find`] or [`Currency::new`] supplies the code and scale.
+//! `Currency::find` (with `registry`) or [`Currency::new`] supplies the code and scale.
 //! [`generativity::make_guard`] mints a lifetime, and [`CurrencyGuard::bind`]
 //! ties them together. Amounts are `Money<BrandedCurrency<'id>, R>`. Two
 //! `make_guard!` calls are two types, even for the same code.
@@ -65,34 +71,31 @@
 //! | [`Minor<i64>`](Minor) | minor-unit count | [`Currency`] scale | Prices. About 92 quadrillion USD dollars before overflow. |
 //! | [`Minor<i128>`](Minor) | minor-unit count | [`Currency`] scale | Ledger sums. `from_minor` still takes `i64`; wider counts use [`Money::from_raw`]. |
 //! | [`Fixed<i64, SCALE>`](Fixed) or [`Fixed<i128, SCALE>`](Fixed) | integer at `SCALE` | const generic, `0..=15`, independent of the currency | Fuel prices, FX intermediates, tax bases finer or coarser than the cash unit. |
-//! | [`Dec`] | `rust_decimal::Decimal` | inside the decimal (storage, not currency) | Callers who already speak `rust_decimal`. Feature `decimal`. |
+//! | `Dec` | `rust_decimal::Decimal` | inside the decimal (storage, not currency) | Callers who already speak `rust_decimal`. Feature `decimal`. |
 //!
 //! [`Minor`] and [`Fixed`] are different types even when `SCALE` equals the
-//! currency scale. [`Dec`] is not a scalar. `f64` is not a scalar.
+//! currency scale. `Dec` is not a scalar. `f64` is not a scalar.
 //!
 //! # Defining a currency
 //!
-//! [`define_currency`] builds a zero-sized [`StaticCurrency`], checks the code
-//! and scale at compile time, and registers it for [`Currency::find`].
+//! [`define_currency`] builds a zero-sized [`StaticCurrency`] and checks the code
+//! and scale at compile time. With the default `registry` feature it also
+//! publishes the marker for `Currency::find` when `registry` is enabled.
 //!
 //! ```
-//! use karats::{define_currency, Currency, MoneyError, StaticCurrency};
+//! use karats::{define_currency, StaticCurrency};
 //!
 //! define_currency!(ExampleAud, "XAU2", 2);
 //! assert_eq!(ExampleAud::INFO.scale(), 2);
-//! assert!(core::ptr::eq(
-//!     Currency::find("XAU2").unwrap(),
-//!     ExampleAud::INFO
-//! ));
-//! assert_eq!(Currency::find("xau2"), Err(MoneyError::InvalidCurrency));
+//! assert_eq!(ExampleAud::INFO.code(), "XAU2");
 //! ```
 //!
-//! Lookup is case-sensitive. Two registrations of the same code at different
-//! scales make [`Currency::find`] return [`MoneyError::ConflictingCurrency`]
-//! for the whole process. Scales are `0..=`[`MAX_CURRENCY_SCALE`] (15).
+//! With `registry`, lookup is case-sensitive. Two registrations of the same code
+//! at different scales make `Currency::find` return [`MoneyError::ConflictingCurrency`].
+//! Scales are `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
-//! The `iso` feature (on by default) registers ISO 4217 markers the same way.
-//! A second crate that defines `USD` at another scale conflicts with those rows.
+//! The `iso` feature (on by default) defines ISO 4217 markers; with `registry`
+//! they are published for `Currency::find`.
 //!
 //! # Rounding
 //!
@@ -119,7 +122,7 @@
 //! | sum | [`Money::try_sum`] for a static marker; [`CurrencyGuard::try_sum`] for a brand | [`Sum`](core::iter::Sum) for static [`Money`] only. Panics like `+`. |
 //!
 //! [`ExactScaleBy<i64>`](ExactScaleBy) is implemented for every store, so
-//! `amount * 3i64` is exact-or-panic. With the `decimal` feature, [`Dec`] also
+//! `amount * 3i64` is exact-or-panic. With the `decimal` feature, `Dec` also
 //! implements [`ExactScaleBy`] for `rust_decimal::Decimal`. A `Decimal` scalar
 //! on [`Minor`] or [`Fixed`] is only [`ScaleBy`]: call `checked_mul` with a
 //! [`Round`]. There is no `scalar * amount`.
@@ -138,10 +141,10 @@
 //! [`Money::parse`] reads that display text and takes a [`Round`].
 //! [`Money::parse_amount`] reads the number only. [`FromStr`](core::str::FromStr)
 //! for [`Money`] is `parse` with [`Round::Unnecessary`]. [`AnyMoney`]'s
-//! [`FromStr`](core::str::FromStr) is [`AnyMoney::parse_registered`]: the code
-//! is resolved with [`Currency::find`]. A tag that does not match the expected
-//! currency is [`MoneyError::CurrencyMismatch`]. A missing tag or a bad number
-//! is [`MoneyError::InvalidAmount`].
+//! [`FromStr`](core::str::FromStr) on [`AnyMoney`] (with `registry`) is
+//! `AnyMoney::parse_registered`: the code is resolved with `Currency::find`.
+//! A tag that does not match the expected currency is [`MoneyError::CurrencyMismatch`].
+//! A missing tag or a bad number is [`MoneyError::InvalidAmount`].
 //!
 //! # Features
 //!
@@ -151,20 +154,23 @@
 //! | Feature | Default | Effect |
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
-//! | `alloc` | via `std` | `String`, [`Money::split_vec`], [`Money::allocate_vec`]. |
-//! | `iso` | yes | ISO 4217 markers in [`iso`], registered for [`Currency::find`]. |
-//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
-//! | `decimal` | no | [`Dec`] store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
+//! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
+//! | `iso` | yes | ISO 4217 markers in the `iso` module. With `registry`, they appear in `Currency::find`. |
+//! | `registry` | yes | `Currency::find`, `CURRENCY_REGISTRY`, `AnyMoney::parse_registered`, and `AnyMoney` serde decode. Requires `linkme`. |
+//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`] (decode needs `registry`). Implies `alloc`. |
+//! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
 //! ## Serde
 //!
 //! With `serde`, the amount is a string so trailing zeros survive. Integer
 //! stores accept the string only when the fractional length is exactly the
-//! destination scale (`"123.5"` does not decode into scale 2). [`Dec`] adopts
-//! the string's scale. Nothing is rounded. An unknown code is
-//! [`MoneyError::InvalidCurrency`]. A known code that is not `C::INFO` is
-//! [`MoneyError::CurrencyMismatch`]. [`BrandedCurrency`] does not implement
-//! serde.
+//! destination scale (`"123.5"` does not decode into scale 2). `Dec` adopts
+//! the string's scale. Nothing is rounded. Typed [`Money`] rejects a `currency`
+//! field that does not match `C::INFO` with [`MoneyError::CurrencyMismatch`].
+//! [`AnyMoney`] decode (with `registry`) resolves the code with `Currency::find`;
+//! an unknown code is [`MoneyError::InvalidCurrency`], and two scales for the
+//! same code is [`MoneyError::ConflictingCurrency`]. [`BrandedCurrency`] does not
+//! implement serde.
 //!
 //! # What does not compile
 //!
@@ -264,6 +270,7 @@ mod text;
 pub mod iso;
 
 #[cfg(feature = "serde")]
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
 mod serde_impl;
 
 /// Supported [`generativity`](https://docs.rs/generativity) surface.
@@ -281,14 +288,18 @@ pub mod generativity {
     pub use ::generativity::make_guard;
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 #[doc(hidden)]
 /// Re-export so [`define_currency`] can register currencies without a direct `linkme` dependency.
 pub use linkme;
 
 pub use amount_display::AmountDisplay;
 pub use any_money::AnyMoney;
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 #[doc(hidden)]
-/// Currencies published by [`define_currency`]. Scanned by [`Currency::find`].
+/// Currencies published by [`define_currency`]. Scanned by `Currency::find`.
 pub use currency::CURRENCY_REGISTRY;
 pub use currency::{Currency, CurrencyKind, MAX_CURRENCY_SCALE, StaticCurrency};
 pub use error::MoneyError;
@@ -314,9 +325,7 @@ mod compile_fail_decimal_mul_on_integer {
     //! ```compile_fail
     //! use karats::{Money, Usd};
     //! use rust_decimal::Decimal;
-    //! fn main() {
-    //!     let price = Money::<Usd>::from_minor(10);
-    //!     let _ = price * Decimal::new(2, 0);
-    //! }
+    //! let price = Money::<Usd>::from_minor(10);
+    //! let _ = price * Decimal::new(2, 0);
     //! ```
 }

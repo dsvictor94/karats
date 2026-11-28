@@ -12,7 +12,7 @@
 ///
 /// The text is an optional minus, digits, and a dot when the scale is nonzero.
 /// No thousands separator. Scale 2 for `-199` minor units is `-1.99`. Scale 0
-/// has no decimal point. Turning it into a [`String`](alloc::string::String)
+/// has no decimal point. Turning it into a `String` (requires feature `alloc`)
 /// needs the `alloc` feature. [`Display`](core::fmt::Display) itself does not.
 pub struct AmountDisplay<T>(pub(crate) T);
 

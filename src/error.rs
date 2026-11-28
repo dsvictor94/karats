@@ -45,16 +45,17 @@ pub enum MoneyError {
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
-    /// [`crate::Currency::new`] rejected the code or scale, or
-    /// [`crate::Currency::find`] does not know the code.
+    /// [`crate::Currency::new`] rejected the code or scale, or (with the
+    /// `registry` feature) `Currency::find` does not know the code.
     ///
     /// Codes are 1 to 16 ASCII letters or digits. Scales are
-    /// `0..=`[`crate::MAX_CURRENCY_SCALE`]. Lookup is case-sensitive. With
-    /// `serde`, an unregistered `currency` field is this variant.
+    /// `0..=`[`crate::MAX_CURRENCY_SCALE`]. Lookup is case-sensitive. On
+    /// [`AnyMoney`](crate::AnyMoney) serde decode, an unregistered `currency`
+    /// field is this variant.
     InvalidCurrency,
     /// The same code is registered at two scales.
     ///
-    /// [`crate::Currency::find`] returns this instead of picking an entry.
+    /// `Currency::find` returns this instead of picking an entry.
     /// Same code and same scale is not a conflict.
     ConflictingCurrency,
     /// Code or scale differs.
@@ -77,9 +78,7 @@ impl fmt::Display for MoneyError {
             Self::EmptyAllocation => "allocation has no parts",
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
-            Self::ConflictingCurrency => {
-                "currency code is registered at conflicting scales or spellings"
-            }
+            Self::ConflictingCurrency => "currency code is registered at two different scales",
             Self::CurrencyMismatch => "currency code or scale does not match",
         })
     }

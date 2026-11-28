@@ -1,9 +1,12 @@
 //! Decimal text for minor-unit integers.
 //!
-//! [`parse_i64`] and [`parse_i128`] accept an optional sign and one dot, then
-//! round to `scale`. The strict parsers accept that text only when the
-//! fractional length is already `scale`. None of them accept a currency code,
-//! spaces, or grouping marks.
+//! [`parse_i64`] and [`parse_i128`] accept an optional `+` or `-`, one dot, then
+//! round to `scale`. Shorthand amounts are allowed: `".5"` is `0.5` and
+//! `"1."` is the integer with no fractional digits (zeros toward the store
+//! scale). The strict parsers accept that text only when the fractional length
+//! is already `scale`. None of them accept a currency code, grouping marks,
+//! underscores, exponent letters, a sign past the first byte, or surrounding
+//! whitespace.
 //!
 //! Digits accumulate in `u64` for an `i64` result and in `u128` for an `i128`
 //! result. Both magnitudes fit in that unsigned width, so the scan never needs
@@ -133,6 +136,27 @@ impl Digits for u128 {
     }
 }
 
+/// Optional leading `+` or `-` without surrounding whitespace.
+pub(crate) fn amount_sign_start(text: &str) -> Result<(bool, usize), MoneyError> {
+    let bytes = text.as_bytes();
+    if bytes.is_empty() {
+        return Err(MoneyError::InvalidAmount);
+    }
+    if bytes[0].is_ascii_whitespace() || bytes[bytes.len() - 1].is_ascii_whitespace() {
+        return Err(MoneyError::InvalidAmount);
+    }
+    match bytes[0] {
+        b'+' => Ok((false, 1)),
+        b'-' => Ok((true, 1)),
+        _ => Ok((false, 0)),
+    }
+}
+
+#[inline]
+pub(crate) fn amount_byte_rejected(b: u8) -> bool {
+    b.is_ascii_whitespace() || matches!(b, b'e' | b'E' | b'_' | b'+' | b'-')
+}
+
 /// Splits strict `CODE amount` display text: one ASCII space, nonempty code and amount, no
 /// further spaces in the amount.
 pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
@@ -146,20 +170,9 @@ pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> 
 }
 
 fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Out, MoneyError> {
+    let (mut neg, start) = amount_sign_start(text)?;
     let bytes = text.as_bytes();
-    if bytes.is_empty() {
-        return Err(MoneyError::InvalidAmount);
-    }
-    let mut i = 0;
-    let mut neg = false;
-    match bytes[0] {
-        b'+' => i = 1,
-        b'-' => {
-            neg = true;
-            i = 1;
-        }
-        _ => {}
-    }
+    let mut i = start;
     if i >= bytes.len() {
         return Err(MoneyError::InvalidAmount);
     }
@@ -178,7 +191,7 @@ fn parse_digits<A: Digits>(text: &str, scale: u32, round: Round) -> Result<A::Ou
             seen_dot = true;
             continue;
         }
-        if !b.is_ascii_digit() {
+        if amount_byte_rejected(b) || !b.is_ascii_digit() {
             return Err(MoneyError::InvalidAmount);
         }
         saw_digit = true;
@@ -243,23 +256,23 @@ fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, Mone
     let rest = &text[i..];
     let (int_part, frac_part) = if scale == 0 {
         if rest.contains('.') {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         }
         (rest, "")
     } else {
         let Some((int_part, frac_part)) = rest.split_once('.') else {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         };
         if frac_part.len() != scale as usize || frac_part.contains('.') {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         }
         (int_part, frac_part)
     };
     if int_part.is_empty() || !int_part.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     if !frac_part.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut digits = A::ZERO;
     for b in int_part.bytes().chain(frac_part.bytes()) {
@@ -356,6 +369,13 @@ mod tests {
             Err(MoneyError::Inexact)
         );
         assert_eq!(parse_i128("1.990", 2, Round::Unnecessary).unwrap(), 199);
+        assert_eq!(parse_i128(".5", 2, Round::Unnecessary).unwrap(), 50);
+        assert_eq!(parse_i128("1.", 2, Round::Unnecessary).unwrap(), 100);
+        assert_eq!(parse_i128("-.5", 2, Round::Unnecessary).unwrap(), -50);
+        assert_eq!(parse_i128("-1.", 2, Round::Unnecessary).unwrap(), -100);
+        assert_eq!(parse_i128("+1.5", 2, Round::Unnecessary).unwrap(), 150);
+        assert_eq!(parse_i128("+.5", 2, Round::Unnecessary).unwrap(), 50);
+        assert_eq!(parse_i128("+1.", 2, Round::Unnecessary).unwrap(), 100);
         assert_eq!(parse_i128("+19.99", 2, Round::Unnecessary).unwrap(), 1999);
     }
 
@@ -405,7 +425,10 @@ mod tests {
 
     #[test]
     fn rejects_junk() {
-        for text in ["", "USD 1", "USD 1.00", "1,00", "1 00", "1.2.3", "-", ".", "1e2"] {
+        for text in [
+            "", "+", "+.", "++1", "+-1", "-+1", " USD 1", "1 ", "USD 1", "USD 1.00", "1,00",
+            "1 00", "1.2.3", "-", ".", "-.", "1e2", "1E2", "1_0",
+        ] {
             assert_eq!(
                 parse_i128(text, 2, Round::Down),
                 Err(MoneyError::InvalidAmount),
@@ -419,10 +442,20 @@ mod tests {
         assert_eq!(parse_strict_i64("12.34", 2).unwrap(), 1234);
         assert_eq!(parse_strict_i128("123.50", 2).unwrap(), 12350);
         assert_eq!(parse_strict_i128("123", 0).unwrap(), 123);
-        assert_eq!(parse_strict_i128("123.5", 2), Err(MoneyError::Inexact));
-        assert_eq!(parse_strict_i128("123.500", 2), Err(MoneyError::Inexact));
-        assert_eq!(parse_strict_i128("123", 2), Err(MoneyError::Inexact));
-        assert_eq!(parse_strict_i128("123.00", 0), Err(MoneyError::Inexact));
+        assert_eq!(parse_strict_i64("foo", 2), Err(MoneyError::InvalidAmount));
+        assert_eq!(
+            parse_strict_i128("123.5", 2),
+            Err(MoneyError::InvalidAmount)
+        );
+        assert_eq!(
+            parse_strict_i128("123.500", 2),
+            Err(MoneyError::InvalidAmount)
+        );
+        assert_eq!(parse_strict_i128("123", 2), Err(MoneyError::InvalidAmount));
+        assert_eq!(
+            parse_strict_i128("123.00", 0),
+            Err(MoneyError::InvalidAmount)
+        );
     }
 
     #[cfg(feature = "alloc")]

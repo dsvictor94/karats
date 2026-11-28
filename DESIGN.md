@@ -94,20 +94,21 @@ define_currency!(Eur, "EUR", 2);
 define_currency!(Jpy, "JPY", 0);
 ```
 
-The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`, registers that address on `CURRENCY_REGISTRY` inside a `const _: ()` block with `REG = <Marker as StaticCurrency>::INFO` (`linkme(crate = $crate::linkme)`), so downstream crates need only depend on `karats`. The marker gets `impl StaticCurrency`, an inherent `INFO`, and one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
+The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`. With the default `registry` feature it registers that address on `CURRENCY_REGISTRY` via `$crate::__define_currency_register!` and `linkme`; without `registry`, the marker and `INFO` still exist but nothing is linked into the slice. Downstream crates need only depend on `karats`, not on `linkme`. The marker gets `impl StaticCurrency`, an inherent `INFO`, and (with `registry`) one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
 
 ### Lookup
 
-`Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale.
+With the `registry` feature, `Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale.
 
 ```rust
+#[cfg(feature = "registry")]
 impl Currency<'static> {
     /// Case-sensitive exact match on the registered spelling (`"USD"`, not `"usd"`).
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError>;
 }
 ```
 
-The slice is a `linkme` distributed slice. Every `define_currency!` in the binary contributes one `&'static Currency<'static>`, including the ISO rows when the `iso` feature is on. `find` scans it. A few hundred entries do not need a hash table, and the scan allocates nothing.
+With the `registry` feature, the slice is a `linkme` distributed slice. Every `define_currency!` in the binary contributes one `&'static Currency<'static>`, including the ISO rows when the `iso` feature is on. `Currency::find` scans it. Without `registry`, there is no slice and no `find` (used for `wasm32-unknown-unknown` builds with `default-features = false` and without `registry`). A few hundred entries do not need a hash table, and the scan allocates nothing.
 
 | Input | Result |
 |---|---|
@@ -147,7 +148,7 @@ impl<C: StaticCurrency, R: Store> Money<C, R> {
 
 Adding `Money<Usd, _>` to `Money<Eur, _>` does not compile. A static `Money<C, _>` has no `CurrencyMismatch`.
 
-[`parse_amount`](crate::Money::parse_amount) accepts an optional sign and one dot, plus a `Round`. A missing fraction is zeros, so `"1"` at scale 2 is `100` for every mode. Extra fractional digits are rounded into the scale. `"1.005"` at scale 2 is `100.5` minor units: `HalfUp` yields `101`, `HalfEven` yields `100`. `"-1.9"` at scale 0 with `Down` is `-1`. The same text with `Unnecessary` is `Inexact`, because a nonzero digit would be discarded. `"1.990"` at scale 2 with `Unnecessary` is `199`: a trailing zero is not a discarded digit. `parse_amount` rejects currency codes, spaces, and thousands separators in the amount. [`parse`](crate::Money::parse) is the inverse of [`Display`](core::fmt::Display): it requires `CODE amount` with a single ASCII space and a case-sensitive code match. `display_amount()` at scale 2 for `-199` minor is `"-1.99"`. Display for a static amount is the code, a space, and that text: `USD 19.99`, `USD -1.99`, `JPY 500.
+[`parse_amount`](crate::Money::parse_amount) accepts an optional `+` or `-`, one dot, plus a `Round`. `"+1.5"` is the same as `"1.5"`; `"+.5"` is `0.5`; `"+1."` is `"1."`. Shorthand `".5"` is zero plus the fraction (`0.5` at the scale of the fractional digits; on `Dec` that is scale 1). `"1."` is the integer with no fractional digits (zeros toward the store scale; on `Dec` the stored scale is 0). A missing fraction without a dot is zeros, so `"1"` at scale 2 is `100` for every mode. Extra fractional digits are rounded into the scale. Rejects a bare `"+"`, `"+."`, stacked signs (`"++1"`, `"+-1"`, `"-+1"`), underscores, exponent letters (`e`/`E`), grouping separators, interior or surrounding whitespace, a lone `"."`, and `"-."`. Strict serde deserialization keeps exact fractional length and does not use these shorthands. `"1.005"` at scale 2 is `100.5` minor units: `HalfUp` yields `101`, `HalfEven` yields `100`. `"-1.9"` at scale 0 with `Down` is `-1`. The same text with `Unnecessary` is `Inexact`, because a nonzero digit would be discarded. `"1.990"` at scale 2 with `Unnecessary` is `199`: a trailing zero is not a discarded digit. `parse_amount` rejects currency codes, spaces, and thousands separators in the amount. [`parse`](crate::Money::parse) is the inverse of [`Display`](core::fmt::Display): it requires `CODE amount` with a single ASCII space and a case-sensitive code match. `display_amount()` at scale 2 for `-199` minor is `"-1.99"`. Display for a static amount is the code, a space, and that text: `USD 19.99`, `USD -1.99`, `JPY 500.
 
 ### `CurrencyGuard`
 
@@ -292,7 +293,7 @@ Integer with an explicit scale, in powers of ten of the major unit. `Money<Usd, 
 
 `Minor<I>` and `Fixed<I, SCALE>` are different types even when `SCALE` equals `C::INFO.scale()`. Conversion is explicit. Adding them does not compile. This is Joda's `Money` versus `BigMoney` distinction, pushed into the type so a scale change cannot happen inside `+`.
 
-`SCALE` above 18 (`i64`) or 38 (`i128`) cannot form a power of ten inside the integer. Operations that need that power return `Overflow`. The type is still well-formed so that const generics stay usable without `generic_const_exprs`.
+`SCALE` is `0..=[`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)` (15), the same cap as [`Currency::new`](crate::Currency::new) and [`define_currency!`](crate::define_currency). Values above 15 fail the compile-time check on `Fixed`.
 
 An exact rational store is not part of this crate. Rates that are not integers use a `rust_decimal::Decimal` scalar on `Minor`, `Fixed`, or `Dec`, and round once onto that store. `Dec`'s lattice is every 96-bit coefficient at a scale up to 28, so a product can land on a finer scale than either operand.
 
@@ -329,7 +330,7 @@ If that coefficient does not fit in 96 bits, the scale is lowered only while the
 
 There is no generic `cast`. Each store exposes `to_*` methods only when the target store differs (for example `Minor<i64>` → `Minor<i128>`, `Dec` → `Minor<i64>`). Same-store identity casts are not provided: use the value as-is. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
 
-`to_dec` on `Minor`, `Fixed`, and `Dec` takes no `Round`: the integer coefficient is stored exactly, or the call returns `Overflow` (including when it does not fit `Decimal`'s 96-bit mantissa).
+`to_dec` on `Minor`, `Fixed`, and `Dec` takes a [`Round`](crate::Round): the integer coefficient is scaled into `Dec` with that mode, or the call returns `Overflow` / `Inexact` when the value does not fit.
 
 ```rust
 fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError>;
@@ -407,7 +408,7 @@ impl<C: CurrencyKind, S: Store> Money<C, S> {
 }
 ```
 
-`Mul` is exact-or-panic and right-hand only (`price * 3`, not `3 * price`): `S: ExactScaleBy<Scl>`. Use it for integer quantities and exact `Dec` products. `checked_mul` with an explicit mode is the right call for tax, FX, and `Decimal` on integer stores.
+`Mul` is exact-or-panic and right-hand only (`price * 3`): `S: ExactScaleBy<Scl>`. Use it for integer quantities and exact `Dec` products. `checked_mul` with an explicit mode is the right call for tax, FX, and `Decimal` on integer stores.
 
 | Scalar | Multiply | Divide | Notes |
 |---|---|---|---|
@@ -589,9 +590,9 @@ Serde, behind the `serde` feature, writes a currency code and the amount at the 
 
 Deserialization accepts that string only when the fractional length is exactly the destination scale. `"123.5"` and `"123.500"` do not decode into a scale-2 store. That is `InvalidAmount`. Digits are not rounded to make them fit. `Dec` is the exception that adopts the string's scale, because that scale is the storage.
 
-`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`).
+`Deserialize` for typed `Money<C, _>` compares the `currency` string to `C::INFO.code()` (exact, case-sensitive). It does not call `Currency::find`, so a registry conflict at another scale does not affect the marker. The strict `amount` scale comes from `C::INFO.scale()` on `Minor` and from the `Fixed` const `SCALE` on `Fixed`; mismatching code is `CurrencyMismatch`.
 
-The `currency` field is resolved with `Currency::find`. Into `Money<C, _>` the found currency must be `C::INFO`, so `"USD"` matches `Usd` and `"EUR"` does not. Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
+`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`). Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`; conflicting registration is `ConflictingCurrency`.
 
 `Money<BrandedCurrency<'id>, _>` does not implement `Serialize` or `Deserialize`. A brand cannot be rebuilt from a code. Call `to_any` or `try_into_static` before encoding.
 
@@ -653,14 +654,15 @@ src/
 
 `Rate` is not implemented. There is no `rate.rs`.
 
-Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and `linkme`. Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans.
+Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and optional `linkme` (via `registry`). Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). With `registry`, `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans. For `wasm32-unknown-unknown`, build with `default-features = false` and without `registry`.
 
 ```
 [features]
-default = ["std", "iso"]
+default = ["std", "iso", "registry"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
+registry = ["dep:linkme"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 ```

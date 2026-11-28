@@ -6,10 +6,9 @@ use rust_decimal::Decimal;
 
 use crate::error::MoneyError;
 use crate::math::gcd_u128;
-use crate::math::pow10::{pow10_u128, POW10_U128};
-use crate::math::u256::{mul_u128, U256};
+use crate::math::pow10::{POW10_U128, pow10_u128};
+use crate::math::u256::{U256, mul_u128};
 use crate::round::{self, Half, Round};
-
 
 const DEC_SCALE_MAX: u32 = 28;
 const DEC_COEFF_MAX: u128 = (1u128 << 96) - 1;
@@ -48,7 +47,9 @@ fn dec_from_mag(neg: bool, mag: u128, scale: u32) -> Result<Decimal, MoneyError>
 
 fn pow10_u256(exp: u32) -> Result<U256, MoneyError> {
     if exp <= 38 {
-        return Ok(U256::from_u128(pow10_u128(exp).ok_or(MoneyError::Overflow)?));
+        return Ok(U256::from_u128(
+            pow10_u128(exp).ok_or(MoneyError::Overflow)?,
+        ));
     }
     U256::from_u128(pow10_u128(38).ok_or(MoneyError::Overflow)?)
         .mul_u128(pow10_u128(exp - 38).ok_or(MoneyError::Overflow)?)
@@ -228,11 +229,7 @@ pub(crate) fn dec_checked_mul_raw_decimal(
 
 /// 64-bit × 64-bit product. `None` when a coefficient needs the wide path.
 #[inline]
-fn mul_decimal_fast(
-    a: &Decimal,
-    b: &Decimal,
-    round: Round,
-) -> Option<Result<Decimal, MoneyError>> {
+fn mul_decimal_fast(a: &Decimal, b: &Decimal, round: Round) -> Option<Result<Decimal, MoneyError>> {
     let au = a.unpack();
     let bu = b.unpack();
     if au.hi != 0 || bu.hi != 0 {
@@ -559,7 +556,11 @@ fn exact_quotient(
 }
 
 #[inline]
-pub(crate) fn dec_checked_div_raw_i64(a: Decimal, b: i64, round: Round) -> Result<Decimal, MoneyError> {
+pub(crate) fn dec_checked_div_raw_i64(
+    a: Decimal,
+    b: i64,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
     if let Some(done) = div_i64_fast(&a, b) {
         return done;
     }
@@ -732,39 +733,35 @@ fn fit_mag_u128(neg: bool, mag: u128, scale: u32, round: Round) -> Result<Decima
 }
 
 /// Parse a decimal amount without a currency code. The integer part must fit at scale 0.
+///
+/// Accepts shorthand `".5"` (scale follows the fraction) and `"1."` (scale 0).
 pub(crate) fn parse_decimal_text(text: &str, round: Round) -> Result<Decimal, MoneyError> {
-    let bytes = text.as_bytes();
-    if bytes.is_empty() {
-        return Err(MoneyError::InvalidAmount);
-    }
-    let mut i = 0;
-    let mut neg = false;
-    match bytes[0] {
-        b'+' => i = 1,
-        b'-' => {
-            neg = true;
-            i = 1;
-        }
-        _ => {}
-    }
-    let rest = &text[i..];
+    let (mut neg, start) = crate::text::amount_sign_start(text)?;
+    let rest = &text[start..];
     let (int_part, frac_part) = if let Some((int_part, frac_part)) = rest.split_once('.') {
         (int_part, frac_part)
     } else {
         (rest, "")
     };
-    if int_part.is_empty()
+    if (int_part.is_empty() && frac_part.is_empty())
         || (!int_part.is_empty() && !int_part.bytes().all(|b| b.is_ascii_digit()))
-        || !frac_part.bytes().all(|b| b.is_ascii_digit())
+        || !frac_part
+            .bytes()
+            .all(|b| b.is_ascii_digit() && !crate::text::amount_byte_rejected(b))
     {
         return Err(MoneyError::InvalidAmount);
     }
     let mut int_mag: u128 = 0;
-    for b in int_part.bytes() {
-        int_mag = int_mag
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(u128::from(b - b'0')))
-            .ok_or(MoneyError::Overflow)?;
+    if !int_part.is_empty() {
+        for b in int_part.bytes() {
+            if crate::text::amount_byte_rejected(b) {
+                return Err(MoneyError::InvalidAmount);
+            }
+            int_mag = int_mag
+                .checked_mul(10)
+                .and_then(|value| value.checked_add(u128::from(b - b'0')))
+                .ok_or(MoneyError::Overflow)?;
+        }
     }
     if int_mag > DEC_COEFF_MAX {
         return Err(MoneyError::Overflow);
@@ -1390,9 +1387,49 @@ mod tests {
     }
 
     #[test]
-    fn parse_many_fraction_digits_rounds_once() {
-    
+    fn parse_shorthand_amount_text() {
+        assert_eq!(
+            parse_decimal_text(".5", Round::Unnecessary).unwrap(),
+            dec(5, 1)
+        );
+        assert_eq!(
+            parse_decimal_text("1.", Round::Unnecessary).unwrap(),
+            dec(1, 0)
+        );
+        assert_eq!(
+            parse_decimal_text("-.5", Round::Unnecessary).unwrap(),
+            dec(-5, 1)
+        );
+        assert_eq!(
+            parse_decimal_text("-1.", Round::Unnecessary).unwrap(),
+            dec(-1, 0)
+        );
+        assert_eq!(
+            parse_decimal_text("+1.5", Round::Unnecessary).unwrap(),
+            dec(15, 1)
+        );
+        assert_eq!(
+            parse_decimal_text("+.5", Round::Unnecessary).unwrap(),
+            dec(5, 1)
+        );
+        assert_eq!(
+            parse_decimal_text("+1.", Round::Unnecessary).unwrap(),
+            dec(1, 0)
+        );
+        for bad in [
+            "", ".", "-.", "+", "+.", "++1", "+-1", "-+1", "1e2", " 1", "1 ",
+        ] {
+            assert_eq!(
+                parse_decimal_text(bad, Round::Down),
+                Err(MoneyError::InvalidAmount),
+                "{bad}"
+            );
+        }
+    }
 
+    #[cfg(feature = "alloc")]
+    #[test]
+    fn parse_many_fraction_digits_rounds_once() {
         let dotted_ones = |n: usize| {
             let mut s = alloc::string::String::from("0.");
             for _ in 0..n {

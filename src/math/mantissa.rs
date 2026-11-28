@@ -3,10 +3,10 @@
 use rust_decimal::Decimal;
 
 use crate::error::MoneyError;
-use crate::math::div::{finish_i128, finish_i64, finish_u256};
-use crate::math::pow10::pow10_u128;
-use crate::math::u256::{div_mod_u192, mul_u128, mul_u64_u128, fit_i128_u128};
+use crate::math::div::{finish_i64, finish_i128, finish_u256};
 use crate::math::gcd_u128;
+use crate::math::pow10::pow10_u128;
+use crate::math::u256::{div_mod_u192, fit_i128_u128, mul_u64_u128, mul_u128};
 use crate::round::{self, Round};
 
 fn scale_i64_by_mantissa(
@@ -115,11 +115,7 @@ fn scale_i128_by_mantissa(
 }
 
 /// `round(a * num_mag / den)` with cancellation against `|a|`.
-pub(crate) fn integer_mul_by_decimal(
-    a: i64,
-    b: Decimal,
-    round: Round,
-) -> Result<i64, MoneyError> {
+pub(crate) fn integer_mul_by_decimal(a: i64, b: Decimal, round: Round) -> Result<i64, MoneyError> {
     if b.is_zero() {
         return Ok(0);
     }
@@ -132,11 +128,7 @@ pub(crate) fn integer_mul_by_decimal(
     )
 }
 
-pub(crate) fn integer_div_by_decimal(
-    a: i64,
-    b: Decimal,
-    round: Round,
-) -> Result<i64, MoneyError> {
+pub(crate) fn integer_div_by_decimal(a: i64, b: Decimal, round: Round) -> Result<i64, MoneyError> {
     if b.is_zero() {
         return Err(MoneyError::DivisionByZero);
     }

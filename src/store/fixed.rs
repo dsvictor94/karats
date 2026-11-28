@@ -195,6 +195,7 @@ impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i64, SCALE> {}
 impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i128, SCALE> {}
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {
     fn checked_mul_raw(
         raw: i64,
@@ -213,6 +214,7 @@ impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {
 }
 
 #[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i128, SCALE> {
     fn checked_mul_raw(
         raw: i128,
@@ -317,6 +319,8 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -426,6 +430,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i64, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -490,6 +495,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i64, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -590,6 +596,8 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -701,6 +709,7 @@ impl<C: StaticCurrency, const SRC: u8> Money<C, Fixed<i128, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -767,6 +776,7 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
     }
 
     #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
     /// # Errors
@@ -1005,6 +1015,8 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>
     }
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -1012,6 +1024,8 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     }
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -1156,5 +1170,30 @@ mod parse_amount_tests {
                 .raw(),
             199_950
         );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount(".5000", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            5_000
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i128, SCALE>>::parse_amount("1.", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            10_000_i128
+        );
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("+.5000", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            5_000
+        );
+        for bad in ["", ".", "-.", "+", "+.", "++1"] {
+            assert_eq!(
+                Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount(bad, Round::Down),
+                Err(MoneyError::InvalidAmount),
+                "{bad}"
+            );
+        }
     }
 }

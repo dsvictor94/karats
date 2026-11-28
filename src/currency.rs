@@ -161,6 +161,8 @@ impl<'a> Currency<'a> {
     }
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl Currency<'static> {
     /// Case-sensitive lookup of a [`define_currency`](crate::define_currency) entry.
     ///
@@ -232,26 +234,49 @@ pub trait StaticCurrency: CurrencyKind + 'static {
     const INFO: &'static Currency<'static>;
 }
 
+/// Registered [`define_currency!`] entries, collected at link time when the
+/// `registry` feature is enabled.
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 #[doc(hidden)]
 #[linkme::distributed_slice]
 pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
 
-/// Defines a static currency marker and publishes it for [`Currency::find`].
-///
-/// When a code is registered once, [`Currency::find`] returns the same
-/// `&'static Currency` pointer, at the same address, as the marker's
-/// [`StaticCurrency::INFO`] (same as [`core::ptr::eq`] between the two).
+#[cfg(feature = "registry")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __define_currency_register {
+    ($name:ident) => {
+        const _: () = {
+            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
+            #[linkme(crate = $crate::linkme)]
+            #[allow(non_upper_case_globals)]
+            static REG: &'static $crate::Currency<'static> =
+                <$name as $crate::StaticCurrency>::INFO;
+        };
+    };
+}
+
+#[cfg(not(feature = "registry"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __define_currency_register {
+    ($name:ident) => {};
+}
+
+/// Defines a static currency marker. With the default `registry` feature, the
+/// marker is also published for `Currency::find` when `registry` is enabled.
 ///
 /// Downstream crates need only depend on `karats`; they must not add a direct
 /// `linkme` dependency. A scale above [`MAX_CURRENCY_SCALE`], an empty code, or
 /// a code that is not 1 to 16 ASCII letters or digits fails to compile.
 ///
 /// ```
-/// use karats::{define_currency, Currency, StaticCurrency};
+/// use karats::{define_currency, StaticCurrency};
 ///
 /// define_currency!(ExampleAud, "XAU2", 2);
 /// assert_eq!(ExampleAud::INFO.scale(), 2);
-/// assert_eq!(Currency::find("XAU2").unwrap().code(), "XAU2");
+/// assert_eq!(ExampleAud::INFO.code(), "XAU2");
 /// ```
 ///
 /// ```compile_fail
@@ -286,20 +311,28 @@ macro_rules! define_currency {
             };
         }
 
-        const _: () = {
-            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
-            #[linkme(crate = $crate::linkme)]
-            #[allow(non_upper_case_globals)]
-            static REG: &'static $crate::Currency<'static> =
-                <$name as $crate::StaticCurrency>::INFO;
-        };
+        $crate::__define_currency_register!($name);
 
         impl $name {
             /// This marker's [`Currency`]($crate::Currency) description.
+            #[allow(dead_code)]
             pub const INFO: &'static $crate::Currency<'static> =
                 <Self as $crate::StaticCurrency>::INFO;
         }
     };
+}
+
+#[cfg(all(test, not(feature = "registry")))]
+mod without_registry {
+    use crate::define_currency;
+
+    define_currency!(NoRegTest, "NOREG", 2);
+
+    #[test]
+    fn define_currency_sets_info_without_registry() {
+        assert_eq!(NoRegTest::INFO.code(), "NOREG");
+        assert_eq!(NoRegTest::INFO.scale(), 2);
+    }
 }
 
 #[cfg(test)]

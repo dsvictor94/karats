@@ -191,6 +191,8 @@ impl<'a> AnyMoney<'a, Dec> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
+    #[cfg_attr(docsrs, doc(cfg(all(feature = "decimal", feature = "registry"))))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -424,6 +426,8 @@ impl<C: StaticCurrency> FromStr for Money<C, Dec> {
     }
 }
 
+#[cfg(feature = "registry")]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "decimal", feature = "registry"))))]
 impl FromStr for AnyMoney<'_, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -544,5 +548,20 @@ mod parse_amount_tests {
                 .raw(),
             m.raw()
         );
+        let half = Money::<DaUsd, Dec>::parse_amount(".5", Round::Unnecessary).unwrap();
+        assert_eq!(half.raw(), Decimal::new(5, 1));
+        let whole = Money::<DaUsd, Dec>::parse_amount("1.", Round::Unnecessary).unwrap();
+        assert_eq!(whole.raw(), Decimal::new(1, 0));
+        let neg = Money::<DaUsd, Dec>::parse_amount("-.5", Round::Unnecessary).unwrap();
+        assert_eq!(neg.raw(), Decimal::new(-5, 1));
+        let plus_half = Money::<DaUsd, Dec>::parse_amount("+1.5", Round::Unnecessary).unwrap();
+        assert_eq!(plus_half.raw(), Decimal::new(15, 1));
+        for bad in ["", ".", "-.", "+", "+.", "++1", "1e2"] {
+            assert_eq!(
+                Money::<DaUsd, Dec>::parse_amount(bad, Round::Down),
+                Err(MoneyError::InvalidAmount),
+                "{bad}"
+            );
+        }
     }
 }
