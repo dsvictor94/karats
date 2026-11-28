@@ -280,6 +280,35 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 }
 
 #[test]
+fn amount_text_shorthand_across_flavors() {
+    assert_eq!(
+        Money::<Usd>::parse("USD .50", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        50
+    );
+    assert_eq!(
+        Money::<Usd>::parse("USD 1.", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        100
+    );
+    let currency = *Currency::find("USD").unwrap();
+    assert_eq!(
+        AnyMoney::<Minor<i64>>::parse(currency, "USD -.50", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        -50
+    );
+    karats::generativity::make_guard!(g);
+    let guard = CurrencyGuard::bind(g, currency);
+    assert_eq!(
+        guard.parse_amount("-1.", Round::Unnecessary).unwrap().raw(),
+        -100
+    );
+}
+
+#[test]
 fn guard_per_store_api_is_symmetric() {
     let currency = *Currency::find("USD").unwrap();
     karats::generativity::make_guard!(g);

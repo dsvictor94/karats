@@ -1074,6 +1074,37 @@ mod parse_amount_tests {
                 .raw(),
             1_999_i128
         );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount(".5", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            50
+        );
+        assert_eq!(
+            Money::<DaUsd>::parse_amount("1.", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            100
+        );
+        assert_eq!(
+            AnyMoney::<Minor<i64>>::parse_amount(c, "-.5", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            -50
+        );
+        assert_eq!(
+            AnyMoney::<Minor<i128>>::parse_amount(c, "-1.", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            -100_i128
+        );
+        for bad in ["", ".", "-.", "+1", " 1", "1 ", "1e2", "1_0"] {
+            assert_eq!(
+                Money::<DaUsd>::parse_amount(bad, Round::Down),
+                Err(MoneyError::InvalidAmount),
+                "{bad}"
+            );
+        }
     }
 
     #[cfg(feature = "alloc")]
