@@ -216,9 +216,7 @@ fn dispatch_rescale_i64(from: u8, to: u8, value: i64, round: Round) -> Result<i1
         ($from:literal, $to:literal) => {
             if from == $from && to == $to {
                 let money = Money::<Usd, Fixed<i64, $from>>::from_raw(value);
-                return money
-                    .rescale::<$to>(round)
-                    .map(|out| i128::from(out.raw()));
+                return money.rescale::<$to>(round).map(|out| i128::from(out.raw()));
             }
         };
     }
@@ -289,12 +287,12 @@ fn regressions_for_false_overflow_and_false_ties() {
         13
     );
     assert_eq!(
-        Money::<Usd>::parse("USD 0.125", Round::HalfEven).unwrap().raw(),
+        Money::<Usd>::parse("USD 0.125", Round::HalfEven)
+            .unwrap()
+            .raw(),
         12
     );
-    assert!(
-        Money::<Usd>::parse("USD 0.125000001", Round::Unnecessary).is_err()
-    );
+    assert!(Money::<Usd>::parse("USD 0.125000001", Round::Unnecessary).is_err());
 
     let min = Money::<Usd, Minor<i128>>::from_raw(i128::MIN);
     let split = min.split_array::<2>().unwrap();

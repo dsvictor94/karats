@@ -6,10 +6,9 @@ use rust_decimal::Decimal;
 
 use crate::error::MoneyError;
 use crate::math::gcd_u128;
-use crate::math::pow10::{pow10_u128, POW10_U128};
-use crate::math::u256::{mul_u128, U256};
+use crate::math::pow10::{POW10_U128, pow10_u128};
+use crate::math::u256::{U256, mul_u128};
 use crate::round::{self, Half, Round};
-
 
 const DEC_SCALE_MAX: u32 = 28;
 const DEC_COEFF_MAX: u128 = (1u128 << 96) - 1;
@@ -48,7 +47,9 @@ fn dec_from_mag(neg: bool, mag: u128, scale: u32) -> Result<Decimal, MoneyError>
 
 fn pow10_u256(exp: u32) -> Result<U256, MoneyError> {
     if exp <= 38 {
-        return Ok(U256::from_u128(pow10_u128(exp).ok_or(MoneyError::Overflow)?));
+        return Ok(U256::from_u128(
+            pow10_u128(exp).ok_or(MoneyError::Overflow)?,
+        ));
     }
     U256::from_u128(pow10_u128(38).ok_or(MoneyError::Overflow)?)
         .mul_u128(pow10_u128(exp - 38).ok_or(MoneyError::Overflow)?)
@@ -228,11 +229,7 @@ pub(crate) fn dec_checked_mul_raw_decimal(
 
 /// 64-bit × 64-bit product. `None` when a coefficient needs the wide path.
 #[inline]
-fn mul_decimal_fast(
-    a: &Decimal,
-    b: &Decimal,
-    round: Round,
-) -> Option<Result<Decimal, MoneyError>> {
+fn mul_decimal_fast(a: &Decimal, b: &Decimal, round: Round) -> Option<Result<Decimal, MoneyError>> {
     let au = a.unpack();
     let bu = b.unpack();
     if au.hi != 0 || bu.hi != 0 {
@@ -559,7 +556,11 @@ fn exact_quotient(
 }
 
 #[inline]
-pub(crate) fn dec_checked_div_raw_i64(a: Decimal, b: i64, round: Round) -> Result<Decimal, MoneyError> {
+pub(crate) fn dec_checked_div_raw_i64(
+    a: Decimal,
+    b: i64,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
     if let Some(done) = div_i64_fast(&a, b) {
         return done;
     }
@@ -1391,8 +1392,6 @@ mod tests {
 
     #[test]
     fn parse_many_fraction_digits_rounds_once() {
-    
-
         let dotted_ones = |n: usize| {
             let mut s = alloc::string::String::from("0.");
             for _ in 0..n {

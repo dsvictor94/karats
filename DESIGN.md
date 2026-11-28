@@ -292,7 +292,7 @@ Integer with an explicit scale, in powers of ten of the major unit. `Money<Usd, 
 
 `Minor<I>` and `Fixed<I, SCALE>` are different types even when `SCALE` equals `C::INFO.scale()`. Conversion is explicit. Adding them does not compile. This is Joda's `Money` versus `BigMoney` distinction, pushed into the type so a scale change cannot happen inside `+`.
 
-`SCALE` above 18 (`i64`) or 38 (`i128`) cannot form a power of ten inside the integer. Operations that need that power return `Overflow`. The type is still well-formed so that const generics stay usable without `generic_const_exprs`.
+`SCALE` is `0..=[`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)` (15), the same cap as [`Currency::new`](crate::Currency::new) and [`define_currency!`](crate::define_currency). Values above 15 fail the compile-time check on `Fixed`.
 
 An exact rational store is not part of this crate. Rates that are not integers use a `rust_decimal::Decimal` scalar on `Minor`, `Fixed`, or `Dec`, and round once onto that store. `Dec`'s lattice is every 96-bit coefficient at a scale up to 28, so a product can land on a finer scale than either operand.
 
@@ -329,7 +329,7 @@ If that coefficient does not fit in 96 bits, the scale is lowered only while the
 
 There is no generic `cast`. Each store exposes `to_*` methods only when the target store differs (for example `Minor<i64>` → `Minor<i128>`, `Dec` → `Minor<i64>`). Same-store identity casts are not provided: use the value as-is. Widening the scale is exact or it returns `Overflow`. Narrowing uses `round`. `Round::Unnecessary` returns `Inexact` when any digit would be discarded. A branded amount has no `INFO`, so a cast that needs the currency scale is a method on `CurrencyGuard`.
 
-`to_dec` on `Minor`, `Fixed`, and `Dec` takes no `Round`: the integer coefficient is stored exactly, or the call returns `Overflow` (including when it does not fit `Decimal`'s 96-bit mantissa).
+`to_dec` on `Minor`, `Fixed`, and `Dec` takes a [`Round`](crate::Round): the integer coefficient is scaled into `Dec` with that mode, or the call returns `Overflow` / `Inexact` when the value does not fit.
 
 ```rust
 fn to_minor_i64(self, round: Round) -> Result<Money<C, Minor<i64>>, MoneyError>;
@@ -407,7 +407,7 @@ impl<C: CurrencyKind, S: Store> Money<C, S> {
 }
 ```
 
-`Mul` is exact-or-panic and right-hand only (`price * 3`, not `3 * price`): `S: ExactScaleBy<Scl>`. Use it for integer quantities and exact `Dec` products. `checked_mul` with an explicit mode is the right call for tax, FX, and `Decimal` on integer stores.
+`Mul` is exact-or-panic and right-hand only (`price * 3`): `S: ExactScaleBy<Scl>`. Use it for integer quantities and exact `Dec` products. `checked_mul` with an explicit mode is the right call for tax, FX, and `Decimal` on integer stores.
 
 | Scalar | Multiply | Divide | Notes |
 |---|---|---|---|

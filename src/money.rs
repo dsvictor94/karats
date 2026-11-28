@@ -43,7 +43,7 @@ pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
 
 impl<C: CurrencyKind, R: Store> Money<C, R> {
     pub(crate) const fn new_raw(raw: R::Raw) -> Self {
-        let _ = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
+        let () = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
         Self {
             raw,
             _currency: PhantomData,

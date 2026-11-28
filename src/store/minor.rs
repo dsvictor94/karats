@@ -1001,7 +1001,7 @@ mod parse_tests {
         use crate::text::write_display_to_buf;
         let m = Money::<DaUsd>::from_minor(1_999);
         let mut buf = [0u8; 128];
-        let len = write_display_to_buf(&m, &mut buf);
+        let len = write_display_to_buf(m, &mut buf);
         let text = unsafe { core::str::from_utf8_unchecked(&buf[..len]) };
         assert_eq!(
             Money::<DaUsd>::parse(text, Round::Unnecessary)

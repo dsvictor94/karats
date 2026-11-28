@@ -21,6 +21,8 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 The crate is `no_std`. MSRV is 1.85. `Display` does not allocate. `ToString`, `split_vec`, and `allocate_vec` need `alloc` (enabled by `std`).
 
+On `wasm32-unknown-unknown`, [`Currency::find`] cannot collect markers from other crates: `linkme` distributed slices are not supported on that target. Use static [`define_currency!`] markers in the same crate, or pass a known [`Currency`] into [`AnyMoney`] / [`CurrencyGuard`].
+
 ## Runtime currencies
 
 [`Currency::find`] resolves a registered code with an exact, case-sensitive match, including its scale. Two registrations that use the same code at different scales are [`MoneyError::ConflictingCurrency`].

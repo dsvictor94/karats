@@ -243,23 +243,23 @@ fn parse_strict_digits<A: Digits>(text: &str, scale: u32) -> Result<A::Out, Mone
     let rest = &text[i..];
     let (int_part, frac_part) = if scale == 0 {
         if rest.contains('.') {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         }
         (rest, "")
     } else {
         let Some((int_part, frac_part)) = rest.split_once('.') else {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         };
         if frac_part.len() != scale as usize || frac_part.contains('.') {
-            return Err(MoneyError::Inexact);
+            return Err(MoneyError::InvalidAmount);
         }
         (int_part, frac_part)
     };
     if int_part.is_empty() || !int_part.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     if !frac_part.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(MoneyError::Inexact);
+        return Err(MoneyError::InvalidAmount);
     }
     let mut digits = A::ZERO;
     for b in int_part.bytes().chain(frac_part.bytes()) {
@@ -405,7 +405,9 @@ mod tests {
 
     #[test]
     fn rejects_junk() {
-        for text in ["", "USD 1", "USD 1.00", "1,00", "1 00", "1.2.3", "-", ".", "1e2"] {
+        for text in [
+            "", "USD 1", "USD 1.00", "1,00", "1 00", "1.2.3", "-", ".", "1e2",
+        ] {
             assert_eq!(
                 parse_i128(text, 2, Round::Down),
                 Err(MoneyError::InvalidAmount),
@@ -419,10 +421,20 @@ mod tests {
         assert_eq!(parse_strict_i64("12.34", 2).unwrap(), 1234);
         assert_eq!(parse_strict_i128("123.50", 2).unwrap(), 12350);
         assert_eq!(parse_strict_i128("123", 0).unwrap(), 123);
-        assert_eq!(parse_strict_i128("123.5", 2), Err(MoneyError::Inexact));
-        assert_eq!(parse_strict_i128("123.500", 2), Err(MoneyError::Inexact));
-        assert_eq!(parse_strict_i128("123", 2), Err(MoneyError::Inexact));
-        assert_eq!(parse_strict_i128("123.00", 0), Err(MoneyError::Inexact));
+        assert_eq!(parse_strict_i64("foo", 2), Err(MoneyError::InvalidAmount));
+        assert_eq!(
+            parse_strict_i128("123.5", 2),
+            Err(MoneyError::InvalidAmount)
+        );
+        assert_eq!(
+            parse_strict_i128("123.500", 2),
+            Err(MoneyError::InvalidAmount)
+        );
+        assert_eq!(parse_strict_i128("123", 2), Err(MoneyError::InvalidAmount));
+        assert_eq!(
+            parse_strict_i128("123.00", 0),
+            Err(MoneyError::InvalidAmount)
+        );
     }
 
     #[cfg(feature = "alloc")]

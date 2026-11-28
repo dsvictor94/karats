@@ -20,7 +20,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 generativity = "1.2"
-linkme = "0.3"
+linkme = "0.3.24"
 
 [dependencies.rust_decimal]
 version = "1"

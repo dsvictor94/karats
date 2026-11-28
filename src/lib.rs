@@ -8,6 +8,11 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
+//! On `wasm32-unknown-unknown`, [`Currency::find`] does not see markers
+//! registered in other crates because `linkme` distributed slices are unsupported
+//! there. Static [`define_currency!`] types in the same crate still work; pass a
+//! known [`Currency`] for runtime codes.
+//!
 //! # Quick start
 //!
 //! ```
@@ -314,9 +319,7 @@ mod compile_fail_decimal_mul_on_integer {
     //! ```compile_fail
     //! use karats::{Money, Usd};
     //! use rust_decimal::Decimal;
-    //! fn main() {
-    //!     let price = Money::<Usd>::from_minor(10);
-    //!     let _ = price * Decimal::new(2, 0);
-    //! }
+    //! let price = Money::<Usd>::from_minor(10);
+    //! let _ = price * Decimal::new(2, 0);
     //! ```
 }

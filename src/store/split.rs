@@ -15,6 +15,19 @@ use crate::math::u256::U256;
 use crate::math::{fit_i64_u64, fit_i128_u128};
 use crate::store::SplitAllocate;
 
+/// One leftover minor unit toward the original amount's sign (not the truncated share's).
+#[inline]
+fn apply_leftover_unit<S: SplitAllocate>(
+    amount: S::Raw,
+    base: S::Raw,
+) -> Result<S::Raw, MoneyError> {
+    if S::is_negative_raw(amount) {
+        S::checked_sub_raw(base, S::one_raw())
+    } else {
+        S::checked_add_raw(base, S::one_raw())
+    }
+}
+
 /// Exact-size iterator of equal split parts.
 pub(crate) struct SplitParts<S: SplitAllocate> {
     base: S::Raw,
@@ -34,11 +47,7 @@ impl<S: SplitAllocate> SplitParts<S> {
         let (base, rem) = S::mul_div_rem(raw, 1, den)?;
         let extra = usize::try_from(rem).map_err(|_| MoneyError::Overflow)?;
         let base_plus_one = if extra > 0 {
-            if S::is_negative_raw(base) {
-                S::checked_sub_raw(base, S::one_raw())?
-            } else {
-                S::checked_add_raw(base, S::one_raw())?
-            }
+            apply_leftover_unit::<S>(raw, base)?
         } else {
             base
         };
@@ -96,9 +105,7 @@ impl<'a, S: SplitAllocate> Allocation<'a, S> {
             let (_, rem) = S::mul_div_rem(raw, w, total)?;
             let space = total - rem_acc;
             if rem >= space {
-                leftover = leftover
-                    .checked_add(1)
-                    .ok_or(MoneyError::Overflow)?;
+                leftover = leftover.checked_add(1).ok_or(MoneyError::Overflow)?;
                 rem_acc = rem - space;
             } else {
                 rem_acc += rem;
@@ -110,11 +117,7 @@ impl<'a, S: SplitAllocate> Allocation<'a, S> {
             let (base, rem) = S::mul_div_rem(raw, weights[i], total)?;
             let rank = Self::rank(raw, weights, total, i, rem);
             if rem != 0 && rank < leftover {
-                if S::is_negative_raw(base) {
-                    S::checked_sub_raw(base, S::one_raw())?;
-                } else {
-                    S::checked_add_raw(base, S::one_raw())?;
-                }
+                apply_leftover_unit::<S>(raw, base)?;
             }
         }
 
@@ -140,13 +143,13 @@ impl<'a, S: SplitAllocate> Allocation<'a, S> {
     }
 }
 
-impl<'a, S: SplitAllocate> Allocation<'a, S> {
+impl<S: SplitAllocate> Allocation<'_, S> {
     fn rank_at(&self, i: usize, rem: u128) -> usize {
         Self::rank(self.raw, self.weights, self.total, i, rem)
     }
 }
 
-impl<'a, S: SplitAllocate> Iterator for Allocation<'a, S> {
+impl<S: SplitAllocate> Iterator for Allocation<'_, S> {
     type Item = S::Raw;
 
     fn next(&mut self) -> Option<S::Raw> {
@@ -155,14 +158,10 @@ impl<'a, S: SplitAllocate> Iterator for Allocation<'a, S> {
         }
         let i = self.index;
         self.index += 1;
-        let (base, rem) = S::mul_div_rem(self.raw, self.weights[i], self.total)
-            .expect("validated in new");
+        let (base, rem) =
+            S::mul_div_rem(self.raw, self.weights[i], self.total).expect("validated in new");
         Some(if rem != 0 && self.rank_at(i, rem) < self.leftover {
-            if S::is_negative_raw(base) {
-                S::checked_sub_raw(base, S::one_raw()).expect("validated in new")
-            } else {
-                S::checked_add_raw(base, S::one_raw()).expect("validated in new")
-            }
+            apply_leftover_unit::<S>(self.raw, base).expect("validated in new")
         } else {
             base
         })
@@ -174,7 +173,7 @@ impl<'a, S: SplitAllocate> Iterator for Allocation<'a, S> {
     }
 }
 
-impl<'a, S: SplitAllocate> ExactSizeIterator for Allocation<'a, S> {}
+impl<S: SplitAllocate> ExactSizeIterator for Allocation<'_, S> {}
 
 #[inline]
 fn weight_total(weights: &[u32]) -> Result<u128, MoneyError> {
@@ -209,11 +208,7 @@ pub(super) fn mul_div_rem_i64(raw: i64, num: u32, den: u128) -> Result<(i64, u12
 
 /// `(raw * num) / den` truncated toward zero; remainder `(|raw| * num) % den`.
 #[inline]
-pub(super) fn mul_div_rem_i128(
-    raw: i128,
-    num: u32,
-    den: u128,
-) -> Result<(i128, u128), MoneyError> {
+pub(super) fn mul_div_rem_i128(raw: i128, num: u32, den: u128) -> Result<(i128, u128), MoneyError> {
     let neg = raw < 0;
     let abs = raw.unsigned_abs();
     if num == 1 {
@@ -300,6 +295,46 @@ mod tests {
         let mut only = [0i128; 1];
         drain_i128(Allocation128::new(i128::MIN, &[1]).unwrap(), &mut only);
         assert_eq!(only[0], i128::MIN);
+    }
+
+    #[test]
+    fn negative_split_and_allocate_use_amount_sign() {
+        let mut two = [0i64; 2];
+        drain_i64(SplitParts64::new(-1, 2).unwrap(), &mut two);
+        assert_eq!(two, [-1, 0]);
+        assert_eq!(two.iter().sum::<i64>(), -1);
+
+        let mut three = [0i64; 3];
+        drain_i64(SplitParts64::new(-2, 3).unwrap(), &mut three);
+        assert_eq!(three, [-1, -1, 0]);
+        assert_eq!(three.iter().sum::<i64>(), -2);
+
+        let mut alloc = [0i64; 2];
+        drain_i64(Allocation64::new(-1, &[1, 1]).unwrap(), &mut alloc);
+        assert_eq!(alloc, [-1, 0]);
+        assert_eq!(alloc.iter().sum::<i64>(), -1);
+    }
+
+    #[test]
+    fn split_parts_sum_and_sign_small_amounts() {
+        for amount in -5i64..=5 {
+            for n in 1usize..=5 {
+                let mut parts = [0i64; 5];
+                drain_i64(SplitParts64::new(amount, n).unwrap(), &mut parts[..n]);
+                assert_eq!(parts[..n].iter().sum::<i64>(), amount);
+                match amount.cmp(&0) {
+                    core::cmp::Ordering::Less => {
+                        assert!(parts[..n].iter().all(|p| *p <= 0));
+                    }
+                    core::cmp::Ordering::Greater => {
+                        assert!(parts[..n].iter().all(|p| *p >= 0));
+                    }
+                    core::cmp::Ordering::Equal => {
+                        assert!(parts[..n].iter().all(|p| *p == 0));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

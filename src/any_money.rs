@@ -37,7 +37,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 impl<'a, R: Store> AnyMoney<'a, R> {
     /// Builds a value from the store's raw representation.
     pub fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
-        let _ = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
+        let () = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
         Self { currency, raw }
     }
 
@@ -105,7 +105,7 @@ where
     }
 }
 
-fn same_currency<'a>(lhs: Currency<'a>, rhs: Currency<'_>) -> Result<(), MoneyError> {
+fn same_currency(lhs: Currency<'_>, rhs: Currency<'_>) -> Result<(), MoneyError> {
     if lhs == rhs {
         Ok(())
     } else {
@@ -113,7 +113,7 @@ fn same_currency<'a>(lhs: Currency<'a>, rhs: Currency<'_>) -> Result<(), MoneyEr
     }
 }
 
-impl<'a, S> AnyMoney<'a, S>
+impl<S> AnyMoney<'_, S>
 where
     S: Store + CoreArithmetic,
 {
@@ -254,7 +254,7 @@ where
     }
 }
 
-impl<'a, S> AnyMoney<'a, S>
+impl<S> AnyMoney<'_, S>
 where
     S: Store + SplitAllocate,
 {
@@ -378,7 +378,7 @@ where
     }
 }
 
-impl<'a, S> Neg for AnyMoney<'a, S>
+impl<S> Neg for AnyMoney<'_, S>
 where
     S: Store + CoreArithmetic,
 {
@@ -394,7 +394,7 @@ where
     }
 }
 
-impl<'a, S> Mul<i64> for AnyMoney<'a, S>
+impl<S> Mul<i64> for AnyMoney<'_, S>
 where
     S: Store + CoreArithmetic + ExactScaleBy<i64>,
 {
@@ -410,7 +410,7 @@ where
     }
 }
 
-impl<'a, S> MulAssign<i64> for AnyMoney<'a, S>
+impl<S> MulAssign<i64> for AnyMoney<'_, S>
 where
     S: Store + CoreArithmetic + ExactScaleBy<i64>,
 {
@@ -446,7 +446,7 @@ mod dec_ops {
         }
     }
 
-    impl<'a> MulAssign<Decimal> for AnyMoney<'a, Dec>
+    impl MulAssign<Decimal> for AnyMoney<'_, Dec>
     where
         Dec: ExactScaleBy<Decimal>,
     {

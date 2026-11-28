@@ -16,14 +16,14 @@ use serde::de::{self, Deserializer};
 use serde::ser::{SerializeStruct, Serializer};
 use serde::{Deserialize, Serialize};
 
+use crate::any_money::AnyMoney;
 use crate::currency::{Currency, StaticCurrency};
 use crate::error::MoneyError;
-use crate::text;
-use crate::any_money::AnyMoney;
 use crate::money::Money;
 #[cfg(feature = "decimal")]
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
+use crate::text;
 
 #[cfg(feature = "decimal")]
 use crate::store::Dec;
