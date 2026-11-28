@@ -550,7 +550,9 @@ mod parse_amount_tests {
         assert_eq!(whole.raw(), Decimal::new(1, 0));
         let neg = Money::<DaUsd, Dec>::parse_amount("-.5", Round::Unnecessary).unwrap();
         assert_eq!(neg.raw(), Decimal::new(-5, 1));
-        for bad in ["", ".", "-.", "+1", "1e2"] {
+        let plus_half = Money::<DaUsd, Dec>::parse_amount("+1.5", Round::Unnecessary).unwrap();
+        assert_eq!(plus_half.raw(), Decimal::new(15, 1));
+        for bad in ["", ".", "-.", "+", "+.", "++1", "1e2"] {
             assert_eq!(
                 Money::<DaUsd, Dec>::parse_amount(bad, Round::Down),
                 Err(MoneyError::InvalidAmount),

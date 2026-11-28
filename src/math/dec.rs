@@ -1404,7 +1404,21 @@ mod tests {
             parse_decimal_text("-1.", Round::Unnecessary).unwrap(),
             dec(-1, 0)
         );
-        for bad in ["", ".", "-.", "+.5", "1e2", " 1", "1 "] {
+        assert_eq!(
+            parse_decimal_text("+1.5", Round::Unnecessary).unwrap(),
+            dec(15, 1)
+        );
+        assert_eq!(
+            parse_decimal_text("+.5", Round::Unnecessary).unwrap(),
+            dec(5, 1)
+        );
+        assert_eq!(
+            parse_decimal_text("+1.", Round::Unnecessary).unwrap(),
+            dec(1, 0)
+        );
+        for bad in [
+            "", ".", "-.", "+", "+.", "++1", "+-1", "-+1", "1e2", " 1", "1 ",
+        ] {
             assert_eq!(
                 parse_decimal_text(bad, Round::Down),
                 Err(MoneyError::InvalidAmount),

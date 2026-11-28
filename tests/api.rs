@@ -293,6 +293,18 @@ fn amount_text_shorthand_across_flavors() {
             .raw(),
         100
     );
+    assert_eq!(
+        Money::<Usd>::parse("USD +1.50", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        150
+    );
+    assert_eq!(
+        Money::<Usd>::parse_amount("+.50", Round::Unnecessary)
+            .unwrap()
+            .raw(),
+        50
+    );
     let currency = *Currency::find("USD").unwrap();
     assert_eq!(
         AnyMoney::<Minor<i64>>::parse(currency, "USD -.50", Round::Unnecessary)

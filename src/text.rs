@@ -1,11 +1,12 @@
 //! Decimal text for minor-unit integers.
 //!
-//! [`parse_i64`] and [`parse_i128`] accept an optional minus sign and one dot,
-//! then round to `scale`. Shorthand amounts are allowed: `".5"` is `0.5` and
+//! [`parse_i64`] and [`parse_i128`] accept an optional `+` or `-`, one dot, then
+//! round to `scale`. Shorthand amounts are allowed: `".5"` is `0.5` and
 //! `"1."` is the integer with no fractional digits (zeros toward the store
 //! scale). The strict parsers accept that text only when the fractional length
-//! is already `scale`. None of them accept a currency code, `+`, grouping marks,
-//! underscores, exponent letters, or surrounding whitespace.
+//! is already `scale`. None of them accept a currency code, grouping marks,
+//! underscores, exponent letters, a sign past the first byte, or surrounding
+//! whitespace.
 //!
 //! Digits accumulate in `u64` for an `i64` result and in `u128` for an `i128`
 //! result. Both magnitudes fit in that unsigned width, so the scan never needs
@@ -135,9 +136,7 @@ impl Digits for u128 {
     }
 }
 
-/// Splits strict `CODE amount` display text: one ASCII space, nonempty code and amount, no
-/// further spaces in the amount.
-/// Leading `+`, surrounding whitespace, or an empty string.
+/// Optional leading `+` or `-` without surrounding whitespace.
 pub(crate) fn amount_sign_start(text: &str) -> Result<(bool, usize), MoneyError> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
@@ -147,7 +146,7 @@ pub(crate) fn amount_sign_start(text: &str) -> Result<(bool, usize), MoneyError>
         return Err(MoneyError::InvalidAmount);
     }
     match bytes[0] {
-        b'+' => Err(MoneyError::InvalidAmount),
+        b'+' => Ok((false, 1)),
         b'-' => Ok((true, 1)),
         _ => Ok((false, 0)),
     }
@@ -155,7 +154,7 @@ pub(crate) fn amount_sign_start(text: &str) -> Result<(bool, usize), MoneyError>
 
 #[inline]
 pub(crate) fn amount_byte_rejected(b: u8) -> bool {
-    b.is_ascii_whitespace() || matches!(b, b'e' | b'E' | b'_')
+    b.is_ascii_whitespace() || matches!(b, b'e' | b'E' | b'_' | b'+' | b'-')
 }
 
 pub(crate) fn split_code_amount(text: &str) -> Result<(&str, &str), MoneyError> {
@@ -372,6 +371,10 @@ mod tests {
         assert_eq!(parse_i128("1.", 2, Round::Unnecessary).unwrap(), 100);
         assert_eq!(parse_i128("-.5", 2, Round::Unnecessary).unwrap(), -50);
         assert_eq!(parse_i128("-1.", 2, Round::Unnecessary).unwrap(), -100);
+        assert_eq!(parse_i128("+1.5", 2, Round::Unnecessary).unwrap(), 150);
+        assert_eq!(parse_i128("+.5", 2, Round::Unnecessary).unwrap(), 50);
+        assert_eq!(parse_i128("+1.", 2, Round::Unnecessary).unwrap(), 100);
+        assert_eq!(parse_i128("+19.99", 2, Round::Unnecessary).unwrap(), 1999);
     }
 
     #[test]
@@ -421,8 +424,8 @@ mod tests {
     #[test]
     fn rejects_junk() {
         for text in [
-            "", " USD 1", "1 ", "USD 1", "USD 1.00", "1,00", "1 00", "1.2.3", "-", ".", "-.",
-            "1e2", "1E2", "1_0", "+1", "+.5",
+            "", "+", "+.", "++1", "+-1", "-+1", " USD 1", "1 ", "USD 1", "USD 1.00", "1,00",
+            "1 00", "1.2.3", "-", ".", "-.", "1e2", "1E2", "1_0",
         ] {
             assert_eq!(
                 parse_i128(text, 2, Round::Down),

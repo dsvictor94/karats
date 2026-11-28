@@ -1168,7 +1168,13 @@ mod parse_amount_tests {
                 .raw(),
             10_000_i128
         );
-        for bad in ["", ".", "-.", "+1"] {
+        assert_eq!(
+            Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount("+.5000", Round::Unnecessary)
+                .unwrap()
+                .raw(),
+            5_000
+        );
+        for bad in ["", ".", "-.", "+", "+.", "++1"] {
             assert_eq!(
                 Money::<DaUsd, Fixed<i64, SCALE>>::parse_amount(bad, Round::Down),
                 Err(MoneyError::InvalidAmount),
