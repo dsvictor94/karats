@@ -8,9 +8,11 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
-//! The crate does not currently build for `wasm32-unknown-unknown`: the
-//! `linkme` dependency (used by [`define_currency!`] and [`Currency::find`]) does
-//! not support distributed slices on that target.
+//! For `wasm32-unknown-unknown`, use `default-features = false` and enable the
+//! features you need **without** the `registry` feature (`linkme` is unsupported
+//! there). [`Currency::find`] and registry-backed [`AnyMoney`] parsing/serde are
+//! unavailable without `registry`; static [`Money`], [`CurrencyGuard`], and
+//! typed serde still work.
 //!
 //! # Quick start
 //!
@@ -76,27 +78,24 @@
 //!
 //! # Defining a currency
 //!
-//! [`define_currency`] builds a zero-sized [`StaticCurrency`], checks the code
-//! and scale at compile time, and registers it for [`Currency::find`].
+//! [`define_currency`] builds a zero-sized [`StaticCurrency`] and checks the code
+//! and scale at compile time. With the default `registry` feature it also
+//! publishes the marker for [`Currency::find`].
 //!
 //! ```
-//! use karats::{define_currency, Currency, MoneyError, StaticCurrency};
+//! use karats::{define_currency, StaticCurrency};
 //!
 //! define_currency!(ExampleAud, "XAU2", 2);
 //! assert_eq!(ExampleAud::INFO.scale(), 2);
-//! assert!(core::ptr::eq(
-//!     Currency::find("XAU2").unwrap(),
-//!     ExampleAud::INFO
-//! ));
-//! assert_eq!(Currency::find("xau2"), Err(MoneyError::InvalidCurrency));
+//! assert_eq!(ExampleAud::INFO.code(), "XAU2");
 //! ```
 //!
-//! Lookup is case-sensitive. Two registrations of the same code at different
-//! scales make [`Currency::find`] return [`MoneyError::ConflictingCurrency`]
-//! for the whole process. Scales are `0..=`[`MAX_CURRENCY_SCALE`] (15).
+//! With `registry`, lookup is case-sensitive. Two registrations of the same code
+//! at different scales make [`Currency::find`] return [`MoneyError::ConflictingCurrency`].
+//! Scales are `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
-//! The `iso` feature (on by default) registers ISO 4217 markers the same way.
-//! A second crate that defines `USD` at another scale conflicts with those rows.
+//! The `iso` feature (on by default) defines ISO 4217 markers; with `registry`
+//! they are published for [`Currency::find`].
 //!
 //! # Rounding
 //!
@@ -142,10 +141,10 @@
 //! [`Money::parse`] reads that display text and takes a [`Round`].
 //! [`Money::parse_amount`] reads the number only. [`FromStr`](core::str::FromStr)
 //! for [`Money`] is `parse` with [`Round::Unnecessary`]. [`AnyMoney`]'s
-//! [`FromStr`](core::str::FromStr) is [`AnyMoney::parse_registered`]: the code
-//! is resolved with [`Currency::find`]. A tag that does not match the expected
-//! currency is [`MoneyError::CurrencyMismatch`]. A missing tag or a bad number
-//! is [`MoneyError::InvalidAmount`].
+//! [`FromStr`](core::str::FromStr) on [`AnyMoney`] (with `registry`) is
+//! [`AnyMoney::parse_registered`]: the code is resolved with [`Currency::find`].
+//! A tag that does not match the expected currency is [`MoneyError::CurrencyMismatch`].
+//! A missing tag or a bad number is [`MoneyError::InvalidAmount`].
 //!
 //! # Features
 //!
@@ -156,8 +155,9 @@
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, [`Money::split_vec`], [`Money::allocate_vec`]. |
-//! | `iso` | yes | ISO 4217 markers in [`iso`], registered for [`Currency::find`]. |
-//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
+//! | `iso` | yes | ISO 4217 markers in [`iso`]. With `registry`, they appear in [`Currency::find`]. |
+//! | `registry` | yes | [`Currency::find`], `CURRENCY_REGISTRY`, [`AnyMoney::parse_registered`], and [`AnyMoney`] serde decode. Requires `linkme`. |
+//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`] (decode needs `registry`). Implies `alloc`. |
 //! | `decimal` | no | [`Dec`] store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
 //! ## Serde
@@ -285,12 +285,14 @@ pub mod generativity {
     pub use ::generativity::make_guard;
 }
 
+#[cfg(feature = "registry")]
 #[doc(hidden)]
 /// Re-export so [`define_currency`] can register currencies without a direct `linkme` dependency.
 pub use linkme;
 
 pub use amount_display::AmountDisplay;
 pub use any_money::AnyMoney;
+#[cfg(feature = "registry")]
 #[doc(hidden)]
 /// Currencies published by [`define_currency`]. Scanned by [`Currency::find`].
 pub use currency::CURRENCY_REGISTRY;

@@ -1,8 +1,8 @@
 //! ISO 4217 alphabetic codes and minor-unit scales.
 //!
-//! Enabled with the `iso` feature (on by default). Each code is a
-//! [`define_currency`] marker: zero-sized, registered
-//! for [`Currency::find`](crate::Currency::find), code and scale only.
+//! Enabled with the `iso` feature (on by default). Each row is a zero-sized
+//! [`define_currency!`](crate::define_currency) marker (code and scale only). With
+//! the `registry` feature, each row is also published for [`Currency::find`](crate::Currency::find).
 //! Currencies with no canonical minor unit (precious metals, funds with an
 //! undefined exponent, and test codes) are omitted. [`Minor`](crate::Minor) is
 //! not given a pretend scale for those.

@@ -94,20 +94,21 @@ define_currency!(Eur, "EUR", 2);
 define_currency!(Jpy, "JPY", 0);
 ```
 
-The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`, registers that address on `CURRENCY_REGISTRY` inside a `const _: ()` block with `REG = <Marker as StaticCurrency>::INFO` (`linkme(crate = $crate::linkme)`), so downstream crates need only depend on `karats`. The marker gets `impl StaticCurrency`, an inherent `INFO`, and one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
+The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`. With the default `registry` feature it registers that address on `CURRENCY_REGISTRY` via `$crate::__define_currency_register!` and `linkme`; without `registry`, the marker and `INFO` still exist but nothing is linked into the slice. Downstream crates need only depend on `karats`, not on `linkme`. The marker gets `impl StaticCurrency`, an inherent `INFO`, and (with `registry`) one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
 
 ### Lookup
 
-`Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale.
+With the `registry` feature, `Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale.
 
 ```rust
+#[cfg(feature = "registry")]
 impl Currency<'static> {
     /// Case-sensitive exact match on the registered spelling (`"USD"`, not `"usd"`).
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError>;
 }
 ```
 
-The slice is a `linkme` distributed slice. Every `define_currency!` in the binary contributes one `&'static Currency<'static>`, including the ISO rows when the `iso` feature is on. `find` scans it. A few hundred entries do not need a hash table, and the scan allocates nothing.
+With the `registry` feature, the slice is a `linkme` distributed slice. Every `define_currency!` in the binary contributes one `&'static Currency<'static>`, including the ISO rows when the `iso` feature is on. `Currency::find` scans it. Without `registry`, there is no slice and no `find` (used for `wasm32-unknown-unknown` builds with `default-features = false` and without `registry`). A few hundred entries do not need a hash table, and the scan allocates nothing.
 
 | Input | Result |
 |---|---|
@@ -653,14 +654,15 @@ src/
 
 `Rate` is not implemented. There is no `rate.rs`.
 
-Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and `linkme`. Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans.
+Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and optional `linkme` (via `registry`). Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). With `registry`, `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans. For `wasm32-unknown-unknown`, build with `default-features = false` and without `registry`.
 
 ```
 [features]
-default = ["std", "iso"]
+default = ["std", "iso", "registry"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
+registry = ["dep:linkme"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 ```

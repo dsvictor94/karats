@@ -7,8 +7,8 @@
 //! [`crate::BrandedCurrency`] is not a serde type.
 //!
 //! [`Money`] deserialization matches the `currency` field to [`StaticCurrency::INFO`]
-//! (code only; no registry lookup). [`AnyMoney`] uses [`Currency::find`]; an unknown
-//! code there is [`MoneyError::InvalidCurrency`].
+//! (code only; no registry lookup). [`AnyMoney`] deserialization requires the
+//! `registry` feature and resolves the code with [`Currency::find`].
 
 use alloc::string::{String, ToString};
 
@@ -17,7 +17,9 @@ use serde::ser::{SerializeStruct, Serializer};
 use serde::{Deserialize, Serialize};
 
 use crate::any_money::AnyMoney;
-use crate::currency::{Currency, StaticCurrency};
+#[cfg(feature = "registry")]
+use crate::currency::Currency;
+use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
 use crate::money::Money;
 #[cfg(feature = "decimal")]
@@ -129,6 +131,7 @@ impl Serialize for AnyMoney<'_, Minor<i64>> {
         emit(serializer, self.currency().code(), &amount)
     }
 }
+#[cfg(feature = "registry")]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i64>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -144,6 +147,7 @@ impl Serialize for AnyMoney<'_, Minor<i128>> {
         emit(serializer, self.currency().code(), &amount)
     }
 }
+#[cfg(feature = "registry")]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Minor<i128>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -160,6 +164,7 @@ impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i64, SCALE>> {
         emit(serializer, self.currency().code(), &amount)
     }
 }
+#[cfg(feature = "registry")]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i64, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -175,6 +180,7 @@ impl<const SCALE: u8> Serialize for AnyMoney<'_, Fixed<i128, SCALE>> {
         emit(serializer, self.currency().code(), &amount)
     }
 }
+#[cfg(feature = "registry")]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a, const SCALE: u8> Deserialize<'de> for AnyMoney<'a, Fixed<i128, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
@@ -208,7 +214,7 @@ impl Serialize for AnyMoney<'_, Dec> {
         emit(serializer, self.currency().code(), &amount)
     }
 }
-#[cfg(feature = "decimal")]
+#[cfg(all(feature = "decimal", feature = "registry"))]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {

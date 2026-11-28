@@ -291,6 +291,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at two scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -527,6 +528,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
+    #[cfg(feature = "registry")]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -849,6 +851,7 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
     }
 }
 
+#[cfg(feature = "registry")]
 impl FromStr for AnyMoney<'_, Minor<i64>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -856,6 +859,7 @@ impl FromStr for AnyMoney<'_, Minor<i64>> {
     }
 }
 
+#[cfg(feature = "registry")]
 impl FromStr for AnyMoney<'_, Minor<i128>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {

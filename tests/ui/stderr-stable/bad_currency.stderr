@@ -20,7 +20,7 @@ note: erroneous constant encountered
 3 | define_currency!(Bad, "", 2);
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-  = note: this note originates in the macro `$crate::define_currency` which comes from the expansion of the macro `define_currency` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this note originates in the macro `$crate::__define_currency_register` which comes from the expansion of the macro `define_currency` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: erroneous constant encountered
  --> tests/ui/bad_currency.rs:3:1

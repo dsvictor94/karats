@@ -5,4 +5,4 @@ edition = "2024"
 publish = false
 
 [dependencies]
-karats = { path = "../..", default-features = false }
+karats = { path = "../..", default-features = false, features = ["registry"] }
