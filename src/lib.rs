@@ -8,10 +8,9 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
-//! On `wasm32-unknown-unknown`, [`Currency::find`] does not see markers
-//! registered in other crates because `linkme` distributed slices are unsupported
-//! there. Static [`define_currency!`] types in the same crate still work; pass a
-//! known [`Currency`] for runtime codes.
+//! The crate does not currently build for `wasm32-unknown-unknown`: the
+//! `linkme` dependency (used by [`define_currency!`] and [`Currency::find`]) does
+//! not support distributed slices on that target.
 //!
 //! # Quick start
 //!

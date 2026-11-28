@@ -589,9 +589,9 @@ Serde, behind the `serde` feature, writes a currency code and the amount at the 
 
 Deserialization accepts that string only when the fractional length is exactly the destination scale. `"123.5"` and `"123.500"` do not decode into a scale-2 store. That is `InvalidAmount`. Digits are not rounded to make them fit. `Dec` is the exception that adopts the string's scale, because that scale is the storage.
 
-`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`).
+`Deserialize` for typed `Money<C, _>` compares the `currency` string to `C::INFO.code()` (exact, case-sensitive). It does not call `Currency::find`, so a registry conflict at another scale does not affect the marker. The strict `amount` scale comes from `C::INFO.scale()` on `Minor` and from the `Fixed` const `SCALE` on `Fixed`; mismatching code is `CurrencyMismatch`.
 
-The `currency` field is resolved with `Currency::find`. Into `Money<C, _>` the found currency must be `C::INFO`, so `"USD"` matches `Usd` and `"EUR"` does not. Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
+`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`). Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`; conflicting registration is `ConflictingCurrency`.
 
 `Money<BrandedCurrency<'id>, _>` does not implement `Serialize` or `Deserialize`. A brand cannot be rebuilt from a code. Call `to_any` or `try_into_static` before encoding.
 

@@ -11,6 +11,8 @@ use karats::{
 };
 
 define_currency!(Fine15, "FN15", 15);
+define_currency!(SerdeScale2, "SERDE", 2);
+define_currency!(SerdeScale4, "SERDE", 4);
 
 fn usd(minor: i64) -> Money<Usd> {
     Money::<Usd>::from_minor(minor)
@@ -617,7 +619,28 @@ fn serde_preserves_scale_and_does_not_round() {
         !bogus.unwrap_err().to_string().contains("not exact"),
         "malformed serde amount should not report inexact"
     );
-    assert!(serde_json::from_str::<Money<Usd>>(r#"{"currency":"eur","amount":"1.00"}"#).is_err());
+    let wrong = serde_json::from_str::<Money<Usd>>(r#"{"currency":"eur","amount":"1.00"}"#);
+    assert!(wrong.is_err());
+    assert!(
+        wrong.unwrap_err().to_string().contains("match"),
+        "wrong serde currency code should report mismatch"
+    );
+    let other = serde_json::from_str::<Money<Usd>>(r#"{"currency":"EUR","amount":"1.00"}"#);
+    assert!(other.is_err());
+    assert!(
+        other.unwrap_err().to_string().contains("match"),
+        "foreign serde currency should report mismatch"
+    );
+    assert_eq!(
+        Currency::find("SERDE"),
+        Err(MoneyError::ConflictingCurrency)
+    );
+    let json = r#"{"currency":"SERDE","amount":"1.00"}"#;
+    let two: Money<SerdeScale2> = serde_json::from_str(json).unwrap();
+    assert_eq!(two.raw(), 100);
+    let four: Money<SerdeScale4> =
+        serde_json::from_str(r#"{"currency":"SERDE","amount":"1.0000"}"#).unwrap();
+    assert_eq!(four.raw(), 10_000);
     let yen = Money::<Jpy>::from_minor(123);
     assert_eq!(
         serde_json::to_string(&yen).unwrap(),

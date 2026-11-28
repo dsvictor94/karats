@@ -232,12 +232,9 @@ pub trait StaticCurrency: CurrencyKind + 'static {
     const INFO: &'static Currency<'static>;
 }
 
-/// Registered [`define_currency!`] entries, collected at link time.
-///
-/// On `wasm32-unknown-unknown`, `linkme` has no distributed slice support, so
-/// this registry stays empty, [`Currency::find`] does not see markers defined in
-/// other crates, and only in-crate registrations apply. Native targets collect
-/// every linked registration.
+/// Registered [`define_currency!`] entries, collected at link time on supported
+/// targets. Karats does not currently build for `wasm32-unknown-unknown`
+/// because `linkme` distributed slices are unavailable there.
 #[doc(hidden)]
 #[linkme::distributed_slice]
 pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];

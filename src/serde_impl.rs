@@ -6,9 +6,9 @@
 //! Deserialization does not round: the fractional length must already match.
 //! [`crate::BrandedCurrency`] is not a serde type.
 //!
-//! An unregistered `currency` field fails with [`MoneyError::InvalidCurrency`].
-//! A known code at the wrong scale for a typed [`Money`] fails with
-//! [`MoneyError::CurrencyMismatch`].
+//! [`Money`] deserialization matches the `currency` field to [`StaticCurrency::INFO`]
+//! (code only; no registry lookup). [`AnyMoney`] uses [`Currency::find`]; an unknown
+//! code there is [`MoneyError::InvalidCurrency`].
 
 use alloc::string::{String, ToString};
 
@@ -47,8 +47,8 @@ struct Wire {
     amount: String,
 }
 
-fn require_static<C: StaticCurrency, E: de::Error>(found: &Currency<'static>) -> Result<(), E> {
-    if found == C::INFO {
+fn require_marker_code<C: StaticCurrency, E: de::Error>(code: &str) -> Result<(), E> {
+    if code == C::INFO.code() {
         Ok(())
     } else {
         Err(money_error(MoneyError::CurrencyMismatch))
@@ -72,9 +72,8 @@ impl<C: StaticCurrency> Serialize for Money<C, Minor<i64>> {
 impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i64>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
-        let found = Currency::find(&wire.currency).map_err(money_error)?;
-        require_static::<C, D::Error>(found)?;
-        let raw = strict_i64::<D::Error>(&wire.amount, u32::from(found.scale()))?;
+        require_marker_code::<C, D::Error>(&wire.currency)?;
+        let raw = strict_i64::<D::Error>(&wire.amount, u32::from(C::INFO.scale()))?;
         Ok(Money::<C, Minor<i64>>::from_minor(raw))
     }
 }
@@ -88,9 +87,8 @@ impl<C: StaticCurrency> Serialize for Money<C, Minor<i128>> {
 impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Minor<i128>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
-        let found = Currency::find(&wire.currency).map_err(money_error)?;
-        require_static::<C, D::Error>(found)?;
-        let raw = strict_i128::<D::Error>(&wire.amount, u32::from(found.scale()))?;
+        require_marker_code::<C, D::Error>(&wire.currency)?;
+        let raw = strict_i128::<D::Error>(&wire.amount, u32::from(C::INFO.scale()))?;
         Ok(Money::<C, Minor<i128>>::from_raw(raw))
     }
 }
@@ -104,8 +102,7 @@ impl<C: StaticCurrency, const SCALE: u8> Serialize for Money<C, Fixed<i64, SCALE
 impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixed<i64, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
-        let found = Currency::find(&wire.currency).map_err(money_error)?;
-        require_static::<C, D::Error>(found)?;
+        require_marker_code::<C, D::Error>(&wire.currency)?;
         let raw = strict_i64::<D::Error>(&wire.amount, u32::from(SCALE))?;
         Ok(Money::<C, Fixed<i64, SCALE>>::from_raw(raw))
     }
@@ -120,8 +117,7 @@ impl<C: StaticCurrency, const SCALE: u8> Serialize for Money<C, Fixed<i128, SCAL
 impl<'de, C: StaticCurrency, const SCALE: u8> Deserialize<'de> for Money<C, Fixed<i128, SCALE>> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
-        let found = Currency::find(&wire.currency).map_err(money_error)?;
-        require_static::<C, D::Error>(found)?;
+        require_marker_code::<C, D::Error>(&wire.currency)?;
         let raw = strict_i128::<D::Error>(&wire.amount, u32::from(SCALE))?;
         Ok(Money::<C, Fixed<i128, SCALE>>::from_raw(raw))
     }
@@ -200,8 +196,7 @@ impl<C: StaticCurrency> Serialize for Money<C, Dec> {
 impl<'de, C: StaticCurrency> Deserialize<'de> for Money<C, Dec> {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let wire = Wire::deserialize(deserializer)?;
-        let found = Currency::find(&wire.currency).map_err(money_error)?;
-        require_static::<C, D::Error>(found)?;
+        require_marker_code::<C, D::Error>(&wire.currency)?;
         let dec = parse_decimal(&wire.amount).map_err(money_error)?;
         Ok(Money::from_raw(dec))
     }
