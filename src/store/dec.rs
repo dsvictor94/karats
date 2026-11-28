@@ -192,7 +192,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     #[cfg(feature = "registry")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
+    #[cfg_attr(docsrs, doc(cfg(all(feature = "decimal", feature = "registry"))))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -427,7 +427,7 @@ impl<C: StaticCurrency> FromStr for Money<C, Dec> {
 }
 
 #[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
+#[cfg_attr(docsrs, doc(cfg(all(feature = "decimal", feature = "registry"))))]
 impl FromStr for AnyMoney<'_, Dec> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
