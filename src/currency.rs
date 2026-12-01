@@ -189,18 +189,16 @@ impl Currency<'static> {
 }
 
 pub(crate) mod sealed {
-    /// Sealed supertrait of [`crate::CurrencyKind`].
-    ///
-    /// [`BrandedCurrency`](crate::BrandedCurrency) implements this directly.
-    /// Static markers pick it up via the blanket on [`StaticCurrency`].
+    /// Not implemented outside this crate. Static markers use the [`StaticCurrency`] blanket;
+    /// [`BrandedCurrency`](crate::BrandedCurrency) is implemented in `guard`.
     pub trait Sealed {}
 }
 
 /// Kind of currency marker carried by [`Money`](crate::Money).
 ///
-/// Sealed. Implemented by [`define_currency`](crate::define_currency) markers,
-/// by any manual [`StaticCurrency`] marker, and by [`BrandedCurrency`](crate::BrandedCurrency).
-/// Downstream crates cannot implement [`CurrencyKind`] on its own.
+/// Sealed. A currency kind is either a [`StaticCurrency`] marker (including manual
+/// implementors) or [`BrandedCurrency`](crate::BrandedCurrency). Downstream crates
+/// cannot add a third kind.
 pub trait CurrencyKind: sealed::Sealed {}
 
 /// Currency description for a zero-sized marker type.
