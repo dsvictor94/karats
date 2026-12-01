@@ -1,0 +1,6 @@
+  |
+  |     fn sum<S>(self) -> S
+  |        --- required by a bound in this associated function
+...
+  |         S: Sum<Self::Item>,
+  |            ^^^^^^^^^^^^^^^ required by this bound in `Iterator::sum`
