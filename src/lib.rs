@@ -260,8 +260,6 @@ mod guard;
 mod math;
 mod money;
 pub mod registry;
-#[doc(hidden)]
-mod registry_macro;
 mod round;
 mod store;
 mod text;
