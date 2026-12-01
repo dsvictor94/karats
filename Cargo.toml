@@ -79,6 +79,10 @@ name = "ui"
 required-features = ["std", "iso"]
 
 [[test]]
+name = "manual_static_currency"
+required-features = ["std"]
+
+[[test]]
 name = "registry_iso_default"
 required-features = ["std", "iso"]
 

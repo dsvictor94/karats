@@ -249,8 +249,6 @@ mod currency;
 pub mod __private {
     //! Implementation details for exported macros. Not a stable API.
 
-    pub use crate::currency::sealed::Sealed;
-
     use crate::currency::Currency;
 
     static PLACEHOLDER_STORAGE: Currency<'static> = match Currency::new("X", 0) {

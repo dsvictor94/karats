@@ -191,28 +191,56 @@ impl Currency<'static> {
 pub(crate) mod sealed {
     /// Sealed supertrait of [`crate::CurrencyKind`].
     ///
-    /// Implemented by [`define_currency`](crate::define_currency) markers and
-    /// [`BrandedCurrency`](crate::BrandedCurrency). Downstream crates cannot
-    /// implement it.
+    /// [`BrandedCurrency`](crate::BrandedCurrency) implements this directly.
+    /// Static markers pick it up via the blanket on [`StaticCurrency`].
     pub trait Sealed {}
 }
 
 /// Kind of currency marker carried by [`Money`](crate::Money).
 ///
-/// Sealed. Implemented by [`define_currency`](crate::define_currency) markers and
-/// by [`BrandedCurrency`](crate::BrandedCurrency). Downstream crates cannot
-/// implement it.
+/// Sealed. Implemented by [`define_currency`](crate::define_currency) markers,
+/// by any manual [`StaticCurrency`] marker, and by [`BrandedCurrency`](crate::BrandedCurrency).
+/// Downstream crates cannot implement [`CurrencyKind`] on its own.
 pub trait CurrencyKind: sealed::Sealed {}
 
 /// Currency description for a zero-sized marker type.
 ///
-/// Sealed, because it requires [`CurrencyKind`]. The only implementors are
-/// [`define_currency`](crate::define_currency) markers. [`BrandedCurrency`](crate::BrandedCurrency)
-/// is a [`CurrencyKind`] and not a [`StaticCurrency`]: it has no [`INFO`](Self::INFO).
-pub trait StaticCurrency: CurrencyKind + 'static {
+/// You may implement this by hand for a custom marker (not only via
+/// [`define_currency!`](crate::define_currency)). Implementors automatically become [`CurrencyKind`]
+/// markers usable with [`Money`](crate::Money). [`BrandedCurrency`](crate::BrandedCurrency)
+/// is [`CurrencyKind`] only and does not implement [`StaticCurrency`].
+///
+/// # Examples
+///
+/// ```
+/// use karats::{Currency, Minor, Money, StaticCurrency};
+///
+/// struct HandMade;
+///
+/// impl StaticCurrency for HandMade {
+///     const INFO: &'static Currency<'static> = {
+///         static STORAGE: Currency<'static> = match Currency::new("HND", 2) {
+///             core::result::Result::Ok(c) => c,
+///             core::result::Result::Err(_) => {
+///                 core::panic!("invalid HandMade currency description");
+///             }
+///         };
+///         &STORAGE
+///     };
+/// }
+///
+/// let price = Money::<HandMade, Minor<i64>>::from_minor(1_999);
+/// assert_eq!(price.raw(), 1_999);
+/// assert_eq!(HandMade::INFO.code(), "HND");
+/// ```
+pub trait StaticCurrency: 'static {
     /// Code and scale for this marker. One address per registration.
     const INFO: &'static Currency<'static>;
 }
+
+impl<T: StaticCurrency> sealed::Sealed for T {}
+
+impl<T: StaticCurrency> CurrencyKind for T {}
 
 /// Defines a static currency marker.
 ///
@@ -243,10 +271,6 @@ macro_rules! define_currency {
         #[doc = concat!($code, ", scale ", stringify!($scale))]
         #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
         $vis struct $name;
-
-        impl $crate::__private::Sealed for $name {}
-
-        impl $crate::CurrencyKind for $name {}
 
         impl $crate::StaticCurrency for $name {
             const INFO: &'static $crate::Currency<'static> = {

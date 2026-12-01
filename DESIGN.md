@@ -76,11 +76,11 @@ impl<'a> Currency<'a> {
 The code is borrowed. A static ISO row is `Currency<'static>`. An unknown code from input is `Currency` borrowing that input. Neither copy stores a numeric code or a symbol. `Currency` is 24 bytes (one `&str` plus a `u8`) and is `Copy`. It is not a field of `Money`.
 
 ```rust
-/// Sealed. `define_currency!` markers and `BrandedCurrency` implement it.
+/// Sealed. `define_currency!` markers, manual [`StaticCurrency`] markers, and `BrandedCurrency` implement it.
 pub trait CurrencyKind: sealed::Sealed {}
 
-/// A marker that carries no runtime data. `INFO` is the description.
-pub trait StaticCurrency: CurrencyKind + 'static {
+/// A marker that carries no runtime data. `INFO` is the description. Implement manually or with `define_currency!`.
+pub trait StaticCurrency: 'static {
     const INFO: &'static Currency<'static>;
 }
 ```
