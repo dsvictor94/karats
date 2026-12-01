@@ -18,12 +18,11 @@ pub const MAX_CURRENCY_SCALE: u8 = 15;
 /// # Examples
 ///
 /// ```
-/// use karats::{Currency, MoneyError};
+/// use karats::Currency;
 ///
-/// assert!(Currency::new("", 2).is_err());
-/// assert!(Currency::new("US$", 2).is_err());
-/// assert_eq!(Currency::new("USD", 16), Err(MoneyError::InvalidCurrency));
-/// assert_eq!(Currency::new("USD", 2).unwrap().scale(), 2);
+/// let usd = Currency::new("USD", 2);
+/// assert_eq!(usd.scale(), 2);
+/// assert_eq!(usd.code(), "USD");
 /// ```
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
 pub struct Currency<'a> {
@@ -36,25 +35,28 @@ const fn code_char_valid(byte: u8) -> bool {
 }
 
 impl<'a> Currency<'a> {
-    /// Rejects codes that are not ASCII letters or digits, length outside `1..=16`,
-    /// and scales above [`MAX_CURRENCY_SCALE`].
+    /// Codes must be ASCII letters or digits, length `1..=16`. Scales are
+    /// `0..=[`MAX_CURRENCY_SCALE`]`.
     ///
-    /// # Errors
+    /// # Panics
     ///
-    /// Returns [`MoneyError::InvalidCurrency`] when the code or scale is rejected.
-    pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError> {
+    /// Panics with `"invalid currency code or scale"` when the code or scale is rejected.
+    /// Invalid literals in [`define_currency!`](crate::define_currency) fail at compile time.
+    /// Prefer [`Self::find`] for runtime lookup of a registered code (returns
+    /// [`MoneyError::InvalidCurrency`] instead of panicking).
+    pub const fn new(code: &'a str, scale: u8) -> Self {
         if code.is_empty() || code.len() > 16 || scale > MAX_CURRENCY_SCALE || !code.is_ascii() {
-            return Err(MoneyError::InvalidCurrency);
+            panic!("invalid currency code or scale");
         }
         let bytes = code.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
             if !code_char_valid(bytes[i]) {
-                return Err(MoneyError::InvalidCurrency);
+                panic!("invalid currency code or scale");
             }
             i += 1;
         }
-        Ok(Self { code, scale })
+        Self { code, scale }
     }
 
     /// Alphabetic code, borrowed from the input that built this value.
@@ -217,12 +219,7 @@ pub trait CurrencyKind: sealed::Sealed {}
 ///
 /// impl StaticCurrency for HandMade {
 ///     const INFO: &'static Currency<'static> = {
-///         static STORAGE: Currency<'static> = match Currency::new("HND", 2) {
-///             core::result::Result::Ok(c) => c,
-///             core::result::Result::Err(_) => {
-///                 core::panic!("invalid HandMade currency description");
-///             }
-///         };
+///         static STORAGE: Currency<'static> = Currency::new("HND", 2);
 ///         &STORAGE
 ///     };
 /// }
@@ -273,12 +270,7 @@ macro_rules! define_currency {
         impl $crate::StaticCurrency for $name {
             const INFO: &'static $crate::Currency<'static> = {
                 static STORAGE: $crate::Currency<'static> =
-                    match $crate::Currency::new($code, $scale) {
-                        ::core::result::Result::Ok(currency) => currency,
-                        ::core::result::Result::Err(_) => {
-                            ::core::panic!("define_currency received an invalid code or scale");
-                        }
-                    };
+                    $crate::Currency::new($code, $scale);
                 &STORAGE
             };
         }
@@ -289,36 +281,37 @@ macro_rules! define_currency {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "std")]
     #[test]
     fn new_rejects_bad_descriptions() {
-        assert!(Currency::new("", 2).is_err());
-        assert!(Currency::new("ABCDEFGHIJKLMNOPQ", 2).is_err());
-        assert!(Currency::new("US€", 2).is_err());
-        assert!(Currency::new("US D", 2).is_err());
-        assert!(Currency::new("US$", 2).is_err());
-        assert!(Currency::new("USD", 16).is_err());
-        assert_eq!(
-            Currency::new("USD", MAX_CURRENCY_SCALE).unwrap().scale(),
-            15
-        );
-        assert_eq!(Currency::new("USD", 2).unwrap().scale(), 2);
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        let rejects = ["", "ABCDEFGHIJKLMNOPQ", "US€", "US D", "US$"];
+        for code in rejects {
+            assert!(
+                catch_unwind(AssertUnwindSafe(|| Currency::new(code, 2))).is_err(),
+                "{code}"
+            );
+        }
+        assert!(catch_unwind(AssertUnwindSafe(|| Currency::new("USD", 16))).is_err());
+        assert_eq!(Currency::new("USD", MAX_CURRENCY_SCALE).scale(), 15);
+        assert_eq!(Currency::new("USD", 2).scale(), 2);
     }
 
     #[test]
     fn scale_factor_and_split() {
-        let usd = Currency::new("USD", 2).unwrap();
+        let usd = Currency::new("USD", 2);
         assert_eq!(usd.scale_factor(), Some(100));
         assert_eq!(usd.major_to_minor(19), Some(1900));
         assert_eq!(usd.split_minor(-199), (-1, -99));
         assert_eq!(usd.major_to_minor(i64::MAX), None);
-        let fine = Currency::new("FINE", 15).unwrap();
+        let fine = Currency::new("FINE", 15);
         assert_eq!(fine.scale_factor(), Some(1_000_000_000_000_000));
         assert_eq!(fine.split_minor(50), (0, 50));
     }
 
     #[test]
     fn parses_and_formats() {
-        let usd = Currency::new("USD", 2).unwrap();
+        let usd = Currency::new("USD", 2);
         assert_eq!(usd.parse("1.005", Round::HalfUp).unwrap(), 101);
         assert_eq!(usd.parse("1.005", Round::HalfEven).unwrap(), 100);
         assert!(usd.parse("USD 1.00", Round::Down).is_err());

@@ -52,7 +52,8 @@
 //!
 //! ## [`CurrencyGuard`]
 //!
-//! [`Currency::find`] or [`Currency::new`] supplies the code and scale.
+//! [`Currency::find`] looks up a registered code (fallible). [`Currency::new`] builds a
+//! code and scale the caller already knows and panics when they are rejected.
 //! [`generativity::make_guard`] mints a lifetime, and [`CurrencyGuard::bind`]
 //! ties them together. Amounts are `Money<BrandedCurrency<'id>, R>`. Two
 //! `make_guard!` calls are two types, even for the same code.
@@ -251,13 +252,27 @@ pub mod __private {
 
     use crate::currency::Currency;
 
-    static PLACEHOLDER_STORAGE: Currency<'static> = match Currency::new("X", 0) {
-        Ok(currency) => currency,
-        Err(_) => panic!("placeholder currency"),
-    };
+    static PLACEHOLDER_STORAGE: Currency<'static> = Currency::new("X", 0);
 
     /// Array filler until `set_registry!` overwrites every slot.
     pub const PLACEHOLDER: &Currency<'static> = &PLACEHOLDER_STORAGE;
+
+    /// Const-equality for ASCII registry tables (`assert_table_unique`, macros).
+    pub const fn const_eq_str(a: &str, b: &str) -> bool {
+        if a.len() != b.len() {
+            return false;
+        }
+        let ab = a.as_bytes();
+        let bb = b.as_bytes();
+        let mut i = 0;
+        while i < ab.len() {
+            if ab[i] != bb[i] {
+                return false;
+            }
+            i += 1;
+        }
+        true
+    }
 }
 mod any_money;
 mod error;

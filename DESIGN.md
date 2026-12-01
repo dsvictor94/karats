@@ -62,8 +62,9 @@ pub struct Currency<'a> {
 
 impl<'a> Currency<'a> {
     /// Rejects an empty code, a code longer than 16 bytes, bytes outside ASCII
-    /// letters and digits, and a scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE) (15).
-    pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError>;
+    /// letters and digits, and a scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE) (15);
+    /// panics with `"invalid currency code or scale"` on rejection.
+    pub const fn new(code: &'a str, scale: u8) -> Self;
     pub fn code(self) -> &'a str;
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
     pub fn scale(self) -> u8;
@@ -120,7 +121,7 @@ With the `registry` feature, the slice is a `linkme` distributed slice. Every `d
 
 `find` returns the first row with a matching code. Valid tables have unique codes; [`iso::ALL`](src/iso.rs) is checked at compile time.
 
-`Currency::new` stays for a code that is not in the binary and whose scale the caller already knows. `find` is the path when the code is the only input.
+`Currency::new` builds a description when the caller already knows the code and scale. Invalid input panics (including at compile time inside [`define_currency!`](crate::define_currency)). `find` is the fallible path when only the code is known and the table supplies the scale.
 
 ```rust
 let currency = *Currency::find(request.currency())?;
@@ -548,7 +549,7 @@ pub enum MoneyError {
 }
 ```
 
-A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed input or illegal constructor arguments. `InvalidCurrency` is `Currency::new` rejecting a code or `Currency::find` missing a code. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
+A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed input or illegal constructor arguments. `InvalidCurrency` is `Currency::find` missing a code (or an empty lookup string), including `AnyMoney` serde when the `currency` field is unknown. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
 
 `MoneyError` is `Copy`. It does not allocate, and it does not format a currency name into itself. The call site can read `C::INFO` when it wants the code.
 

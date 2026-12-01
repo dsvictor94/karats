@@ -142,9 +142,9 @@ where
     /// ```
     /// use karats::{AnyMoney, Currency, Minor, MoneyError};
     ///
-    /// let usd = Currency::new("USD", 2).unwrap();
-    /// let eur = Currency::new("EUR", 2).unwrap();
-    /// let mills = Currency::new("USD", 3).unwrap();
+    /// let usd = Currency::new("USD", 2);
+    /// let eur = Currency::new("EUR", 2);
+    /// let mills = Currency::new("USD", 3);
     /// let price = AnyMoney::<Minor<i64>>::from_minor(usd, 10);
     /// assert_eq!(
     ///     price.checked_add(AnyMoney::<Minor<i64>>::from_minor(eur, 1)),

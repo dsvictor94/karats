@@ -1008,7 +1008,7 @@ fn minor_i128_from_major_scales_in_i128() {
     assert!(catch_unwind(AssertUnwindSafe(|| Money::<Usd>::from_major(i64::MAX))).is_err());
     assert_eq!(Money::<Usd, Minor<i128>>::from_major(0).raw(), 0);
 
-    assert_eq!(Currency::new("X", 16), Err(MoneyError::InvalidCurrency));
+    assert!(catch_unwind(AssertUnwindSafe(|| Currency::new("X", 16))).is_err());
 
     let mut pow15: i128 = 1;
     for _ in 0..15 {

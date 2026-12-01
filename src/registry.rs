@@ -187,29 +187,13 @@ pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
     while i < len {
         let mut j = i + 1;
         while j < len {
-            if const_eq_str(table[i].code(), table[j].code()) {
+            if crate::__private::const_eq_str(table[i].code(), table[j].code()) {
                 panic!("duplicate currency code in registry");
             }
             j += 1;
         }
         i += 1;
     }
-}
-
-const fn const_eq_str(a: &str, b: &str) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let ab = a.as_bytes();
-    let bb = b.as_bytes();
-    let mut i = 0;
-    while i < ab.len() {
-        if ab[i] != bb[i] {
-            return false;
-        }
-        i += 1;
-    }
-    true
 }
 
 #[doc(hidden)]

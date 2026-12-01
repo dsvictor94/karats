@@ -6,10 +6,7 @@ struct HandMade;
 
 impl StaticCurrency for HandMade {
     const INFO: &'static Currency<'static> = {
-        static STORAGE: Currency<'static> = match Currency::new("HND", 2) {
-            core::result::Result::Ok(c) => c,
-            core::result::Result::Err(_) => core::panic!("invalid HandMade description"),
-        };
+        static STORAGE: Currency<'static> = Currency::new("HND", 2);
         &STORAGE
     };
 }
