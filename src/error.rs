@@ -45,8 +45,8 @@ pub enum MoneyError {
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
-    /// [`crate::Currency::new`] rejected the code or scale, or (with the
-    /// `registry` feature) `Currency::find` does not know the code.
+    /// [`crate::Currency::new`] rejected the code or scale, or
+    /// [`crate::Currency::find`] does not know the code.
     ///
     /// Codes are 1 to 16 ASCII letters or digits. Scales are
     /// `0..=`[`crate::MAX_CURRENCY_SCALE`]. Lookup is case-sensitive. On
@@ -55,9 +55,12 @@ pub enum MoneyError {
     InvalidCurrency,
     /// The same code is registered at two scales.
     ///
-    /// `Currency::find` returns this instead of picking an entry.
+    /// `Currency::find` returns this instead of picking an entry, and
+    /// [`crate::set_registry`] rejects tables that contain such a pair.
     /// Same code and same scale is not a conflict.
     ConflictingCurrency,
+    /// [`crate::set_registry`] was called after the global registry was already set.
+    RegistryAlreadySet,
     /// Code or scale differs.
     ///
     /// [`crate::AnyMoney`] checked ops and `try_sum`, `try_into_static`,
@@ -79,6 +82,7 @@ impl fmt::Display for MoneyError {
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
             Self::ConflictingCurrency => "currency code is registered at two different scales",
+            Self::RegistryAlreadySet => "currency registry was already set",
             Self::CurrencyMismatch => "currency code or scale does not match",
         })
     }

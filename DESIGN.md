@@ -658,11 +658,10 @@ Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_e
 
 ```
 [features]
-default = ["std", "iso", "registry"]
+default = ["std", "iso"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
-registry = ["dep:linkme"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 ```

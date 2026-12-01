@@ -8,11 +8,9 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
-//! For `wasm32-unknown-unknown`, use `default-features = false` and enable the
-//! features you need **without** the `registry` feature (`linkme` is unsupported
-//! there). `Currency::find` and registry-backed `AnyMoney` parsing/serde are
-//! unavailable without `registry`; static [`Money`], [`CurrencyGuard`], and
-//! typed serde still work.
+//! For `wasm32-unknown-unknown`, default features (including `iso`) work without
+//! `std`. Call [`set_registry`] once, or rely on the default ISO table when `iso`
+//! is enabled.
 //!
 //! # Quick start
 //!
@@ -53,7 +51,7 @@
 //!
 //! ## [`CurrencyGuard`]
 //!
-//! `Currency::find` (with `registry`) or [`Currency::new`] supplies the code and scale.
+//! [`Currency::find`] or [`Currency::new`] supplies the code and scale.
 //! [`generativity::make_guard`] mints a lifetime, and [`CurrencyGuard::bind`]
 //! ties them together. Amounts are `Money<BrandedCurrency<'id>, R>`. Two
 //! `make_guard!` calls are two types, even for the same code.
@@ -79,8 +77,8 @@
 //! # Defining a currency
 //!
 //! [`define_currency`] builds a zero-sized [`StaticCurrency`] and checks the code
-//! and scale at compile time. With the default `registry` feature it also
-//! publishes the marker for `Currency::find` when `registry` is enabled.
+//! and scale at compile time. Add markers to the global registry with
+//! [`set_registry`] (see [`iso::ALL`] when `iso` is enabled).
 //!
 //! ```
 //! use karats::{define_currency, StaticCurrency};
@@ -90,12 +88,12 @@
 //! assert_eq!(ExampleAud::INFO.code(), "XAU2");
 //! ```
 //!
-//! With `registry`, lookup is case-sensitive. Two registrations of the same code
-//! at different scales make `Currency::find` return [`MoneyError::ConflictingCurrency`].
-//! Scales are `0..=`[`MAX_CURRENCY_SCALE`] (15).
+//! Lookup is case-sensitive. Two entries for the same code at different scales make
+//! `Currency::find` return [`MoneyError::ConflictingCurrency`]. Scales are
+//! `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
-//! The `iso` feature (on by default) defines ISO 4217 markers; with `registry`
-//! they are published for `Currency::find`.
+//! The `iso` feature (on by default) supplies [`iso::ALL`] as the
+//! default registry until [`set_registry`] installs a custom table.
 //!
 //! # Rounding
 //!
@@ -141,7 +139,7 @@
 //! [`Money::parse`] reads that display text and takes a [`Round`].
 //! [`Money::parse_amount`] reads the number only. [`FromStr`](core::str::FromStr)
 //! for [`Money`] is `parse` with [`Round::Unnecessary`]. [`AnyMoney`]'s
-//! [`FromStr`](core::str::FromStr) on [`AnyMoney`] (with `registry`) is
+//! [`FromStr`](core::str::FromStr) on [`AnyMoney`] is
 //! `AnyMoney::parse_registered`: the code is resolved with `Currency::find`.
 //! A tag that does not match the expected currency is [`MoneyError::CurrencyMismatch`].
 //! A missing tag or a bad number is [`MoneyError::InvalidAmount`].
@@ -155,9 +153,8 @@
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
-//! | `iso` | yes | ISO 4217 markers in the `iso` module. With `registry`, they appear in `Currency::find`. |
-//! | `registry` | yes | `Currency::find`, `CURRENCY_REGISTRY`, `AnyMoney::parse_registered`, and `AnyMoney` serde decode. Requires `linkme`. |
-//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`] (decode needs `registry`). Implies `alloc`. |
+//! | `iso` | yes | ISO 4217 markers in `iso` and default [`iso::ALL`] registry. |
+//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
 //! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
 //! ## Serde
@@ -167,7 +164,7 @@
 //! destination scale (`"123.5"` does not decode into scale 2). `Dec` adopts
 //! the string's scale. Nothing is rounded. Typed [`Money`] rejects a `currency`
 //! field that does not match `C::INFO` with [`MoneyError::CurrencyMismatch`].
-//! [`AnyMoney`] decode (with `registry`) resolves the code with `Currency::find`;
+//! [`AnyMoney`] decode resolves the code with `Currency::find`;
 //! an unknown code is [`MoneyError::InvalidCurrency`], and two scales for the
 //! same code is [`MoneyError::ConflictingCurrency`]. [`BrandedCurrency`] does not
 //! implement serde.
@@ -261,6 +258,7 @@ mod error;
 mod guard;
 mod math;
 mod money;
+mod registry;
 mod round;
 mod store;
 mod text;
@@ -288,23 +286,15 @@ pub mod generativity {
     pub use ::generativity::make_guard;
 }
 
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
-#[doc(hidden)]
-/// Re-export so [`define_currency`] can register currencies without a direct `linkme` dependency.
-pub use linkme;
-
 pub use amount_display::AmountDisplay;
 pub use any_money::AnyMoney;
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
-#[doc(hidden)]
-/// Currencies published by [`define_currency`]. Scanned by `Currency::find`.
-pub use currency::CURRENCY_REGISTRY;
 pub use currency::{Currency, CurrencyKind, MAX_CURRENCY_SCALE, StaticCurrency};
 pub use error::MoneyError;
 pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use money::Money;
+#[cfg(target_has_atomic = "ptr")]
+pub use registry::set_registry;
+pub use registry::set_registry_unchecked;
 pub use round::Round;
 pub use store::{ExactScaleBy, Fixed, Minor, ScaleBy, Store};
 

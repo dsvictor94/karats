@@ -21,11 +21,20 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 The crate is `no_std`. MSRV is 1.85. `Display` does not allocate. `ToString`, `split_vec`, and `allocate_vec` need `alloc` (enabled by `std`).
 
-For **`wasm32-unknown-unknown`**, depend on karats with `default-features = false` and enable `iso`, `serde`, `decimal`, etc. as needed **without** the `registry` feature (`linkme` is unsupported on that target). Static [`define_currency!`] markers and [`Money`] serde still work; [`Currency::find`] and registry-backed [`AnyMoney`] decode/`parse_registered` require `registry` (not available on wasm).
+For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call [`set_registry_unchecked`] once at startup with your currency table, or rely on [`iso::ALL`] when `iso` is enabled.
 
 ## Runtime currencies
 
-[`Currency::find`] resolves a registered code with an exact, case-sensitive match, including its scale. Two registrations that use the same code at different scales are [`MoneyError::ConflictingCurrency`].
+[`Currency::find`] scans the global registry: by default [`iso::ALL`] when the `iso` feature is on, or a table you install with [`set_registry`] (once, on targets with pointer atomics) or [`set_registry_unchecked`] (single-threaded / bare-metal). Lookup is case-sensitive. The same code at two scales is [`MoneyError::ConflictingCurrency`]; [`set_registry`] rejects such tables up front.
+
+```rust
+use karats::{define_currency, set_registry, Currency, iso};
+
+define_currency!(MyCoin, "MYC", 2);
+static TABLE: &[&'static karats::Currency<'static>] = &[iso::Usd::INFO, MyCoin::INFO];
+set_registry(TABLE).unwrap();
+assert_eq!(Currency::find("MYC").unwrap().code(), "MYC");
+```
 
 ```rust
 use karats::{Currency, CurrencyGuard, Round};
@@ -59,7 +68,7 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 - `src/math/` — rescale, division, powers of ten, `U256`, and (with `decimal`) mantissa scaling.
 - `src/text.rs` — strict and rounding parse of amount text; display formatting.
 - `src/store/mod.rs` — `ScaleBy<Scl>` and marker `ExactScaleBy<Scl>` for exact `money * scalar` / `*=` (right-hand only); `src/math/dec.rs` holds `Dec` raw scaling. `f64` is not a scalar.
-- `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`.
+- `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`. `src/registry.rs` — `set_registry`, default `iso::ALL`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
 - `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
 - `src/store/split.rs` — largest-remainder split and allocate.
@@ -68,15 +77,14 @@ Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this cra
 
 ## Features
 
-Default features are `std`, `iso`, and `registry`. `std` enables `alloc`. `serde` implies `alloc` and needs `std` or `alloc` for string amounts. `decimal` is independent; it adds the `Dec` store and `Decimal` scalars only when enabled.
+Default features are `std` and `iso`. `std` enables `alloc`. `serde` implies `alloc` and needs `std` or `alloc` for string amounts. `decimal` is independent; it adds the `Dec` store and `Decimal` scalars only when enabled.
 
 | Feature | Default | Effect |
 |---|---|---|
 | `std` | yes | Pulls in `alloc` |
 | `alloc` | via `std` | `ToString`, `split_vec`, `allocate_vec`. `Display` itself does not allocate |
-| `iso` | yes | Built-in ISO 4217 markers |
-| `registry` | yes | [`Currency::find`], `CURRENCY_REGISTRY`, [`AnyMoney::parse_registered`], AnyMoney serde decode (`linkme`) |
-| `serde` | no | `{ currency, amount }` for static [`Money`] and AnyMoney serialize (decode needs `registry`) |
+| `iso` | yes | ISO 4217 markers and default registry [`iso::ALL`] |
+| `serde` | no | `{ currency, amount }` for static [`Money`] and [`AnyMoney`] |
 | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars |
 
 ```bash

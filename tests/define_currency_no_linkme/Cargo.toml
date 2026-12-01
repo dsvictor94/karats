@@ -1,8 +1,0 @@
-[package]
-name = "define_currency_no_linkme"
-version = "0.0.0"
-edition = "2024"
-publish = false
-
-[dependencies]
-karats = { path = "../..", default-features = false, features = ["registry"] }

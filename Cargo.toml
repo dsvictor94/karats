@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "tests/define_currency_no_linkme", "tests/define_currency_no_registry"]
+members = ["."]
 resolver = "2"
 
 [package]
@@ -20,7 +20,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 generativity = "1.2"
-linkme = { version = "0.3.24", optional = true }
 
 [dependencies.rust_decimal]
 version = "1"
@@ -34,11 +33,10 @@ default-features = false
 features = ["derive"]
 
 [features]
-default = ["std", "iso", "registry"]
+default = ["std", "iso"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
-registry = ["dep:linkme"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 
@@ -62,20 +60,24 @@ required-features = ["decimal"]
 
 [[test]]
 name = "api"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
 
 [[test]]
 name = "conflict"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
 
 [[test]]
 name = "oracle"
-required-features = ["std", "iso", "decimal", "registry"]
+required-features = ["std", "iso", "decimal"]
 
 [[test]]
 name = "prop"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
 
 [[test]]
 name = "ui"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry"
+required-features = ["std", "iso", "serde"]

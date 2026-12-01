@@ -1,5 +1,8 @@
 //! Behavioral tests for the public API in DESIGN.md.
 
+#[path = "support/common_registry.rs"]
+mod common_registry;
+
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
 use std::mem::{align_of, size_of};
@@ -13,6 +16,14 @@ use karats::{
 define_currency!(Fine15, "FN15", 15);
 define_currency!(SerdeScale2, "SERDE", 2);
 define_currency!(SerdeScale4, "SERDE", 4);
+
+fn ensure_api_registry() {
+    common_registry::install(&[
+        Fine15::INFO,
+        define_currency_ptr_a::marker_info(),
+        define_currency_ptr_b::marker_info(),
+    ]);
+}
 
 fn usd(minor: i64) -> Money<Usd> {
     Money::<Usd>::from_minor(minor)
@@ -39,6 +50,7 @@ fn layout_matches_the_raw_word() {
 
 #[test]
 fn define_currency_info_is_registry_pointer() {
+    ensure_api_registry();
     use core::ptr;
     for (code, info) in [
         ("USD", Usd::INFO),
@@ -50,27 +62,33 @@ fn define_currency_info_is_registry_pointer() {
 }
 
 mod define_currency_ptr_a {
-    use core::ptr;
     use karats::{Currency, define_currency};
     define_currency!(Usd, "ZAA", 2);
-    pub fn same_ptr() -> bool {
-        ptr::eq(Currency::find("ZAA").unwrap(), Usd::INFO)
+    pub fn marker_info() -> &'static Currency<'static> {
+        Usd::INFO
     }
 }
 
 mod define_currency_ptr_b {
-    use core::ptr;
     use karats::{Currency, define_currency};
     define_currency!(Usd, "ZAB", 2);
-    pub fn same_ptr() -> bool {
-        ptr::eq(Currency::find("ZAB").unwrap(), Usd::INFO)
+    pub fn marker_info() -> &'static Currency<'static> {
+        Usd::INFO
     }
 }
 
 #[test]
 fn define_currency_same_name_different_modules_registry_pointers() {
-    assert!(define_currency_ptr_a::same_ptr());
-    assert!(define_currency_ptr_b::same_ptr());
+    ensure_api_registry();
+    use core::ptr;
+    assert!(ptr::eq(
+        Currency::find("ZAA").unwrap(),
+        define_currency_ptr_a::marker_info()
+    ));
+    assert!(ptr::eq(
+        Currency::find("ZAB").unwrap(),
+        define_currency_ptr_b::marker_info()
+    ));
     assert_eq!(define_currency_ptr_a::Usd::INFO.code(), "ZAA");
     assert_eq!(define_currency_ptr_b::Usd::INFO.code(), "ZAB");
 }
@@ -596,6 +614,7 @@ fn anymoney_store_parity() {
 #[cfg(feature = "serde")]
 #[test]
 fn serde_preserves_scale_and_does_not_round() {
+    ensure_api_registry();
     let money = usd(12_350);
     let json = serde_json::to_string(&money).unwrap();
     assert_eq!(json, r#"{"currency":"USD","amount":"123.50"}"#);
@@ -630,10 +649,6 @@ fn serde_preserves_scale_and_does_not_round() {
     assert!(
         other.unwrap_err().to_string().contains("match"),
         "foreign serde currency should report mismatch"
-    );
-    assert_eq!(
-        Currency::find("SERDE"),
-        Err(MoneyError::ConflictingCurrency)
     );
     let json = r#"{"currency":"SERDE","amount":"1.00"}"#;
     let two: Money<SerdeScale2> = serde_json::from_str(json).unwrap();

@@ -161,10 +161,9 @@ impl<'a> Currency<'a> {
     }
 }
 
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl Currency<'static> {
-    /// Case-sensitive lookup of a [`define_currency`](crate::define_currency) entry.
+    /// Case-sensitive lookup in the global registry ([`crate::set_registry`] /
+    /// default `iso::ALL` when `iso` is enabled).
     ///
     /// The match is the registered spelling (`"USD"`, not `"usd"`). Two entries
     /// with the same code and the same scale are interchangeable. Two entries
@@ -184,27 +183,15 @@ impl Currency<'static> {
     ///
     /// define_currency!(DocUsd, "DOCUSD", 2);
     /// define_currency!(DocUsdFine, "DOCUSD", 4);
+    /// static TABLE: &[&'static Currency<'static>] = &[DocUsd::INFO, DocUsdFine::INFO];
+    /// // SAFETY: doctest runs before other registry reads.
+    /// unsafe { karats::set_registry_unchecked(TABLE) };
     /// assert_eq!(Currency::find("DOCUSD"), Err(MoneyError::ConflictingCurrency));
     /// assert_eq!(Currency::find("docusd"), Err(MoneyError::InvalidCurrency));
     /// assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
     /// ```
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError> {
-        if code.is_empty() {
-            return Err(MoneyError::InvalidCurrency);
-        }
-        let mut found: Option<&'static Currency<'static>> = None;
-        for &entry in crate::CURRENCY_REGISTRY {
-            if entry.code() == code {
-                match found {
-                    None => found = Some(entry),
-                    Some(prev) if prev != entry => {
-                        return Err(MoneyError::ConflictingCurrency);
-                    }
-                    Some(_) => {}
-                }
-            }
-        }
-        found.ok_or(MoneyError::InvalidCurrency)
+        crate::registry::find(code)
     }
 }
 
@@ -234,42 +221,12 @@ pub trait StaticCurrency: CurrencyKind + 'static {
     const INFO: &'static Currency<'static>;
 }
 
-/// Registered [`define_currency!`] entries, collected at link time when the
-/// `registry` feature is enabled.
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
-#[doc(hidden)]
-#[linkme::distributed_slice]
-pub static CURRENCY_REGISTRY: [&'static Currency<'static>] = [..];
-
-#[cfg(feature = "registry")]
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __define_currency_register {
-    ($name:ident) => {
-        const _: () = {
-            #[$crate::linkme::distributed_slice($crate::CURRENCY_REGISTRY)]
-            #[linkme(crate = $crate::linkme)]
-            #[allow(non_upper_case_globals)]
-            static REG: &'static $crate::Currency<'static> =
-                <$name as $crate::StaticCurrency>::INFO;
-        };
-    };
-}
-
-#[cfg(not(feature = "registry"))]
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __define_currency_register {
-    ($name:ident) => {};
-}
-
-/// Defines a static currency marker. With the default `registry` feature, the
-/// marker is also published for `Currency::find` when `registry` is enabled.
+/// Defines a static currency marker.
 ///
-/// Downstream crates need only depend on `karats`; they must not add a direct
-/// `linkme` dependency. A scale above [`MAX_CURRENCY_SCALE`], an empty code, or
-/// a code that is not 1 to 16 ASCII letters or digits fails to compile.
+/// Publish markers for runtime lookup with [`set_registry`](crate::set_registry)
+/// (see [`crate::iso::ALL`] for the built-in ISO table). A scale above
+/// [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII
+/// letters or digits fails to compile.
 ///
 /// ```
 /// use karats::{define_currency, StaticCurrency};
@@ -311,8 +268,6 @@ macro_rules! define_currency {
             };
         }
 
-        $crate::__define_currency_register!($name);
-
         impl $name {
             /// This marker's [`Currency`]($crate::Currency) description.
             #[allow(dead_code)]
@@ -320,19 +275,6 @@ macro_rules! define_currency {
                 <Self as $crate::StaticCurrency>::INFO;
         }
     };
-}
-
-#[cfg(all(test, not(feature = "registry")))]
-mod without_registry {
-    use crate::define_currency;
-
-    define_currency!(NoRegTest, "NOREG", 2);
-
-    #[test]
-    fn define_currency_sets_info_without_registry() {
-        assert_eq!(NoRegTest::INFO.code(), "NOREG");
-        assert_eq!(NoRegTest::INFO.scale(), 2);
-    }
 }
 
 #[cfg(test)]
