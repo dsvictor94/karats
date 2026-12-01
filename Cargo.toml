@@ -71,7 +71,11 @@ name = "registry_macro_syntax"
 required-features = ["std", "iso"]
 
 [[test]]
-name = "registry_find_empty_locks"
+name = "registry_find_empty_before_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_valid_then_empty_locks"
 required-features = ["std", "iso"]
 
 [[test]]

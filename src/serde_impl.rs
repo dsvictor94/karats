@@ -228,6 +228,7 @@ impl Serialize for AnyMoney<'_, Dec> {
         emit(serializer, self.currency().code(), &amount)
     }
 }
+#[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(all(feature = "serde", feature = "decimal"))))]
 #[allow(clippy::needless_lifetimes)]
 impl<'de, 'a> Deserialize<'de> for AnyMoney<'a, Dec> {

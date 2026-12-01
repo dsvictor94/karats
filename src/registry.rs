@@ -152,7 +152,8 @@ pub fn set_registry(table: Table) {
     install_table_atomic(table);
 }
 
-/// Installs the global currency lookup table without compare-exchange locking.
+/// Installs the global currency lookup table using the same publish protocol as
+/// [`set_registry`] on targets with pointer atomics, and a plain store otherwise.
 ///
 /// # Panics
 ///
@@ -323,6 +324,17 @@ macro_rules! __registry_table {
 /// (including the same marker twice or a splice that repeats a code) fail at compile time.
 ///
 /// On targets without `target_has_atomic = "ptr"`, use `set_registry_unchecked!`.
+///
+/// # Panics
+///
+/// At compile time, panics with `"duplicate currency code in registry"` when the
+/// expanded table lists the same code twice (duplicate markers, splice overlap, and similar).
+///
+/// At runtime (pointer-atomic targets), panics with `"karats registry already set"` if the
+/// registry was already installed or locked by a lookup — same as [`set_registry`].
+///
+/// At runtime, panics with `"duplicate currency code in registry"` if two entries share a code
+/// (the const [`assert_table_unique`](crate::registry::assert_table_unique) check).
 #[macro_export]
 macro_rules! set_registry {
     ($($rest:tt)*) => {{

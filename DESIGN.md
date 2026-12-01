@@ -532,13 +532,13 @@ pub enum MoneyError {
     Overflow,
     DivisionByZero,
     Inexact,
-    /// Malformed amount text, serde `amount`, or illegal constructor arguments.
+    /// Malformed amount text or serde `amount`.
     InvalidAmount,
     SplitByZero,
     /// `allocate` was given no weights (not a length mismatch with `out`).
     EmptyAllocation,
     ZeroWeightSum,
-    /// Code is not registered, or it is empty.
+    /// Code is not registered or empty, or [`Currency::try_new`] rejected the code or scale.
     InvalidCurrency,
     /// Code or scale differs. Produced by `AnyMoney`'s two-amount checked ops and `try_sum`,
     /// by `try_into_static` on `AnyMoney`, and by `CurrencyGuard::try_adopt`, `try_brand`, `try_from_static`, `try_into_static`.
@@ -547,7 +547,7 @@ pub enum MoneyError {
 }
 ```
 
-A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed input or illegal constructor arguments. `InvalidCurrency` is `Currency::find` missing a code (or an empty lookup string), including `AnyMoney` serde when the `currency` field is unknown. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
+A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed amount input (including strict serde `amount` text). `InvalidCurrency` is `Currency::find` missing a code (or an empty lookup string), [`Currency::try_new`] rejecting code or scale, and `AnyMoney` serde when the `currency` field is unknown. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
 
 `MoneyError` is `Copy`. It does not allocate, and it does not format a currency name into itself. The call site can read `C::INFO` when it wants the code.
 
