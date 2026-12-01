@@ -101,7 +101,7 @@ pub(crate) fn table() -> Table {
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]
 pub fn set_registry(table: Table) {
-    crate::__private::assert_table_unique(table);
+    assert_table_unique(table);
     if STATE
         .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
         .is_err()
@@ -129,7 +129,7 @@ pub fn set_registry(table: Table) {
 /// On targets **without** pointer atomics, must run before any [`Currency::find`] or other
 /// registry-backed use, with no concurrent access from other threads or interrupt handlers.
 pub unsafe fn set_registry_unchecked(table: Table) {
-    crate::__private::assert_table_unique(table);
+    assert_table_unique(table);
     #[cfg(target_has_atomic = "ptr")]
     {
         if STATE.load(Ordering::Acquire) != UNSET {
@@ -154,6 +154,62 @@ pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::erro
         }
     }
     Err(MoneyError::InvalidCurrency)
+}
+
+/// Compile-time check that a registry table has no duplicate currency codes.
+///
+/// Use in a `const` block when defining a static table outside `set_registry!`
+/// (for example before passing it to [`set_registry_unchecked`]).
+///
+/// # Panics
+///
+/// Panics with `"duplicate currency code in registry"` when two entries share a code.
+///
+/// ```
+/// use karats::{Currency, StaticCurrency, define_currency, registry};
+///
+/// define_currency!(MyCoin, "MYC", 2);
+/// static MY_LIST: &[&Currency<'static>] = &[MyCoin::INFO];
+/// const _: () = registry::assert_table_unique(MY_LIST);
+/// ```
+///
+/// ```compile_fail
+/// use karats::{Currency, StaticCurrency, define_currency, registry};
+///
+/// define_currency!(DupA, "DUP", 2);
+/// define_currency!(DupB, "DUP", 2);
+/// static BAD: &[&Currency<'static>] = &[DupA::INFO, DupB::INFO];
+/// const _: () = registry::assert_table_unique(BAD);
+/// ```
+pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
+    let len = table.len();
+    let mut i = 0;
+    while i < len {
+        let mut j = i + 1;
+        while j < len {
+            if const_eq_str(table[i].code(), table[j].code()) {
+                panic!("duplicate currency code in registry");
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+const fn const_eq_str(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let mut i = 0;
+    while i < ab.len() {
+        if ab[i] != bb[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }
 
 #[doc(hidden)]
@@ -200,7 +256,7 @@ macro_rules! __registry_table {
             let mut __out = [$crate::__private::PLACEHOLDER; __N];
             let mut __at = 0usize;
             $crate::__registry_write!(@fill __out, __at, $($rest)*);
-            $crate::__private::assert_table_unique(&__out);
+            $crate::registry::assert_table_unique(&__out);
             __out
         };
         &__TABLE
