@@ -150,46 +150,16 @@ pub unsafe fn set_registry_unchecked(table: Table) {
 }
 
 pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::error::MoneyError> {
-    find_in(table(), code)
-}
-
-pub(crate) fn find_in(
-    entries: Table,
-    code: &str,
-) -> Result<&'static Currency<'static>, crate::error::MoneyError> {
     use crate::error::MoneyError;
     if code.is_empty() {
         return Err(MoneyError::InvalidCurrency);
     }
-    let mut found: Option<&'static Currency<'static>> = None;
-    for &entry in entries {
+    for &entry in table() {
         if entry.code() == code {
-            match found {
-                None => found = Some(entry),
-                Some(prev) if prev != entry => return Err(MoneyError::ConflictingCurrency),
-                Some(_) => {}
-            }
+            return Ok(entry);
         }
     }
-    found.ok_or(MoneyError::InvalidCurrency)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::define_currency;
-
-    define_currency!(FindA, "ZZZ", 2);
-    define_currency!(FindB, "ZZZ", 3);
-
-    #[test]
-    fn find_in_reports_conflicting_scales() {
-        static BAD: &[&Currency<'static>] = &[FindA::INFO, FindB::INFO];
-        assert_eq!(
-            find_in(BAD, "ZZZ"),
-            Err(crate::error::MoneyError::ConflictingCurrency)
-        );
-    }
+    Err(MoneyError::InvalidCurrency)
 }
 
 #[doc(hidden)]

@@ -2,8 +2,8 @@
 //!
 //! Enabled with the `iso` feature (on by default). Each row is a zero-sized
 //! [`define_currency!`](crate::define_currency) marker (code and scale only). These
-//! markers form [`ALL`], the default
-//! global registry until `set_registry` installs another table.
+//! markers form [`ALL`], the default global registry until `set_registry`
+//! installs another table. [`ALL`] is checked at compile time for unique codes.
 //! Currencies with no canonical minor unit (precious metals, funds with an
 //! undefined exponent, and test codes) are omitted. [`Minor`](crate::Minor) is
 //! not given a pretend scale for those.
@@ -347,3 +347,8 @@ pub const ALL: &[&Currency<'static>] = &[
     Zmw::INFO,
     Zwl::INFO,
 ];
+
+// Duplicate ISO codes would be a crate bug; checked at compile time.
+const _: () = {
+    crate::registry::helpers::assert_table_unique(ALL);
+};

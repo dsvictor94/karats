@@ -189,7 +189,6 @@ impl<'a> AnyMoney<'a, Dec> {
     ///
     /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
-    /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;

@@ -53,11 +53,6 @@ pub enum MoneyError {
     /// [`AnyMoney`](crate::AnyMoney) serde decode, an unregistered `currency`
     /// field is this variant.
     InvalidCurrency,
-    /// The same code appears in the active table at incompatible scales or identities.
-    ///
-    /// Returned by [`crate::Currency::find`] when the table lists matching codes that
-    /// disagree (install paths panic instead, so this is defensive lookup on a bad table).
-    ConflictingCurrency,
     /// Code or scale differs.
     ///
     /// [`crate::AnyMoney`] checked ops and `try_sum`, `try_into_static`,
@@ -78,7 +73,6 @@ impl fmt::Display for MoneyError {
             Self::EmptyAllocation => "allocation has no parts",
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
-            Self::ConflictingCurrency => "currency code is registered at two different scales",
             Self::CurrencyMismatch => "currency code or scale does not match",
         })
     }

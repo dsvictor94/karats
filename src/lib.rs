@@ -91,8 +91,7 @@
 //! ```
 //!
 //! Lookup is case-sensitive. Two entries for the same code at different scales make
-//! Install paths panic on duplicate codes; [`Currency::find`] may still return
-//! [`MoneyError::ConflictingCurrency`] on a corrupt table. Scales are
+//! Install paths panic on duplicate codes. Scales are
 //! `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
 //! The `iso` feature (on by default) supplies [`iso::ALL`] as the
@@ -168,8 +167,7 @@
 //! the string's scale. Nothing is rounded. Typed [`Money`] rejects a `currency`
 //! field that does not match `C::INFO` with [`MoneyError::CurrencyMismatch`].
 //! [`AnyMoney`] decode resolves the code with `Currency::find`;
-//! an unknown code is [`MoneyError::InvalidCurrency`], and two scales for the
-//! same code is [`MoneyError::ConflictingCurrency`]. [`BrandedCurrency`] does not
+//! an unknown code is [`MoneyError::InvalidCurrency`]. [`BrandedCurrency`] does not
 //! implement serde.
 //!
 //! # What does not compile
