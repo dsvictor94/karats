@@ -1,11 +1,6 @@
 use std::sync::Once;
 
-use karats::{
-    AnyMoney, Currency, Minor, MoneyError, Round, Usd, define_currency, set_registry_unchecked,
-};
-
-#[path = "support/common_registry.rs"]
-mod common_registry;
+use karats::{AnyMoney, Currency, Minor, MoneyError, Round, Usd, define_currency};
 
 define_currency!(DupSameA, "DUB", 2);
 define_currency!(DupSameB, "DUB", 2);
@@ -17,7 +12,7 @@ static INIT: Once = Once::new();
 
 fn conflict_registry() {
     INIT.call_once(|| {
-        static TABLE: &[&'static Currency<'static>] = &[
+        static TABLE: &[&Currency<'static>] = &[
             DupSameA::INFO,
             DupSameB::INFO,
             ConflictA::INFO,
@@ -25,8 +20,8 @@ fn conflict_registry() {
             UsdLower::INFO,
             Usd::INFO,
         ];
-        // SAFETY: conflict tests run in this binary before any concurrent registry use.
-        unsafe { set_registry_unchecked(TABLE) };
+        // SAFETY: this binary owns the registry before any concurrent access.
+        unsafe { karats::set_registry_unchecked(TABLE) };
     });
 }
 

@@ -79,5 +79,29 @@ name = "ui"
 required-features = ["std", "iso"]
 
 [[test]]
-name = "registry"
+name = "registry_iso_default"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_set_once"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_user_table"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_after_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_serde_custom"
 required-features = ["std", "iso", "serde"]
+
+[[test]]
+name = "registry_unchecked"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_concurrent"
+required-features = ["std", "iso"]

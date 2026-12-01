@@ -1,9 +1,9 @@
 //! ISO 4217 alphabetic codes and minor-unit scales.
 //!
 //! Enabled with the `iso` feature (on by default). Each row is a zero-sized
-//! [`define_currency!`](crate::define_currency) marker (code and scale only). With
-//! With the default `iso` feature these markers form [`ALL`], the default
-//! global registry until [`set_registry`](crate::set_registry) installs another table.
+//! [`define_currency!`](crate::define_currency) marker (code and scale only). These
+//! markers form [`ALL`], the default
+//! global registry until `set_registry` installs another table.
 //! Currencies with no canonical minor unit (precious metals, funds with an
 //! undefined exponent, and test codes) are omitted. [`Minor`](crate::Minor) is
 //! not given a pretend scale for those.
@@ -24,6 +24,7 @@
 
 #![allow(dead_code)]
 
+use crate::Currency;
 use crate::define_currency;
 
 define_currency!(Aed, "AED", 2);
@@ -192,7 +193,7 @@ define_currency!(Zmw, "ZMW", 2);
 define_currency!(Zwl, "ZWL", 2);
 
 /// All built-in ISO 4217 markers (see module docs). Default registry with `iso`.
-pub const ALL: &[&'static crate::Currency<'static>] = &[
+pub const ALL: &[&Currency<'static>] = &[
     Aed::INFO,
     Afn::INFO,
     Amd::INFO,

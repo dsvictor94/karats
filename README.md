@@ -25,14 +25,13 @@ For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call [`s
 
 ## Runtime currencies
 
-[`Currency::find`] scans the global registry: by default [`iso::ALL`] when the `iso` feature is on, or a table you install with [`set_registry`] (once, on targets with pointer atomics) or [`set_registry_unchecked`] (single-threaded / bare-metal). Lookup is case-sensitive. The same code at two scales is [`MoneyError::ConflictingCurrency`]; [`set_registry`] rejects such tables up front.
+[`Currency::find`] scans the global registry: by default [`iso::ALL`] when the `iso` feature is on, or a table you install with [`set_registry!`] / [`set_registry`] (once, on targets with pointer atomics) or [`set_registry_unchecked!`] / [`set_registry_unchecked`] (single-threaded / bare-metal). Lookup before install uses the default; installing a table can hide codes that were visible before. Concurrent installs race: the loser gets [`MoneyError::RegistryAlreadySet`]. Lookup is case-sensitive. The same code at two scales is [`MoneyError::ConflictingCurrency`]; [`set_registry`] and [`set_registry!`] reject such tables at compile time or install time.
 
 ```rust
-use karats::{define_currency, set_registry, Currency, iso};
+use karats::{define_currency, Currency, iso};
 
 define_currency!(MyCoin, "MYC", 2);
-static TABLE: &[&'static karats::Currency<'static>] = &[iso::Usd::INFO, MyCoin::INFO];
-set_registry(TABLE).unwrap();
+karats::set_registry!(..iso::ALL, MyCoin).unwrap();
 assert_eq!(Currency::find("MYC").unwrap().code(), "MYC");
 ```
 
@@ -83,7 +82,7 @@ Default features are `std` and `iso`. `std` enables `alloc`. `serde` implies `al
 |---|---|---|
 | `std` | yes | Pulls in `alloc` |
 | `alloc` | via `std` | `ToString`, `split_vec`, `allocate_vec`. `Display` itself does not allocate |
-| `iso` | yes | ISO 4217 markers and default registry [`iso::ALL`] |
+| `iso` | yes | ISO 4217 markers and default registry [`iso::ALL`] (splice with `set_registry!(..iso::ALL, …)`) |
 | `serde` | no | `{ currency, amount }` for static [`Money`] and [`AnyMoney`] |
 | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars |
 

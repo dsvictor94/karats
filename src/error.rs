@@ -56,10 +56,10 @@ pub enum MoneyError {
     /// The same code is registered at two scales.
     ///
     /// `Currency::find` returns this instead of picking an entry, and
-    /// [`crate::set_registry`] rejects tables that contain such a pair.
+    /// `set_registry` rejects tables that contain such a pair.
     /// Same code and same scale is not a conflict.
     ConflictingCurrency,
-    /// [`crate::set_registry`] was called after the global registry was already set.
+    /// `set_registry` was called after the global registry was already set.
     RegistryAlreadySet,
     /// Code or scale differs.
     ///

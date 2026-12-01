@@ -11,6 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/money.rs
   |
+  | impl<C: CurrencyKind, S> Money<C, S>
+...
   |     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
   |            ^^^^^^^^^^^
 

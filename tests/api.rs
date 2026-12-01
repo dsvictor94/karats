@@ -1,12 +1,10 @@
 //! Behavioral tests for the public API in DESIGN.md.
 
-#[path = "support/common_registry.rs"]
-mod common_registry;
-
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
 use std::mem::{align_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Once;
 
 use karats::{
     AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round, Usd,
@@ -16,13 +14,16 @@ use karats::{
 define_currency!(Fine15, "FN15", 15);
 define_currency!(SerdeScale2, "SERDE", 2);
 define_currency!(SerdeScale4, "SERDE", 4);
+define_currency!(ZaaMarker, "ZAA", 2);
+define_currency!(ZabMarker, "ZAB", 2);
+
+static API_REGISTRY_ONCE: Once = Once::new();
 
 fn ensure_api_registry() {
-    common_registry::install(&[
-        Fine15::INFO,
-        define_currency_ptr_a::marker_info(),
-        define_currency_ptr_b::marker_info(),
-    ]);
+    API_REGISTRY_ONCE.call_once(|| {
+        karats::set_registry!(..karats::iso::ALL, Fine15, ZaaMarker, ZabMarker)
+            .expect("set_registry");
+    });
 }
 
 fn usd(minor: i64) -> Money<Usd> {
@@ -61,36 +62,14 @@ fn define_currency_info_is_registry_pointer() {
     }
 }
 
-mod define_currency_ptr_a {
-    use karats::{Currency, define_currency};
-    define_currency!(Usd, "ZAA", 2);
-    pub fn marker_info() -> &'static Currency<'static> {
-        Usd::INFO
-    }
-}
-
-mod define_currency_ptr_b {
-    use karats::{Currency, define_currency};
-    define_currency!(Usd, "ZAB", 2);
-    pub fn marker_info() -> &'static Currency<'static> {
-        Usd::INFO
-    }
-}
-
 #[test]
 fn define_currency_same_name_different_modules_registry_pointers() {
     ensure_api_registry();
     use core::ptr;
-    assert!(ptr::eq(
-        Currency::find("ZAA").unwrap(),
-        define_currency_ptr_a::marker_info()
-    ));
-    assert!(ptr::eq(
-        Currency::find("ZAB").unwrap(),
-        define_currency_ptr_b::marker_info()
-    ));
-    assert_eq!(define_currency_ptr_a::Usd::INFO.code(), "ZAA");
-    assert_eq!(define_currency_ptr_b::Usd::INFO.code(), "ZAB");
+    assert!(ptr::eq(Currency::find("ZAA").unwrap(), ZaaMarker::INFO));
+    assert!(ptr::eq(Currency::find("ZAB").unwrap(), ZabMarker::INFO));
+    assert_eq!(ZaaMarker::INFO.code(), "ZAA");
+    assert_eq!(ZabMarker::INFO.code(), "ZAB");
 }
 
 #[test]

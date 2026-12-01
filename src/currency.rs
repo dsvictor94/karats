@@ -58,12 +58,12 @@ impl<'a> Currency<'a> {
     }
 
     /// Alphabetic code, borrowed from the input that built this value.
-    pub fn code(self) -> &'a str {
+    pub const fn code(self) -> &'a str {
         self.code
     }
 
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
-    pub fn scale(self) -> u8 {
+    pub const fn scale(self) -> u8 {
         self.scale
     }
 
@@ -162,7 +162,7 @@ impl<'a> Currency<'a> {
 }
 
 impl Currency<'static> {
-    /// Case-sensitive lookup in the global registry ([`crate::set_registry`] /
+    /// Case-sensitive lookup in the global registry (`set_registry` /
     /// default `iso::ALL` when `iso` is enabled).
     ///
     /// The match is the registered spelling (`"USD"`, not `"usd"`). Two entries
@@ -179,16 +179,13 @@ impl Currency<'static> {
     /// # Examples
     ///
     /// ```
-    /// use karats::{define_currency, Currency, MoneyError};
+    /// # #[cfg(feature = "iso")] {
+    /// use karats::{Currency, Usd, MoneyError};
     ///
-    /// define_currency!(DocUsd, "DOCUSD", 2);
-    /// define_currency!(DocUsdFine, "DOCUSD", 4);
-    /// static TABLE: &[&'static Currency<'static>] = &[DocUsd::INFO, DocUsdFine::INFO];
-    /// // SAFETY: doctest runs before other registry reads.
-    /// unsafe { karats::set_registry_unchecked(TABLE) };
-    /// assert_eq!(Currency::find("DOCUSD"), Err(MoneyError::ConflictingCurrency));
+    /// assert_eq!(Currency::find("USD").unwrap(), Usd::INFO);
     /// assert_eq!(Currency::find("docusd"), Err(MoneyError::InvalidCurrency));
     /// assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
+    /// # }
     /// ```
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError> {
         crate::registry::find(code)
@@ -223,7 +220,7 @@ pub trait StaticCurrency: CurrencyKind + 'static {
 
 /// Defines a static currency marker.
 ///
-/// Publish markers for runtime lookup with [`set_registry`](crate::set_registry)
+/// Publish markers for runtime lookup with `set_registry`
 /// (see [`crate::iso::ALL`] for the built-in ISO table). A scale above
 /// [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII
 /// letters or digits fails to compile.
@@ -269,7 +266,7 @@ macro_rules! define_currency {
         }
 
         impl $name {
-            /// This marker's [`Currency`]($crate::Currency) description.
+            /// This marker's [`Currency`] description.
             #[allow(dead_code)]
             pub const INFO: &'static $crate::Currency<'static> =
                 <Self as $crate::StaticCurrency>::INFO;

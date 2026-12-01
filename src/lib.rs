@@ -8,9 +8,9 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
-//! For `wasm32-unknown-unknown`, default features (including `iso`) work without
-//! `std`. Call [`set_registry`] once, or rely on the default ISO table when `iso`
-//! is enabled.
+//! For `wasm32-unknown-unknown`, depend with `default-features = false` if you want
+//! a minimal build; default features include `std` and `iso`. Call `set_registry`
+//! or `set_registry!` once, or rely on [`iso::ALL`] when `iso` is enabled.
 //!
 //! # Quick start
 //!
@@ -77,8 +77,9 @@
 //! # Defining a currency
 //!
 //! [`define_currency`] builds a zero-sized [`StaticCurrency`] and checks the code
-//! and scale at compile time. Add markers to the global registry with
-//! [`set_registry`] (see [`iso::ALL`] when `iso` is enabled).
+//! and scale at compile time. Add markers with `set_registry!` or `set_registry`
+//! (default [`iso::ALL`] when `iso` is enabled). Until you install a table, lookup
+//! uses the default; afterward a code may disappear from the active registry.
 //!
 //! ```
 //! use karats::{define_currency, StaticCurrency};
@@ -93,7 +94,7 @@
 //! `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
 //! The `iso` feature (on by default) supplies [`iso::ALL`] as the
-//! default registry until [`set_registry`] installs a custom table.
+//! default registry until `set_registry` installs a custom table.
 //!
 //! # Rounding
 //!
@@ -153,7 +154,7 @@
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
-//! | `iso` | yes | ISO 4217 markers in `iso` and default [`iso::ALL`] registry. |
+//! | `iso` | yes | ISO 4217 markers in `iso` and default [`iso::ALL`] registry; splice with `set_registry!(..iso::ALL, …)`. |
 //! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
 //! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
@@ -258,7 +259,9 @@ mod error;
 mod guard;
 mod math;
 mod money;
-mod registry;
+pub mod registry;
+#[doc(hidden)]
+mod registry_macro;
 mod round;
 mod store;
 mod text;

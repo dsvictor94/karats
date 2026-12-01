@@ -1,0 +1,16 @@
+error[E0080]: evaluation panicked: set_registry!: same currency code at two different scales
+ --> tests/ui/registry_duplicate_scale.rs:7:13
+  |
+7 |     let _ = karats::set_registry!(DupA, DupB);
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `main::__TABLE` failed inside this call
+  |
+note: inside `karats::registry::helpers::assert_table_unique`
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
+  |
+ ::: src/registry.rs
+  |
+  |                     panic!("set_registry!: same currency code at two different scales");
+  |                     ------------------------------------------------------------------- in this macro invocation

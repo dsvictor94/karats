@@ -19,3 +19,10 @@ error[E0277]: the trait bound `BrandedCurrency<'static>: StaticCurrency` is not 
   = note: required for `Money<BrandedCurrency<'static>>` to implement `Sum`
 note: required by a bound in `std::iter::Iterator::sum`
  --> $RUST/core/src/iter/traits/iterator.rs
+  |
+  | pub const trait Iterator {
+...
+  |     fn sum<S>(self) -> S
+...
+  |         S: [const] Sum<Self::Item>,
+  |            ^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `Iterator::sum`
