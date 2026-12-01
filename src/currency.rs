@@ -244,7 +244,7 @@ macro_rules! define_currency {
         #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
         $vis struct $name;
 
-        impl $crate::currency_sealed::Sealed for $name {}
+        impl $crate::__private::Sealed for $name {}
 
         impl $crate::CurrencyKind for $name {}
 

@@ -1,11 +1,11 @@
 error[E0080]: evaluation of constant value failed
- --> src/registry.rs
+ --> src/__private.rs
   |
   |                 panic!("duplicate currency code in registry");
-  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'duplicate currency code in registry', $DIR/src/registry.rs:168:17
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'duplicate currency code in registry', $DIR/src/__private.rs:15:17
   |
 note: inside `assert_table_unique`
- --> src/registry.rs
+ --> src/__private.rs
   |
   |                 panic!("duplicate currency code in registry");
   |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -246,14 +246,7 @@ mod amount_display;
 mod currency;
 
 #[doc(hidden)]
-/// Sealed currency bound used by [`define_currency`](crate::define_currency).
-pub mod currency_sealed {
-    /// Not for downstream implementation.
-    ///
-    /// [`define_currency`](crate::define_currency) markers and
-    /// [`BrandedCurrency`](crate::BrandedCurrency) are the implementors.
-    pub use crate::currency::sealed::Sealed;
-}
+pub mod __private;
 mod any_money;
 mod error;
 mod guard;

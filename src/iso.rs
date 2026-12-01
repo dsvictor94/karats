@@ -349,5 +349,5 @@ pub const ALL: &[&Currency<'static>] = &[
 
 // Duplicate ISO codes would be a crate bug; checked at compile time.
 const _: () = {
-    crate::registry::assert_table_unique(ALL);
+    crate::__private::assert_table_unique(ALL);
 };
