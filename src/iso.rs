@@ -13,7 +13,7 @@
 //! marker for `ALL`.
 //!
 //! ```
-//! use karats::{Bhd, Jpy, Money, Usd};
+//! use karats::{Bhd, Jpy, Money, StaticCurrency, Usd};
 //!
 //! assert_eq!(Usd::INFO.scale(), 2);
 //! assert_eq!(Jpy::INFO.scale(), 0);
@@ -24,8 +24,7 @@
 
 #![allow(dead_code)]
 
-use crate::Currency;
-use crate::define_currency;
+use crate::{Currency, StaticCurrency, define_currency};
 
 define_currency!(Aed, "AED", 2);
 define_currency!(Afn, "AFN", 2);

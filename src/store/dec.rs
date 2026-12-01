@@ -438,7 +438,7 @@ fn parse_decimal_amount(text: &str, round: Round) -> Result<Decimal, MoneyError>
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSX", 2);
 

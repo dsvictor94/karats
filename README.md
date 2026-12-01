@@ -21,11 +21,11 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 The crate is `no_std`. MSRV is 1.85. `Display` does not allocate. `ToString`, `split_vec`, and `allocate_vec` need `alloc` (enabled by `std`).
 
-For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call [`set_registry_unchecked`] once at startup with your currency table, or rely on [`iso::ALL`] when `iso` is enabled.
+For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call `unsafe { set_registry_unchecked!(…) }` once at startup with your currency table, or rely on [`iso::ALL`] when `iso` is enabled.
 
 ## Runtime currencies
 
-[`Currency::find`] scans the global registry. On atomic targets, the **first lookup** locks the default table ([`iso::ALL`] when `iso` is on) in place; call `set_registry!` / [`set_registry`] **before any lookup** to install a custom table. A later `set_registry` panics. On targets without pointer atomics, use [`set_registry_unchecked!`] / [`set_registry_unchecked`] once before any lookup. Lookup is case-sensitive. Duplicate or conflicting codes in a table make `set_registry`, `set_registry!`, and `set_registry_unchecked` **panic** at install time. [`iso::ALL`] is checked at compile time for unique codes.
+[`Currency::find`] scans the global registry. On atomic targets, the **first lookup** locks the default table ([`iso::ALL`] when `iso` is on) in place; call `set_registry!` / [`set_registry`] **before any lookup** to install a custom table. A later `set_registry` panics. On targets without pointer atomics, use `unsafe { set_registry_unchecked!(…) }` once before any lookup. Lookup is case-sensitive. Duplicate or conflicting codes in a table make `set_registry`, `set_registry!`, and `set_registry_unchecked` **panic** at install time. [`iso::ALL`] is checked at compile time for unique codes.
 
 ```rust
 use karats::{define_currency, Currency, iso};

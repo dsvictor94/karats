@@ -4,7 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Barrier};
 use std::thread;
 
-use karats::{Currency, define_currency, set_registry};
+use karats::{Currency, StaticCurrency, define_currency, set_registry};
 
 define_currency!(ConCoin, "CONC", 2);
 

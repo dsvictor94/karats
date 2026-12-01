@@ -871,7 +871,7 @@ impl FromStr for AnyMoney<'_, Minor<i128>> {
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
     define_currency!(DaJpy, "DAJPY", 0);
@@ -996,7 +996,7 @@ mod display_amount_tests {
 #[cfg(test)]
 mod parse_tests {
     use super::*;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
 
@@ -1041,7 +1041,7 @@ mod parse_tests {
 mod parse_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
 

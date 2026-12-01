@@ -29,7 +29,7 @@ macro_rules! __registry_write {
         $crate::__registry_write!(@fill $out, $at $(, $($rest)*)?);
     };
     (@fill $out:ident, $at:ident, $marker:path $(, $($rest:tt)*)?) => {
-        $out[$at] = $crate::registry::helpers::marker_entry::<$marker>();
+        $out[$at] = <$marker as $crate::StaticCurrency>::INFO;
         $at += 1;
         $crate::__registry_write!(@fill $out, $at $(, $($rest)*)?);
     };
@@ -78,11 +78,11 @@ macro_rules! set_registry {
 ///
 /// # Safety
 ///
-/// Same contract as `set_registry_unchecked`.
+/// Same contract as `set_registry_unchecked`. Call inside `unsafe { … }`.
 #[macro_export]
 macro_rules! set_registry_unchecked {
     ($($rest:tt)*) => {{
         let __table = $crate::__registry_table!($($rest)*);
-        unsafe { $crate::set_registry_unchecked(__table) }
+        $crate::set_registry_unchecked(__table)
     }};
 }

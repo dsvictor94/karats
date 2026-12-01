@@ -31,7 +31,7 @@ const READY: u8 = 2;
 static STATE: AtomicU8 = AtomicU8::new(UNSET);
 
 #[cfg(target_has_atomic = "ptr")]
-const REGISTRY_PANIC_MSG: &str = "karats registry already set or already used by a lookup; call set_registry once, first thing in main";
+const REGISTRY_PANIC_MSG: &str = "karats registry already set";
 
 struct Slot(UnsafeCell<Table>);
 
@@ -63,11 +63,6 @@ pub(crate) fn table() -> Table {
     unsafe { *SLOT.0.get() }
 }
 
-/// Panics on any duplicate currency code (including an exact duplicate row).
-pub(crate) fn validate_table_unique(table: Table) {
-    helpers::assert_table_unique(table);
-}
-
 /// Installs the global currency lookup table.
 ///
 /// Must be the first registry action: any earlier [`Currency::find`] locks the default
@@ -77,11 +72,10 @@ pub(crate) fn validate_table_unique(table: Table) {
 ///
 /// # Panics
 ///
-/// Panics if the registry was already
-/// installed or locked by a lookup.
+/// Panics with `"karats registry already set"` if the registry was already installed
+/// or locked by a lookup.
 ///
-/// Panics if any two entries share a currency code (same code at different scales,
-/// or two rows for the same code at the same scale).
+/// Panics with `"duplicate currency code in registry"` if two entries share a code.
 ///
 /// # Examples
 ///
@@ -107,7 +101,7 @@ pub(crate) fn validate_table_unique(table: Table) {
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]
 pub fn set_registry(table: Table) {
-    validate_table_unique(table);
+    helpers::assert_table_unique(table);
     if STATE
         .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
         .is_err()
@@ -128,14 +122,14 @@ pub fn set_registry(table: Table) {
 /// On targets with pointer atomics, panics like `set_registry` if the
 /// registry is not still `UNSET` (already installed or locked by a lookup).
 ///
-/// Panics if any two entries share a currency code (same rules as [`set_registry`]).
+/// Panics on duplicate codes or if the registry is already set (see [`set_registry`]).
 ///
 /// # Safety
 ///
 /// On targets **without** pointer atomics, must run before any [`Currency::find`] or other
 /// registry-backed use, with no concurrent access from other threads or interrupt handlers.
 pub unsafe fn set_registry_unchecked(table: Table) {
-    validate_table_unique(table);
+    helpers::assert_table_unique(table);
     #[cfg(target_has_atomic = "ptr")]
     {
         if STATE.load(Ordering::Acquire) != UNSET {
@@ -166,7 +160,6 @@ pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::erro
 #[allow(dead_code)]
 pub mod helpers {
     use super::*;
-    use crate::currency::StaticCurrency;
 
     /// Compile-time duplicate check for `set_registry!`.
     pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
@@ -175,13 +168,8 @@ pub mod helpers {
         while i < len {
             let mut j = i + 1;
             while j < len {
-                let a = table[i];
-                let b = table[j];
-                if const_eq_str(a.code(), b.code()) {
-                    if a.scale() != b.scale() {
-                        panic!("duplicate currency code at two different scales in registry table");
-                    }
-                    panic!("duplicate currency code in registry table");
+                if const_eq_str(table[i].code(), table[j].code()) {
+                    panic!("duplicate currency code in registry");
                 }
                 j += 1;
             }
@@ -212,9 +200,4 @@ pub mod helpers {
 
     /// Array filler until `set_registry!` overwrites every slot.
     pub const PLACEHOLDER: &Currency<'static> = &PLACEHOLDER_STORAGE;
-
-    /// Marker slot for `set_registry!`.
-    pub const fn marker_entry<M: StaticCurrency + 'static>() -> &'static Currency<'static> {
-        M::INFO
-    }
 }

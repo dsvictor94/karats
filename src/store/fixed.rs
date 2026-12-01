@@ -1027,7 +1027,7 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "FAUSD", 2);
 
@@ -1127,7 +1127,7 @@ mod display_amount_tests {
 mod parse_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "FAUSD", 2);
 

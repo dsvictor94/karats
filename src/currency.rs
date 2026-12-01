@@ -176,7 +176,7 @@ impl Currency<'static> {
     ///
     /// ```
     /// # #[cfg(feature = "iso")] {
-    /// use karats::{Currency, Usd, MoneyError};
+    /// use karats::{Currency, StaticCurrency, Usd, MoneyError};
     ///
     /// assert_eq!(Currency::find("USD").unwrap(), Usd::INFO);
     /// assert_eq!(Currency::find("docusd"), Err(MoneyError::InvalidCurrency));
@@ -225,7 +225,7 @@ pub trait StaticCurrency: CurrencyKind + 'static {
 /// use karats::{define_currency, StaticCurrency};
 ///
 /// define_currency!(ExampleAud, "XAU2", 2);
-/// assert_eq!(ExampleAud::INFO.scale(), 2);
+/// assert_eq!(<ExampleAud as StaticCurrency>::INFO.scale(), 2);
 /// assert_eq!(ExampleAud::INFO.code(), "XAU2");
 /// ```
 ///
@@ -259,13 +259,6 @@ macro_rules! define_currency {
                     };
                 &STORAGE
             };
-        }
-
-        impl $name {
-            /// This marker's [`Currency`] description.
-            #[allow(dead_code)]
-            pub const INFO: &'static $crate::Currency<'static> =
-                <Self as $crate::StaticCurrency>::INFO;
         }
     };
 }

@@ -1,6 +1,6 @@
 //! Case-sensitive lookup after a clean install.
 
-use karats::{Currency, MoneyError, Usd, define_currency, set_registry_unchecked};
+use karats::{Currency, MoneyError, StaticCurrency, Usd, define_currency, set_registry_unchecked};
 
 define_currency!(UsdLower, "usd", 2);
 

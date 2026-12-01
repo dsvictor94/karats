@@ -1,14 +1,14 @@
 error[E0080]: evaluation of constant value failed
  --> src/registry.rs
   |
-  |                         panic!("duplicate currency code at two different scales in registry table");
-  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'duplicate currency code at two different scales in registry table', $DIR/src/registry.rs:182:25
+  |                     panic!("duplicate currency code in registry");
+  |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'duplicate currency code in registry', $DIR/src/registry.rs:172:21
   |
 note: inside `assert_table_unique`
  --> src/registry.rs
   |
-  |                         panic!("duplicate currency code at two different scales in registry table");
-  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |                     panic!("duplicate currency code in registry");
+  |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: inside `__TABLE`
  --> tests/ui/registry_duplicate_scale.rs:7:13
   |
