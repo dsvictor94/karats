@@ -67,7 +67,7 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 - `src/math/` — rescale, division, powers of ten, `U256`, and (with `decimal`) mantissa scaling.
 - `src/text.rs` — strict and rounding parse of amount text; display formatting.
 - `src/store/mod.rs` — `ScaleBy<Scl>` and marker `ExactScaleBy<Scl>` for exact `money * scalar` / `*=` (right-hand only); `src/math/dec.rs` holds `Dec` raw scaling. `f64` is not a scalar.
-- `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`. `src/registry.rs` — `set_registry`, default `iso::ALL`.
+- `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`. `src/registry.rs` — runtime registry, `set_registry` / `set_registry_unchecked`, and `set_registry!` macros; default `iso::ALL`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
 - `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
 - `src/store/split.rs` — largest-remainder split and allocate.

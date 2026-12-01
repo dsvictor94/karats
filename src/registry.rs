@@ -101,7 +101,7 @@ pub(crate) fn table() -> Table {
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]
 pub fn set_registry(table: Table) {
-    helpers::assert_table_unique(table);
+    assert_table_unique(table);
     if STATE
         .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
         .is_err()
@@ -129,7 +129,7 @@ pub fn set_registry(table: Table) {
 /// On targets **without** pointer atomics, must run before any [`Currency::find`] or other
 /// registry-backed use, with no concurrent access from other threads or interrupt handlers.
 pub unsafe fn set_registry_unchecked(table: Table) {
-    helpers::assert_table_unique(table);
+    assert_table_unique(table);
     #[cfg(target_has_atomic = "ptr")]
     {
         if STATE.load(Ordering::Acquire) != UNSET {
@@ -158,49 +158,45 @@ pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::erro
 
 #[doc(hidden)]
 #[allow(dead_code)]
-pub mod helpers {
-    use super::*;
-
-    /// Compile-time duplicate check for `set_registry!`.
-    pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
-        let len = table.len();
-        let mut i = 0;
-        while i < len {
-            let mut j = i + 1;
-            while j < len {
-                if const_eq_str(table[i].code(), table[j].code()) {
-                    panic!("duplicate currency code in registry");
-                }
-                j += 1;
+pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
+    let len = table.len();
+    let mut i = 0;
+    while i < len {
+        let mut j = i + 1;
+        while j < len {
+            if const_eq_str(table[i].code(), table[j].code()) {
+                panic!("duplicate currency code in registry");
             }
-            i += 1;
+            j += 1;
         }
+        i += 1;
     }
+}
 
-    pub const fn const_eq_str(a: &str, b: &str) -> bool {
-        if a.len() != b.len() {
+const fn const_eq_str(a: &str, b: &str) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let mut i = 0;
+    while i < ab.len() {
+        if ab[i] != bb[i] {
             return false;
         }
-        let ab = a.as_bytes();
-        let bb = b.as_bytes();
-        let mut i = 0;
-        while i < ab.len() {
-            if ab[i] != bb[i] {
-                return false;
-            }
-            i += 1;
-        }
-        true
+        i += 1;
     }
-
-    static PLACEHOLDER_STORAGE: Currency<'static> = match Currency::new("X", 0) {
-        Ok(currency) => currency,
-        Err(_) => panic!("placeholder currency"),
-    };
-
-    /// Array filler until `set_registry!` overwrites every slot.
-    pub const PLACEHOLDER: &Currency<'static> = &PLACEHOLDER_STORAGE;
+    true
 }
+
+static PLACEHOLDER_STORAGE: Currency<'static> = match Currency::new("X", 0) {
+    Ok(currency) => currency,
+    Err(_) => panic!("placeholder currency"),
+};
+
+/// Array filler until `set_registry!` overwrites every slot.
+#[doc(hidden)]
+pub const PLACEHOLDER: &Currency<'static> = &PLACEHOLDER_STORAGE;
 
 #[doc(hidden)]
 #[macro_export]
@@ -243,10 +239,10 @@ macro_rules! __registry_table {
     ($($rest:tt)*) => {{
         const __N: usize = $crate::__registry_len!($($rest)*);
         const __TABLE: [&'static $crate::Currency<'static>; __N] = {
-            let mut __out = [$crate::registry::helpers::PLACEHOLDER; __N];
+            let mut __out = [$crate::registry::PLACEHOLDER; __N];
             let mut __at = 0usize;
             $crate::__registry_write!(@fill __out, __at, $($rest)*);
-            $crate::registry::helpers::assert_table_unique(&__out);
+            $crate::registry::assert_table_unique(&__out);
             __out
         };
         &__TABLE
