@@ -166,9 +166,10 @@ impl Currency<'static> {
     /// default `iso::ALL` when `iso` is enabled).
     ///
     /// The match is the registered spelling (`"USD"`, not `"usd"`). Two entries
-    /// with the same code and the same scale are interchangeable. Two entries
-    /// with the same code and different scales are an error. `find` does not
-    /// pick one.
+    /// with the same code and the same scale are interchangeable when both appear
+    /// in the table (valid installs reject duplicate codes). Two entries with the
+    /// same code and different scales make `find` return
+    /// [`MoneyError::ConflictingCurrency`].
     ///
     /// # Errors
     ///

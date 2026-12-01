@@ -91,7 +91,8 @@
 //! ```
 //!
 //! Lookup is case-sensitive. Two entries for the same code at different scales make
-//! `Currency::find` return [`MoneyError::ConflictingCurrency`]. Scales are
+//! Install paths panic on duplicate codes; [`Currency::find`] may still return
+//! [`MoneyError::ConflictingCurrency`] on a corrupt table. Scales are
 //! `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
 //! The `iso` feature (on by default) supplies [`iso::ALL`] as the

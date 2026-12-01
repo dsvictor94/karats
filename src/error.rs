@@ -53,11 +53,10 @@ pub enum MoneyError {
     /// [`AnyMoney`](crate::AnyMoney) serde decode, an unregistered `currency`
     /// field is this variant.
     InvalidCurrency,
-    /// The same code is registered at two scales.
+    /// The same code appears in the active table at incompatible scales or identities.
     ///
-    /// `Currency::find` returns this instead of picking an entry, and
-    /// `set_registry` panics on tables that contain such a pair at install time.
-    /// Same code and same scale with two distinct pointers is not a conflict for lookup.
+    /// Returned by [`crate::Currency::find`] when the table lists matching codes that
+    /// disagree (install paths panic instead, so this is defensive lookup on a bad table).
     ConflictingCurrency,
     /// Code or scale differs.
     ///

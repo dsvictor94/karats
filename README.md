@@ -25,7 +25,7 @@ For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call [`s
 
 ## Runtime currencies
 
-[`Currency::find`] scans the global registry. On atomic targets, the **first lookup** locks the default table ([`iso::ALL`] when `iso` is on) in place; call `set_registry!` / [`set_registry`] **before any lookup** to install a custom table. A later `set_registry` panics. On targets without pointer atomics, use [`set_registry_unchecked!`] / [`set_registry_unchecked`] once before any lookup. Lookup is case-sensitive. Conflicting codes at two scales yield [`MoneyError::ConflictingCurrency`]; `set_registry` and `set_registry!` panic on duplicate or conflicting codes at install time.
+[`Currency::find`] scans the global registry. On atomic targets, the **first lookup** locks the default table ([`iso::ALL`] when `iso` is on) in place; call `set_registry!` / [`set_registry`] **before any lookup** to install a custom table. A later `set_registry` panics. On targets without pointer atomics, use [`set_registry_unchecked!`] / [`set_registry_unchecked`] once before any lookup. Lookup is case-sensitive. Duplicate or conflicting codes in a table make `set_registry`, `set_registry!`, and `set_registry_unchecked` **panic** at install time. [`MoneyError::ConflictingCurrency`] remains for defensive `Currency::find` on a corrupted table.
 
 ```rust
 use karats::{define_currency, Currency, iso};

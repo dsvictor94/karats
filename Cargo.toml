@@ -109,3 +109,11 @@ required-features = ["std", "iso"]
 [[test]]
 name = "registry_concurrent"
 required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_install_reject_duplicate"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_install_reject_conflict"
+required-features = ["std", "iso"]

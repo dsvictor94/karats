@@ -63,15 +63,9 @@ pub(crate) fn table() -> Table {
     unsafe { *SLOT.0.get() }
 }
 
-#[cfg(target_has_atomic = "ptr")]
-fn validate_conflicting_scales(table: Table) {
-    for (i, &left) in table.iter().enumerate() {
-        for &right in &table[i + 1..] {
-            if left.code() == right.code() && left.scale() != right.scale() {
-                panic!("set_registry: same currency code at two different scales");
-            }
-        }
-    }
+/// Panics on any duplicate currency code (including an exact duplicate row).
+pub(crate) fn validate_table_unique(table: Table) {
+    helpers::assert_table_unique(table);
 }
 
 /// Installs the global currency lookup table.
@@ -86,8 +80,8 @@ fn validate_conflicting_scales(table: Table) {
 /// Panics if the registry was already
 /// installed or locked by a lookup.
 ///
-/// Panics if two entries share a code at different scales. Duplicate identical
-/// entries are allowed (see `set_registry!` for stricter compile-time rules).
+/// Panics if any two entries share a currency code (same code at different scales,
+/// or two rows for the same code at the same scale).
 ///
 /// # Examples
 ///
@@ -113,7 +107,7 @@ fn validate_conflicting_scales(table: Table) {
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]
 pub fn set_registry(table: Table) {
-    validate_conflicting_scales(table);
+    validate_table_unique(table);
     if STATE
         .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
         .is_err()
@@ -134,16 +128,14 @@ pub fn set_registry(table: Table) {
 /// On targets with pointer atomics, panics like `set_registry` if the
 /// registry is not still `UNSET` (already installed or locked by a lookup).
 ///
-/// Conflicting codes in `table` are not undefined behavior; [`Currency::find`] may return
-/// [`MoneyError::ConflictingCurrency`](crate::MoneyError::ConflictingCurrency).
+/// Panics if any two entries share a currency code (same rules as [`set_registry`]).
 ///
 /// # Safety
 ///
 /// On targets **without** pointer atomics, must run before any [`Currency::find`] or other
 /// registry-backed use, with no concurrent access from other threads or interrupt handlers.
-/// Conflicting codes are not undefined behavior; [`Currency::find`] may return
-/// [`MoneyError::ConflictingCurrency`](crate::MoneyError::ConflictingCurrency).
 pub unsafe fn set_registry_unchecked(table: Table) {
+    validate_table_unique(table);
     #[cfg(target_has_atomic = "ptr")]
     {
         if STATE.load(Ordering::Acquire) != UNSET {
@@ -158,12 +150,19 @@ pub unsafe fn set_registry_unchecked(table: Table) {
 }
 
 pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::error::MoneyError> {
+    find_in(table(), code)
+}
+
+pub(crate) fn find_in(
+    entries: Table,
+    code: &str,
+) -> Result<&'static Currency<'static>, crate::error::MoneyError> {
     use crate::error::MoneyError;
     if code.is_empty() {
         return Err(MoneyError::InvalidCurrency);
     }
     let mut found: Option<&'static Currency<'static>> = None;
-    for &entry in table() {
+    for &entry in entries {
         if entry.code() == code {
             match found {
                 None => found = Some(entry),
@@ -173,6 +172,24 @@ pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::erro
         }
     }
     found.ok_or(MoneyError::InvalidCurrency)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::define_currency;
+
+    define_currency!(FindA, "ZZZ", 2);
+    define_currency!(FindB, "ZZZ", 3);
+
+    #[test]
+    fn find_in_reports_conflicting_scales() {
+        static BAD: &[&Currency<'static>] = &[FindA::INFO, FindB::INFO];
+        assert_eq!(
+            find_in(BAD, "ZZZ"),
+            Err(crate::error::MoneyError::ConflictingCurrency)
+        );
+    }
 }
 
 #[doc(hidden)]
@@ -192,9 +209,9 @@ pub mod helpers {
                 let b = table[j];
                 if const_eq_str(a.code(), b.code()) {
                     if a.scale() != b.scale() {
-                        panic!("set_registry!: same currency code at two different scales");
+                        panic!("duplicate currency code at two different scales in registry table");
                     }
-                    panic!("set_registry!: duplicate currency code");
+                    panic!("duplicate currency code in registry table");
                 }
                 j += 1;
             }
