@@ -1,14 +1,13 @@
 //! Runtime currency registry: lookup table for [`Currency::find`](crate::Currency::find).
 //!
-//! Until `set_registry` or `set_registry_unchecked` succeeds, lookup uses the
-//! default ([`crate::iso::ALL`] when `iso` is enabled, otherwise empty). Installing
-//! a table replaces the default entirely; a code that was visible before may become
-//! unknown afterward.
+//! The slot starts as [`DEFAULT`](crate::iso::ALL) (or empty without `iso`). On targets
+//! with pointer atomics, the **first lookup** locks that default in place
+//! (`UNSET`→`READY` without replacing the table). Call `set_registry` once, before any
+//! lookup, to install a custom table instead.
 
 use core::cell::UnsafeCell;
 
 use crate::currency::Currency;
-use crate::error::MoneyError;
 
 #[allow(clippy::redundant_static_lifetimes)]
 type Table = &'static [&'static Currency<'static>];
@@ -31,59 +30,72 @@ const READY: u8 = 2;
 #[cfg(target_has_atomic = "ptr")]
 static STATE: AtomicU8 = AtomicU8::new(UNSET);
 
+#[cfg(target_has_atomic = "ptr")]
+const REGISTRY_PANIC_MSG: &str = "karats registry already set or already used by a lookup; call set_registry once, first thing in main";
+
 struct Slot(UnsafeCell<Table>);
 
-// SAFETY: `set_registry` performs a single checked write only after winning UNSET→WRITING.
-// Readers deref the cell only after an Acquire load observes READY, which is stored
-// with Release after the write. `set_registry_unchecked` requires that no registry
-// access runs concurrently (see its Safety docs).
+// SAFETY: Writers win `UNSET`→`WRITING` exclusively, publish with `Release` before readers
+// observe `READY`. Readers lock the default with `UNSET`→`READY` or spin until `READY`
+// while a write is in flight. `set_registry_unchecked` requires exclusive access (see Safety).
 unsafe impl Sync for Slot {}
 
 static SLOT: Slot = Slot(UnsafeCell::new(DEFAULT));
 
-pub(crate) fn table() -> Table {
-    #[cfg(target_has_atomic = "ptr")]
-    {
-        if STATE.load(Ordering::Acquire) != READY {
-            return DEFAULT;
+#[cfg(target_has_atomic = "ptr")]
+#[cold]
+#[inline(never)]
+fn lock_or_wait() {
+    loop {
+        match STATE.compare_exchange(UNSET, READY, Ordering::Acquire, Ordering::Acquire) {
+            Ok(_) | Err(READY) => return,
+            Err(_) => core::hint::spin_loop(), // WRITING: install in progress
         }
     }
-    // SAFETY: single writer after READY, or unchecked contract on bare-metal.
+}
+
+pub(crate) fn table() -> Table {
+    #[cfg(target_has_atomic = "ptr")]
+    if STATE.load(Ordering::Acquire) != READY {
+        lock_or_wait();
+    }
+    // SAFETY: `READY` implies a completed install or a default lock; unchecked targets rely on Safety.
     unsafe { *SLOT.0.get() }
 }
 
-/// Rejects tables that list the same code at two different scales.
 #[cfg(target_has_atomic = "ptr")]
-fn validate(table: Table) -> Result<(), MoneyError> {
+fn validate_conflicting_scales(table: Table) {
     for (i, &left) in table.iter().enumerate() {
         for &right in &table[i + 1..] {
             if left.code() == right.code() && left.scale() != right.scale() {
-                return Err(MoneyError::ConflictingCurrency);
+                panic!("set_registry: same currency code at two different scales");
             }
         }
     }
-    Ok(())
 }
 
-/// Installs the global currency lookup table. Set-once: concurrent losers get
-/// [`MoneyError::RegistryAlreadySet`].
+/// Installs the global currency lookup table.
 ///
-/// Lookup before a successful install uses the default table ([`crate::iso::ALL`] when
-/// `iso` is enabled). After install, only the installed table is visible.
+/// Must be the first registry action: any earlier [`Currency::find`] locks the default
+/// table in place and this call will panic.
 ///
-/// # Errors
+/// On targets without pointer atomics, use [`set_registry_unchecked`].
 ///
-/// Returns [`MoneyError::RegistryAlreadySet`] if another thread or an earlier call
-/// already installed the registry, and [`MoneyError::ConflictingCurrency`] when two
-/// entries share a code at different scales.
+/// # Panics
+///
+/// Panics if the registry was already
+/// installed or locked by a lookup.
+///
+/// Panics if two entries share a code at different scales. Duplicate identical
+/// entries are allowed (see `set_registry!` for stricter compile-time rules).
 ///
 /// # Examples
 ///
 /// ```
-/// use karats::{define_currency, set_registry, Currency};
+/// use karats::{define_currency, Currency};
 ///
 /// define_currency!(MyCoin, "MYC", 2);
-/// karats::set_registry!(MyCoin).unwrap();
+/// karats::set_registry!(MyCoin);
 /// assert_eq!(Currency::find("MYC").unwrap().code(), "MYC");
 /// ```
 ///
@@ -94,39 +106,50 @@ fn validate(table: Table) -> Result<(), MoneyError> {
 /// use karats::{Currency, define_currency, iso};
 ///
 /// define_currency!(MyCoin, "MYC", 2);
-/// karats::set_registry!(..iso::ALL, MyCoin).unwrap();
+/// karats::set_registry!(..iso::ALL, MyCoin);
 /// assert_eq!(Currency::find("USD").unwrap().code(), "USD");
 /// # }
 /// ```
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]
-pub fn set_registry(table: Table) -> Result<(), MoneyError> {
-    validate(table)?;
+pub fn set_registry(table: Table) {
+    validate_conflicting_scales(table);
     if STATE
-        .compare_exchange(UNSET, WRITING, Ordering::Relaxed, Ordering::Relaxed)
+        .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
         .is_err()
     {
-        return Err(MoneyError::RegistryAlreadySet);
+        panic!("{REGISTRY_PANIC_MSG}");
     }
-    // SAFETY: we are the unique writer between UNSET→WRITING and the READY store.
+    // SAFETY: unique writer between `UNSET`→`WRITING` and the `READY` store.
     unsafe {
         *SLOT.0.get() = table;
     }
     STATE.store(READY, Ordering::Release);
-    Ok(())
 }
 
-/// Installs the global currency lookup table without a compare-exchange.
+/// Installs the global currency lookup table without compare-exchange locking.
+///
+/// # Panics
+///
+/// On targets with pointer atomics, panics like `set_registry` if the
+/// registry is not still `UNSET` (already installed or locked by a lookup).
+///
+/// Conflicting codes in `table` are not undefined behavior; [`Currency::find`] may return
+/// [`MoneyError::ConflictingCurrency`](crate::MoneyError::ConflictingCurrency).
 ///
 /// # Safety
 ///
-/// No registry access may run concurrently with this call — including from other
-/// threads or interrupt handlers. That covers every [`Currency::find`],
-/// [`AnyMoney`](crate::AnyMoney) registry-backed parse/serde path, and every other
-/// install. Each such access must happen-before or happen-after this call.
-/// Conflicting codes in `table` are not undefined behavior; [`Currency::find`] may
-/// return [`MoneyError::ConflictingCurrency`].
+/// On targets **without** pointer atomics, must run before any [`Currency::find`] or other
+/// registry-backed use, with no concurrent access from other threads or interrupt handlers.
+/// Conflicting codes are not undefined behavior; [`Currency::find`] may return
+/// [`MoneyError::ConflictingCurrency`](crate::MoneyError::ConflictingCurrency).
 pub unsafe fn set_registry_unchecked(table: Table) {
+    #[cfg(target_has_atomic = "ptr")]
+    {
+        if STATE.load(Ordering::Acquire) != UNSET {
+            panic!("{REGISTRY_PANIC_MSG}");
+        }
+    }
     unsafe {
         *SLOT.0.get() = table;
     }
@@ -134,7 +157,8 @@ pub unsafe fn set_registry_unchecked(table: Table) {
     STATE.store(READY, Ordering::Release);
 }
 
-pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError> {
+pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::error::MoneyError> {
+    use crate::error::MoneyError;
     if code.is_empty() {
         return Err(MoneyError::InvalidCurrency);
     }
@@ -157,7 +181,7 @@ pub mod helpers {
     use super::*;
     use crate::currency::StaticCurrency;
 
-    /// Compile-time duplicate check for `set_registry`.
+    /// Compile-time duplicate check for `set_registry!`.
     pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
         let len = table.len();
         let mut i = 0;
@@ -166,8 +190,11 @@ pub mod helpers {
             while j < len {
                 let a = table[i];
                 let b = table[j];
-                if const_eq_str(a.code(), b.code()) && a.scale() != b.scale() {
-                    panic!("set_registry!: same currency code at two different scales");
+                if const_eq_str(a.code(), b.code()) {
+                    if a.scale() != b.scale() {
+                        panic!("set_registry!: same currency code at two different scales");
+                    }
+                    panic!("set_registry!: duplicate currency code");
                 }
                 j += 1;
             }

@@ -55,7 +55,7 @@ macro_rules! __registry_table {
 ///
 /// Syntax: `set_registry!(..iso::ALL, Usd, MyCoin)` — `..slice` splices a table;
 /// a bare path is a [`StaticCurrency`](crate::StaticCurrency) marker. Duplicate codes
-/// at different scales fail at compile time.
+/// (including the same marker twice or a splice that repeats a code) fail at compile time.
 ///
 /// On targets without `target_has_atomic = "ptr"`, use `set_registry_unchecked!`.
 #[macro_export]

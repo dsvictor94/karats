@@ -10,7 +10,8 @@
 //!
 //! For `wasm32-unknown-unknown`, depend with `default-features = false` if you want
 //! a minimal build; default features include `std` and `iso`. Call `set_registry`
-//! or `set_registry!` once, or rely on [`iso::ALL`] when `iso` is enabled.
+//! or `set_registry!` once before any [`Currency::find`], or use the default
+//! [`iso::ALL`] after the first lookup locks it in.
 //!
 //! # Quick start
 //!
@@ -78,8 +79,8 @@
 //!
 //! [`define_currency`] builds a zero-sized [`StaticCurrency`] and checks the code
 //! and scale at compile time. Add markers with `set_registry!` or `set_registry`
-//! (default [`iso::ALL`] when `iso` is enabled). Until you install a table, lookup
-//! uses the default; afterward a code may disappear from the active registry.
+//! (call `set_registry!` before the first lookup to replace the default
+//! [`iso::ALL`] table when `iso` is enabled).
 //!
 //! ```
 //! use karats::{define_currency, StaticCurrency};

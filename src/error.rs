@@ -56,11 +56,9 @@ pub enum MoneyError {
     /// The same code is registered at two scales.
     ///
     /// `Currency::find` returns this instead of picking an entry, and
-    /// `set_registry` rejects tables that contain such a pair.
-    /// Same code and same scale is not a conflict.
+    /// `set_registry` panics on tables that contain such a pair at install time.
+    /// Same code and same scale with two distinct pointers is not a conflict for lookup.
     ConflictingCurrency,
-    /// `set_registry` was called after the global registry was already set.
-    RegistryAlreadySet,
     /// Code or scale differs.
     ///
     /// [`crate::AnyMoney`] checked ops and `try_sum`, `try_into_static`,
@@ -82,7 +80,6 @@ impl fmt::Display for MoneyError {
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
             Self::ConflictingCurrency => "currency code is registered at two different scales",
-            Self::RegistryAlreadySet => "currency registry was already set",
             Self::CurrencyMismatch => "currency code or scale does not match",
         })
     }

@@ -1,16 +1,17 @@
-error[E0080]: evaluation panicked: set_registry!: same currency code at two different scales
+error[E0080]: evaluation of constant value failed
+ --> src/registry.rs
+  |
+  |                         panic!("set_registry!: same currency code at two different scales");
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'set_registry!: same currency code at two different scales', $DIR/src/registry.rs:196:25
+  |
+note: inside `assert_table_unique`
+ --> src/registry.rs
+  |
+  |                         panic!("set_registry!: same currency code at two different scales");
+  |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: inside `__TABLE`
  --> tests/ui/registry_duplicate_scale.rs:7:13
   |
 7 |     let _ = karats::set_registry!(DupA, DupB);
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `main::__TABLE` failed inside this call
-  |
-note: inside `karats::registry::helpers::assert_table_unique`
- --> $RUST/core/src/panic.rs
-  |
-  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
-  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the failure occurred here
-  |
- ::: src/registry.rs
-  |
-  |                     panic!("set_registry!: same currency code at two different scales");
-  |                     ------------------------------------------------------------------- in this macro invocation
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: this error originates in the macro `$crate::panic::panic_2021` which comes from the expansion of the macro `karats::set_registry` (in Nightly builds, run with -Z macro-backtrace for more info)

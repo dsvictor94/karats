@@ -1,0 +1,17 @@
+error[E0080]: evaluation of constant value failed
+ --> src/registry.rs
+  |
+  |                     panic!("set_registry!: duplicate currency code");
+  |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'set_registry!: duplicate currency code', $DIR/src/registry.rs:198:21
+  |
+note: inside `assert_table_unique`
+ --> src/registry.rs
+  |
+  |                     panic!("set_registry!: duplicate currency code");
+  |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: inside `__TABLE`
+ --> tests/ui/registry_duplicate_exact.rs:3:13
+  |
+3 |     let _ = karats::set_registry!(karats::Usd, karats::Usd);
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: this error originates in the macro `$crate::panic::panic_2021` which comes from the expansion of the macro `karats::set_registry` (in Nightly builds, run with -Z macro-backtrace for more info)

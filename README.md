@@ -25,13 +25,13 @@ For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call [`s
 
 ## Runtime currencies
 
-[`Currency::find`] scans the global registry: by default [`iso::ALL`] when the `iso` feature is on, or a table you install with [`set_registry!`] / [`set_registry`] (once, on targets with pointer atomics) or [`set_registry_unchecked!`] / [`set_registry_unchecked`] (single-threaded / bare-metal). Lookup before install uses the default; installing a table can hide codes that were visible before. Concurrent installs race: the loser gets [`MoneyError::RegistryAlreadySet`]. Lookup is case-sensitive. The same code at two scales is [`MoneyError::ConflictingCurrency`]; [`set_registry`] and [`set_registry!`] reject such tables at compile time or install time.
+[`Currency::find`] scans the global registry. On atomic targets, the **first lookup** locks the default table ([`iso::ALL`] when `iso` is on) in place; call `set_registry!` / [`set_registry`] **before any lookup** to install a custom table. A later `set_registry` panics. On targets without pointer atomics, use [`set_registry_unchecked!`] / [`set_registry_unchecked`] once before any lookup. Lookup is case-sensitive. Conflicting codes at two scales yield [`MoneyError::ConflictingCurrency`]; `set_registry` and `set_registry!` panic on duplicate or conflicting codes at install time.
 
 ```rust
 use karats::{define_currency, Currency, iso};
 
 define_currency!(MyCoin, "MYC", 2);
-karats::set_registry!(..iso::ALL, MyCoin).unwrap();
+karats::set_registry!(..iso::ALL, MyCoin);
 assert_eq!(Currency::find("MYC").unwrap().code(), "MYC");
 ```
 

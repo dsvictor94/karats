@@ -6,6 +6,5 @@ error[E0308]: mismatched types
   |
 help: change the type of the numeric literal from `u8` to `i64`
   |
-5 -     let _ = price * 3u8;
-5 +     let _ = price * 3i64;
-  |
+5 |     let _ = price * 3i64;
+  |                      ~~~

@@ -83,7 +83,11 @@ name = "registry_iso_default"
 required-features = ["std", "iso"]
 
 [[test]]
-name = "registry_set_once"
+name = "registry_set_twice"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_then_set"
 required-features = ["std", "iso"]
 
 [[test]]

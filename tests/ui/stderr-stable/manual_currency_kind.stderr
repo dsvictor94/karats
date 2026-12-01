@@ -1,15 +1,10 @@
-error[E0277]: the trait bound `Manual: karats::currency_sealed::Sealed` is not satisfied
+error[E0277]: the trait bound `Manual: Sealed` is not satisfied
  --> tests/ui/manual_currency_kind.rs:3:31
   |
 3 | impl karats::CurrencyKind for Manual {}
-  |                               ^^^^^^ unsatisfied trait bound
+  |                               ^^^^^^ the trait `Sealed` is not implemented for `Manual`
   |
-help: the trait `karats::currency_sealed::Sealed` is not implemented for `Manual`
- --> tests/ui/manual_currency_kind.rs:1:1
-  |
-1 | struct Manual;
-  | ^^^^^^^^^^^^^
-  = help: the following other types implement trait `karats::currency_sealed::Sealed`:
+  = help: the following other types implement trait `Sealed`:
             Aed
             Afn
             All

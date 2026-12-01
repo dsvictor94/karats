@@ -9,12 +9,12 @@ static ONCE: std::sync::Once = std::sync::Once::new();
 macro_rules! install_iso_plus {
     () => {
         $crate::support::common_registry::__install(|| {
-            karats::set_registry!(..karats::iso::ALL).expect("set_registry")
+            karats::set_registry!(..karats::iso::ALL);
         });
     };
     ($($marker:path),+ $(,)?) => {
         $crate::support::common_registry::__install(|| {
-            karats::set_registry!(..karats::iso::ALL $(, $marker)+).expect("set_registry")
+            karats::set_registry!(..karats::iso::ALL $(, $marker)+);
         });
     };
 }
