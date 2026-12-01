@@ -317,10 +317,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     ///
     /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
-    /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
-    #[cfg(feature = "registry")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -594,10 +591,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     ///
     /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
-    /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
-    #[cfg(feature = "registry")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -1015,8 +1009,6 @@ impl<C: StaticCurrency, const SCALE: u8> FromStr for Money<C, Fixed<i128, SCALE>
     }
 }
 
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -1024,8 +1016,6 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i64, SCALE>> {
     }
 }
 
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -1037,7 +1027,7 @@ impl<const SCALE: u8> FromStr for AnyMoney<'_, Fixed<i128, SCALE>> {
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "FAUSD", 2);
 
@@ -1137,7 +1127,7 @@ mod display_amount_tests {
 mod parse_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "FAUSD", 2);
 

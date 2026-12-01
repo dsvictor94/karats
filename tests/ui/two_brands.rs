@@ -2,7 +2,7 @@ use karats::generativity::make_guard;
 use karats::{Currency, CurrencyGuard};
 
 fn check() {
-    let usd = Currency::new("USD", 2).unwrap();
+    let usd = Currency::new("USD", 2);
     make_guard!(left);
     let a = CurrencyGuard::bind(left, usd);
     let x = a.from_raw(1i64);

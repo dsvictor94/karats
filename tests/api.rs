@@ -4,15 +4,26 @@ use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;
 use std::mem::{align_of, size_of};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Once;
 
 use karats::{
-    AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round, Usd,
-    define_currency,
+    AnyMoney, Bhd, Currency, CurrencyGuard, Eur, Fixed, Jpy, Minor, Money, MoneyError, Round,
+    StaticCurrency, Usd, define_currency,
 };
 
 define_currency!(Fine15, "FN15", 15);
 define_currency!(SerdeScale2, "SERDE", 2);
 define_currency!(SerdeScale4, "SERDE", 4);
+define_currency!(ZaaMarker, "ZAA", 2);
+define_currency!(ZabMarker, "ZAB", 2);
+
+static API_REGISTRY_ONCE: Once = Once::new();
+
+fn ensure_api_registry() {
+    API_REGISTRY_ONCE.call_once(|| {
+        karats::set_registry!(..karats::iso::ALL, Fine15, ZaaMarker, ZabMarker);
+    });
+}
 
 fn usd(minor: i64) -> Money<Usd> {
     Money::<Usd>::from_minor(minor)
@@ -20,6 +31,7 @@ fn usd(minor: i64) -> Money<Usd> {
 
 #[test]
 fn layout_matches_the_raw_word() {
+    ensure_api_registry();
     assert_eq!(size_of::<Usd>(), 0);
     assert_eq!(size_of::<Money<Usd, Minor<i64>>>(), size_of::<i64>());
     assert_eq!(align_of::<Money<Usd, Minor<i64>>>(), align_of::<i64>());
@@ -39,6 +51,7 @@ fn layout_matches_the_raw_word() {
 
 #[test]
 fn define_currency_info_is_registry_pointer() {
+    ensure_api_registry();
     use core::ptr;
     for (code, info) in [
         ("USD", Usd::INFO),
@@ -49,34 +62,19 @@ fn define_currency_info_is_registry_pointer() {
     }
 }
 
-mod define_currency_ptr_a {
-    use core::ptr;
-    use karats::{Currency, define_currency};
-    define_currency!(Usd, "ZAA", 2);
-    pub fn same_ptr() -> bool {
-        ptr::eq(Currency::find("ZAA").unwrap(), Usd::INFO)
-    }
-}
-
-mod define_currency_ptr_b {
-    use core::ptr;
-    use karats::{Currency, define_currency};
-    define_currency!(Usd, "ZAB", 2);
-    pub fn same_ptr() -> bool {
-        ptr::eq(Currency::find("ZAB").unwrap(), Usd::INFO)
-    }
-}
-
 #[test]
 fn define_currency_same_name_different_modules_registry_pointers() {
-    assert!(define_currency_ptr_a::same_ptr());
-    assert!(define_currency_ptr_b::same_ptr());
-    assert_eq!(define_currency_ptr_a::Usd::INFO.code(), "ZAA");
-    assert_eq!(define_currency_ptr_b::Usd::INFO.code(), "ZAB");
+    ensure_api_registry();
+    use core::ptr;
+    assert!(ptr::eq(Currency::find("ZAA").unwrap(), ZaaMarker::INFO));
+    assert!(ptr::eq(Currency::find("ZAB").unwrap(), ZabMarker::INFO));
+    assert_eq!(ZaaMarker::INFO.code(), "ZAA");
+    assert_eq!(ZabMarker::INFO.code(), "ZAB");
 }
 
 #[test]
 fn currency_lookup_is_case_sensitive() {
+    ensure_api_registry();
     assert_eq!(Currency::find("USD").unwrap(), Usd::INFO);
     assert_eq!(Currency::find("usd"), Err(MoneyError::InvalidCurrency));
     assert_eq!(Currency::find("JPY").unwrap().scale(), 0);
@@ -93,6 +91,7 @@ fn currency_lookup_is_case_sensitive() {
 
 #[test]
 fn parse_uses_one_function_and_a_round() {
+    ensure_api_registry();
     assert_eq!(
         Money::<Usd>::parse("USD 1", Round::Down).unwrap().raw(),
         100
@@ -171,6 +170,7 @@ fn parse_uses_one_function_and_a_round() {
 
 #[test]
 fn checked_ops_overflow_and_operators_panic() {
+    ensure_api_registry();
     assert_eq!(usd(i64::MAX).checked_add(usd(1)), Err(MoneyError::Overflow));
     assert_eq!(usd(i64::MIN).checked_neg(), Err(MoneyError::Overflow));
     assert!(catch_unwind(AssertUnwindSafe(|| usd(i64::MAX) + usd(1))).is_err());
@@ -191,6 +191,7 @@ fn checked_ops_overflow_and_operators_panic() {
 
 #[test]
 fn casts_widen_exactly_and_narrow_with_round() {
+    ensure_api_registry();
     let fine = Money::<Usd, Fixed<i64, 4>>::from_raw(19_9900);
     let minor = fine.to_minor_i64(Round::Unnecessary).unwrap();
     assert_eq!(minor.raw(), 1_999);
@@ -205,6 +206,7 @@ fn casts_widen_exactly_and_narrow_with_round() {
 
 #[test]
 fn split_and_allocate_conserve_the_total() {
+    ensure_api_registry();
     let mut parts = [usd(0), usd(0)];
     usd(5).allocate_into(&[70, 30], &mut parts).unwrap();
     assert_eq!(parts.map(|p| p.raw()), [4, 1]);
@@ -240,6 +242,7 @@ fn split_and_allocate_conserve_the_total() {
 
 #[test]
 fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
+    ensure_api_registry();
     let currency = *Currency::find("USD").unwrap();
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
@@ -283,6 +286,7 @@ fn guard_brands_do_not_unify_and_adoption_checks_code_and_scale() {
 
 #[test]
 fn amount_text_shorthand_across_flavors() {
+    ensure_api_registry();
     assert_eq!(
         Money::<Usd>::parse("USD .50", Round::Unnecessary)
             .unwrap()
@@ -324,6 +328,7 @@ fn amount_text_shorthand_across_flavors() {
 
 #[test]
 fn guard_per_store_api_is_symmetric() {
+    ensure_api_registry();
     let currency = *Currency::find("USD").unwrap();
     karats::generativity::make_guard!(g);
     let guard = CurrencyGuard::bind(g, currency);
@@ -399,6 +404,7 @@ fn guard_per_store_api_is_symmetric() {
 
 #[test]
 fn anymoney_from_str_matches_display() {
+    ensure_api_registry();
     let row = usd(1_999).to_any();
     let parsed: AnyMoney<Minor<i64>> = row.to_string().parse().unwrap();
     assert_eq!(parsed.raw(), row.raw());
@@ -406,6 +412,7 @@ fn anymoney_from_str_matches_display() {
 
 #[test]
 fn anymoney_parse_registered() {
+    ensure_api_registry();
     let row = usd(1_999).to_any();
     let text = row.to_string();
     assert_eq!(
@@ -459,6 +466,7 @@ fn anymoney_parse_registered() {
 #[cfg(feature = "decimal")]
 #[test]
 fn anymoney_parse_registered_dec() {
+    ensure_api_registry();
     use karats::Dec;
     assert_eq!(
         AnyMoney::<Dec>::parse_registered("USD 19.99", Round::Unnecessary)
@@ -471,6 +479,7 @@ fn anymoney_parse_registered_dec() {
 
 #[test]
 fn anymoney_checked_arithmetic_checks_currency() {
+    ensure_api_registry();
     let row = usd(1_999).to_any();
     assert_eq!(
         row.checked_mul(2i64, Round::Unnecessary).unwrap().raw(),
@@ -493,6 +502,7 @@ fn anymoney_checked_arithmetic_checks_currency() {
 
 #[test]
 fn anymoney_sign_split_and_rescale() {
+    ensure_api_registry();
     let currency = *Usd::INFO;
     let row = usd(100).to_any();
     let zero = AnyMoney::<Minor<i64>>::zero(currency);
@@ -521,6 +531,7 @@ fn anymoney_sign_split_and_rescale() {
 
 #[test]
 fn anymoney_store_parity() {
+    ensure_api_registry();
     use core::cmp::Ordering;
 
     let currency = *Usd::INFO;
@@ -596,6 +607,7 @@ fn anymoney_store_parity() {
 #[cfg(feature = "serde")]
 #[test]
 fn serde_preserves_scale_and_does_not_round() {
+    ensure_api_registry();
     let money = usd(12_350);
     let json = serde_json::to_string(&money).unwrap();
     assert_eq!(json, r#"{"currency":"USD","amount":"123.50"}"#);
@@ -631,10 +643,6 @@ fn serde_preserves_scale_and_does_not_round() {
         other.unwrap_err().to_string().contains("match"),
         "foreign serde currency should report mismatch"
     );
-    assert_eq!(
-        Currency::find("SERDE"),
-        Err(MoneyError::ConflictingCurrency)
-    );
     let json = r#"{"currency":"SERDE","amount":"1.00"}"#;
     let two: Money<SerdeScale2> = serde_json::from_str(json).unwrap();
     assert_eq!(two.raw(), 100);
@@ -663,6 +671,7 @@ fn serde_preserves_scale_and_does_not_round() {
 #[cfg(feature = "decimal")]
 #[test]
 fn decimal_keeps_its_own_scale() {
+    ensure_api_registry();
     use karats::Dec;
     use rust_decimal::Decimal;
     let dec = Money::<Usd, Dec>::from_raw(Decimal::try_from_i128_with_scale(12350, 2).unwrap());
@@ -683,6 +692,7 @@ fn decimal_keeps_its_own_scale() {
 
 #[test]
 fn unsuffixed_money_times_three_infers_i64() {
+    ensure_api_registry();
     let price = usd(1_999);
     let line = price * 3;
     assert_eq!(line.raw(), 5_997);
@@ -694,6 +704,7 @@ fn unsuffixed_money_times_three_infers_i64() {
 #[cfg(feature = "decimal")]
 #[test]
 fn decimal_scalar_on_minor_fixed_and_dec() {
+    ensure_api_registry();
     use karats::Dec;
     use rust_decimal::Decimal;
 
@@ -762,6 +773,7 @@ fn decimal_scalar_on_minor_fixed_and_dec() {
 #[cfg(feature = "decimal")]
 #[test]
 fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
+    ensure_api_registry();
     use karats::Dec;
 
     let exact_28 = format!("USD 1.{}", "0".repeat(28));
@@ -822,6 +834,7 @@ fn dec_parse_and_to_dec_round_once_at_28dp_boundary() {
 #[cfg(feature = "decimal")]
 #[test]
 fn dec_scale_grows_and_equality_ignores_it() {
+    ensure_api_registry();
     use karats::Dec;
     use rust_decimal::Decimal;
     use std::hash::{Hash, Hasher};
@@ -870,6 +883,7 @@ fn dec_scale_grows_and_equality_ignores_it() {
 
 #[test]
 fn parse_keeps_sign_when_truncated_magnitude_is_zero() {
+    ensure_api_registry();
     let jpy = *Jpy::INFO;
     let usd = *Usd::INFO;
     karats::generativity::make_guard!(gj);
@@ -984,6 +998,7 @@ fn parse_keeps_sign_when_truncated_magnitude_is_zero() {
 
 #[test]
 fn minor_i128_from_major_scales_in_i128() {
+    ensure_api_registry();
     assert_eq!(Money::<Usd>::from_major(19).raw(), 1_900);
     assert_eq!(Money::<Usd, Minor<i128>>::from_major(19).raw(), 1_900);
     assert_eq!(
@@ -993,7 +1008,7 @@ fn minor_i128_from_major_scales_in_i128() {
     assert!(catch_unwind(AssertUnwindSafe(|| Money::<Usd>::from_major(i64::MAX))).is_err());
     assert_eq!(Money::<Usd, Minor<i128>>::from_major(0).raw(), 0);
 
-    assert_eq!(Currency::new("X", 16), Err(MoneyError::InvalidCurrency));
+    assert_eq!(Currency::try_new("X", 16), Err(MoneyError::InvalidCurrency));
 
     let mut pow15: i128 = 1;
     for _ in 0..15 {
@@ -1013,6 +1028,7 @@ fn minor_i128_from_major_scales_in_i128() {
 #[cfg(feature = "decimal")]
 #[test]
 fn parse_dec_many_fractional_digits() {
+    ensure_api_registry();
     use karats::Dec;
 
     let frac39 = format!("USD 0.{}", "1".repeat(39));
@@ -1039,6 +1055,7 @@ fn parse_dec_many_fractional_digits() {
 
 #[test]
 fn fixed_i128_parse_roundtrip() {
+    ensure_api_registry();
     for (value, scale_text) in [
         (0i128, "0.0000"),
         (1, "0.0001"),

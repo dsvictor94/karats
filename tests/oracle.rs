@@ -195,7 +195,7 @@ proptest! {
         } else {
             format!("{}{whole}.{frac:05}", if neg { "-" } else { "" })
         };
-        let currency = Currency::new("ZZZ", scale).unwrap();
+        let currency = Currency::new("ZZZ", scale);
         karats::generativity::make_guard!(g);
         let guard = CurrencyGuard::bind(g, currency);
         let display = format!("ZZZ {text}");

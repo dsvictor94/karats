@@ -61,7 +61,7 @@ impl CurrencyKind for BrandedCurrency<'_> {}
 /// ```
 /// use karats::{Currency, CurrencyGuard, MoneyError, Round};
 ///
-/// let usd = Currency::new("USD", 2).unwrap();
+/// let usd = Currency::new("USD", 2);
 /// karats::generativity::make_guard!(g);
 /// let guard = CurrencyGuard::bind(g, usd);
 /// let price = guard.parse("USD 19.99", Round::Unnecessary).unwrap();
@@ -70,7 +70,7 @@ impl CurrencyKind for BrandedCurrency<'_> {}
 /// assert_eq!(guard.to_any(total).to_string(), "USD 20.49");
 ///
 /// karats::generativity::make_guard!(other);
-/// let eur = CurrencyGuard::bind(other, Currency::new("EUR", 2).unwrap());
+/// let eur = CurrencyGuard::bind(other, Currency::new("EUR", 2));
 /// assert!(matches!(
 ///     guard.try_adopt(&eur, eur.from_minor(1)),
 ///     Err(MoneyError::CurrencyMismatch)

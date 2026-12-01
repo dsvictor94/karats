@@ -61,9 +61,9 @@ pub struct Currency<'a> {
 }
 
 impl<'a> Currency<'a> {
-    /// Rejects an empty code, a code longer than 16 bytes, bytes outside ASCII
-    /// letters and digits, and a scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE) (15).
-    pub const fn new(code: &'a str, scale: u8) -> Result<Self, MoneyError>;
+    pub const fn try_new(code: &'a str, scale: u8) -> Result<Self, MoneyError>;
+    /// Panics with `"invalid currency code or scale"` on rejection (see [`Self::try_new`]).
+    pub const fn new(code: &'a str, scale: u8) -> Self;
     pub fn code(self) -> &'a str;
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
     pub fn scale(self) -> u8;
@@ -76,11 +76,11 @@ impl<'a> Currency<'a> {
 The code is borrowed. A static ISO row is `Currency<'static>`. An unknown code from input is `Currency` borrowing that input. Neither copy stores a numeric code or a symbol. `Currency` is 24 bytes (one `&str` plus a `u8`) and is `Copy`. It is not a field of `Money`.
 
 ```rust
-/// Sealed. `define_currency!` markers and `BrandedCurrency` implement it.
+/// Sealed. `define_currency!` markers, manual [`StaticCurrency`] markers, and `BrandedCurrency` implement it.
 pub trait CurrencyKind: sealed::Sealed {}
 
-/// A marker that carries no runtime data. `INFO` is the description.
-pub trait StaticCurrency: CurrencyKind + 'static {
+/// A marker that carries no runtime data. `INFO` is the description. Implement manually or with `define_currency!`.
+pub trait StaticCurrency: 'static {
     const INFO: &'static Currency<'static>;
 }
 ```
@@ -94,21 +94,20 @@ define_currency!(Eur, "EUR", 2);
 define_currency!(Jpy, "JPY", 0);
 ```
 
-The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`. With the default `registry` feature it registers that address on `CURRENCY_REGISTRY` via `$crate::__define_currency_register!` and `linkme`; without `registry`, the marker and `INFO` still exist but nothing is linked into the slice. Downstream crates need only depend on `karats`, not on `linkme`. The marker gets `impl StaticCurrency`, an inherent `INFO`, and (with `registry`) one slice entry. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
+The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`. Markers are not registered automatically; install them with `set_registry!` / [`set_registry`](crate::set_registry) (or `set_registry_unchecked` on targets without pointer atomics). Use [`StaticCurrency::INFO`](crate::StaticCurrency::INFO) or bring the trait into scope for `Marker::INFO`. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
 
 ### Lookup
 
-With the `registry` feature, `Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale.
+`Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale. The global table is whatever was installed with `set_registry` / `set_registry!`, or the default [`iso::ALL`](crate::iso::ALL) after the first lookup locks it on atomic targets.
 
 ```rust
-#[cfg(feature = "registry")]
 impl Currency<'static> {
     /// Case-sensitive exact match on the registered spelling (`"USD"`, not `"usd"`).
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError>;
 }
 ```
 
-With the `registry` feature, the slice is a `linkme` distributed slice. Every `define_currency!` in the binary contributes one `&'static Currency<'static>`, including the ISO rows when the `iso` feature is on. `Currency::find` scans it. Without `registry`, there is no slice and no `find` (used for `wasm32-unknown-unknown` builds with `default-features = false` and without `registry`). A few hundred entries do not need a hash table, and the scan allocates nothing.
+`Currency::find` scans the installed slice (no hash table; a few hundred entries is fine). Lookup does not allocate. On targets without pointer atomics, install the table once with [`set_registry_unchecked`](crate::set_registry_unchecked) before any lookup.
 
 | Input | Result |
 |---|---|
@@ -116,12 +115,11 @@ With the `registry` feature, the slice is a `linkme` distributed slice. Every `d
 | `"usd"` | `InvalidCurrency` (unless a separate registration uses that spelling) |
 | `"JPY"` | scale 0 |
 | `""`, `"US"`, `"NOPE"` | `InvalidCurrency` |
-| Two registrations, same code, same scale | Either entry. The descriptions are equal. |
-| Two registrations, same code, different scale | `ConflictingCurrency` |
+| Duplicate codes in the installed table | Install panics (`set_registry`, `set_registry!`, `set_registry_unchecked`). |
 
-`find` does not pick the first of two disagreeing scales or spellings. A silent choice would make the minor unit depend on link order.
+Valid tables have unique codes; [`iso::ALL`](src/iso.rs) and `set_registry!` check at compile time, and runtime install calls [`registry::assert_table_unique`](crate::registry::assert_table_unique).
 
-`Currency::new` stays for a code that is not in the binary and whose scale the caller already knows. `find` is the path when the code is the only input.
+`Currency::new` builds a description when the caller already knows the code and scale. Invalid input panics (including at compile time inside [`define_currency!`](crate::define_currency)). `find` is the fallible path when only the code is known and the table supplies the scale.
 
 ```rust
 let currency = *Currency::find(request.currency())?;
@@ -534,16 +532,14 @@ pub enum MoneyError {
     Overflow,
     DivisionByZero,
     Inexact,
-    /// Malformed amount text, serde `amount`, or illegal constructor arguments.
+    /// Malformed amount text or serde `amount`.
     InvalidAmount,
     SplitByZero,
     /// `allocate` was given no weights (not a length mismatch with `out`).
     EmptyAllocation,
     ZeroWeightSum,
-    /// Code is not registered, or it is empty.
+    /// Code is not registered or empty, or [`Currency::try_new`] rejected the code or scale.
     InvalidCurrency,
-    /// Same code at two scales.
-    ConflictingCurrency,
     /// Code or scale differs. Produced by `AnyMoney`'s two-amount checked ops and `try_sum`,
     /// by `try_into_static` on `AnyMoney`, and by `CurrencyGuard::try_adopt`, `try_brand`, `try_from_static`, `try_into_static`.
     /// Two static markers, or two different brands, never get this far: those sums do not compile.
@@ -551,7 +547,7 @@ pub enum MoneyError {
 }
 ```
 
-A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed input or illegal constructor arguments. `InvalidCurrency` is `Currency::new` rejecting a code or `Currency::find` missing a code. `ConflictingCurrency` is duplicate registration at the same code and disagreeing scales. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
+A static `Money<C, _>` and a `Money<BrandedCurrency<'id>, _>` have no currency-mismatch path on `+`. Those mismatches are type errors. `CurrencyMismatch` is the single runtime comparison of code and scale, on `AnyMoney` and at the guard's adopt/brand boundary. `Inexact` is `Round::Unnecessary` when a digit would be discarded, including `parse`. `InvalidAmount` is malformed amount input (including strict serde `amount` text). `InvalidCurrency` is `Currency::find` missing a code (or an empty lookup string), [`Currency::try_new`] rejecting code or scale, and `AnyMoney` serde when the `currency` field is unknown. `EmptyAllocation` is only an empty weight list, not `weights.len() != out.len()`.
 
 `MoneyError` is `Copy`. It does not allocate, and it does not format a currency name into itself. The call site can read `C::INFO` when it wants the code.
 
@@ -561,7 +557,7 @@ Phase 4, after the arithmetic is settled.
 
 `Display` for a static amount is karat's form: the code, a space, and `display_amount()`. Examples: `USD 19.99`, `USD -1.99`, `JPY 500`, `BHD 1.234`. No thousands separator, no symbol, and no locale. Symbols stay in a separate formatting crate, which is where karats already puts them.
 
-`Currency::parse` (crate-internal) is amount-only text. `Money::parse`, `AnyMoney::parse`, and `CurrencyGuard::parse` take display text `CODE amount` with a single ASCII space, a case-sensitive code match to the expected currency, and a `Round`. A missing tag, bad spacing, or malformed amount is [`MoneyError::InvalidAmount`]; a present code that does not match the expected currency is [`MoneyError::CurrencyMismatch`]. `FromStr` on `Money` calls `parse` with [`Round::Unnecessary`] only (same shape as `Display`, no bare amounts). `AnyMoney::from_str` is `parse_registered` with [`Round::Unnecessary`]: tagged text like `parse`, but the currency comes from [`Currency::find`] (unknown → `InvalidCurrency`, conflicting registration → `ConflictingCurrency`). `AnyMoney::parse(currency, …)` still requires the caller to supply the currency and checks the tag against it. A nonzero digit past the scale with `Unnecessary` is still `Inexact`.
+`Currency::parse` (crate-internal) is amount-only text. `Money::parse`, `AnyMoney::parse`, and `CurrencyGuard::parse` take display text `CODE amount` with a single ASCII space, a case-sensitive code match to the expected currency, and a `Round`. A missing tag, bad spacing, or malformed amount is [`MoneyError::InvalidAmount`]; a present code that does not match the expected currency is [`MoneyError::CurrencyMismatch`]. `FromStr` on `Money` calls `parse` with [`Round::Unnecessary`] only (same shape as `Display`, no bare amounts). `AnyMoney::from_str` is `parse_registered` with [`Round::Unnecessary`]: tagged text like `parse`, but the currency comes from [`Currency::find`] (unknown → `InvalidCurrency`). `AnyMoney::parse(currency, …)` still requires the caller to supply the currency and checks the tag against it. A nonzero digit past the scale with `Unnecessary` is still `Inexact`.
 
 | Situation | `Money::parse` / `FromStr` | `AnyMoney::parse` | `AnyMoney::FromStr` |
 |---|---|---|---|
@@ -590,9 +586,9 @@ Serde, behind the `serde` feature, writes a currency code and the amount at the 
 
 Deserialization accepts that string only when the fractional length is exactly the destination scale. `"123.5"` and `"123.500"` do not decode into a scale-2 store. That is `InvalidAmount`. Digits are not rounded to make them fit. `Dec` is the exception that adopts the string's scale, because that scale is the storage.
 
-`Deserialize` for typed `Money<C, _>` compares the `currency` string to `C::INFO.code()` (exact, case-sensitive). It does not call `Currency::find`, so a registry conflict at another scale does not affect the marker. The strict `amount` scale comes from `C::INFO.scale()` on `Minor` and from the `Fixed` const `SCALE` on `Fixed`; mismatching code is `CurrencyMismatch`.
+`Deserialize` for typed `Money<C, _>` compares the `currency` string to `C::INFO.code()` (exact, case-sensitive). It does not call `Currency::find`. The strict `amount` scale comes from `C::INFO.scale()` on `Minor` and from the `Fixed` const `SCALE` on `Fixed`; mismatching code is `CurrencyMismatch`.
 
-`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`). Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`; conflicting registration is `ConflictingCurrency`.
+`Deserialize` for `AnyMoney<'a, R>` keeps the lifetime parameter: JSON resolves the currency with `find`, then builds `AnyMoney::from_raw(*found, raw)` so the amount borrows the registered `Currency<'static>` through `'a` (for example `AnyMoney<'static, _>` when `'a` is `'static`). Into `AnyMoney<Minor<_>>` the found currency supplies both the code and the required scale. Into `AnyMoney<Fixed<_, SCALE>>` the code still comes from `find`, and the string's scale must be `SCALE`. An unknown code is `InvalidCurrency`.
 
 `Money<BrandedCurrency<'id>, _>` does not implement `Serialize` or `Deserialize`. A brand cannot be rebuilt from a code. Call `to_any` or `try_into_static` before encoding.
 
@@ -654,15 +650,14 @@ src/
 
 `Rate` is not implemented. There is no `rate.rs`.
 
-Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and optional `linkme` (via `registry`). Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). With `registry`, `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans. For `wasm32-unknown-unknown`, build with `default-features = false` and without `registry`.
+Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependency is `generativity` 1.2 (`no_std`, no allocation). `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). The runtime registry is a single installed slice in `registry.rs`; `Currency::find` scans it. For `wasm32-unknown-unknown`, default features work and `set_registry!` is available (pointer atomics). On targets without atomics (for example `thumbv6m-none-eabi`), use `set_registry_unchecked` before any lookup.
 
 ```
 [features]
-default = ["std", "iso", "registry"]
+default = ["std", "iso"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
-registry = ["dep:linkme"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 ```

@@ -1,8 +1,9 @@
 //! ISO 4217 alphabetic codes and minor-unit scales.
 //!
 //! Enabled with the `iso` feature (on by default). Each row is a zero-sized
-//! [`define_currency!`](crate::define_currency) marker (code and scale only). With
-//! the `registry` feature, each row is also published for `Currency::find`.
+//! [`define_currency!`](crate::define_currency) marker (code and scale only). These
+//! markers form [`ALL`], the default global registry until `set_registry`
+//! installs another table. [`ALL`] is checked at compile time for unique codes.
 //! Currencies with no canonical minor unit (precious metals, funds with an
 //! undefined exponent, and test codes) are omitted. [`Minor`](crate::Minor) is
 //! not given a pretend scale for those.
@@ -12,7 +13,7 @@
 //! marker for `ALL`.
 //!
 //! ```
-//! use karats::{Bhd, Jpy, Money, Usd};
+//! use karats::{Bhd, Jpy, Money, StaticCurrency, Usd};
 //!
 //! assert_eq!(Usd::INFO.scale(), 2);
 //! assert_eq!(Jpy::INFO.scale(), 0);
@@ -23,7 +24,7 @@
 
 #![allow(dead_code)]
 
-use crate::define_currency;
+use crate::{Currency, StaticCurrency, define_currency};
 
 define_currency!(Aed, "AED", 2);
 define_currency!(Afn, "AFN", 2);
@@ -189,3 +190,164 @@ define_currency!(Yer, "YER", 2);
 define_currency!(Zar, "ZAR", 2);
 define_currency!(Zmw, "ZMW", 2);
 define_currency!(Zwl, "ZWL", 2);
+
+/// All built-in ISO 4217 markers (see module docs). Default registry with `iso`.
+pub const ALL: &[&Currency<'static>] = &[
+    Aed::INFO,
+    Afn::INFO,
+    Amd::INFO,
+    Ang::INFO,
+    Aoa::INFO,
+    Ars::INFO,
+    Aud::INFO,
+    Awg::INFO,
+    Azn::INFO,
+    Bam::INFO,
+    Bbd::INFO,
+    Bdt::INFO,
+    Bgn::INFO,
+    Bhd::INFO,
+    Bif::INFO,
+    Bmd::INFO,
+    Bnd::INFO,
+    Bob::INFO,
+    Brl::INFO,
+    Bsd::INFO,
+    Btn::INFO,
+    Bwp::INFO,
+    Byn::INFO,
+    Bzd::INFO,
+    Cad::INFO,
+    Cdf::INFO,
+    Chf::INFO,
+    Clp::INFO,
+    Cny::INFO,
+    Cop::INFO,
+    Crc::INFO,
+    Cup::INFO,
+    Cve::INFO,
+    Czk::INFO,
+    Djf::INFO,
+    Dkk::INFO,
+    Dop::INFO,
+    Dzd::INFO,
+    Egp::INFO,
+    Ern::INFO,
+    Etb::INFO,
+    Eur::INFO,
+    Fjd::INFO,
+    Fkp::INFO,
+    Gbp::INFO,
+    Gel::INFO,
+    Ghs::INFO,
+    Gip::INFO,
+    Gmd::INFO,
+    Gnf::INFO,
+    Gtq::INFO,
+    Gyd::INFO,
+    Hkd::INFO,
+    Hnl::INFO,
+    Htg::INFO,
+    Huf::INFO,
+    Idr::INFO,
+    Ils::INFO,
+    Inr::INFO,
+    Iqd::INFO,
+    Irr::INFO,
+    Isk::INFO,
+    Jmd::INFO,
+    Jod::INFO,
+    Jpy::INFO,
+    Kes::INFO,
+    Kgs::INFO,
+    Khr::INFO,
+    Kmf::INFO,
+    Krw::INFO,
+    Kwd::INFO,
+    Kyd::INFO,
+    Kzt::INFO,
+    Lak::INFO,
+    Lbp::INFO,
+    Lkr::INFO,
+    Lrd::INFO,
+    Lsl::INFO,
+    Lyd::INFO,
+    Mad::INFO,
+    Mdl::INFO,
+    Mga::INFO,
+    Mkd::INFO,
+    Mmk::INFO,
+    Mnt::INFO,
+    Mop::INFO,
+    Mru::INFO,
+    Mur::INFO,
+    Mvr::INFO,
+    Mwk::INFO,
+    Mxn::INFO,
+    Myr::INFO,
+    Mzn::INFO,
+    Nad::INFO,
+    Ngn::INFO,
+    Nio::INFO,
+    Nok::INFO,
+    Npr::INFO,
+    Nzd::INFO,
+    Omr::INFO,
+    Pab::INFO,
+    Pen::INFO,
+    Pgk::INFO,
+    Php::INFO,
+    Pkr::INFO,
+    Pln::INFO,
+    Pyg::INFO,
+    Qar::INFO,
+    Ron::INFO,
+    Rsd::INFO,
+    Rub::INFO,
+    Rwf::INFO,
+    Sar::INFO,
+    Sbd::INFO,
+    Scr::INFO,
+    Sdg::INFO,
+    Sek::INFO,
+    Sgd::INFO,
+    Shp::INFO,
+    Sle::INFO,
+    Sos::INFO,
+    Srd::INFO,
+    Ssp::INFO,
+    Stn::INFO,
+    Svc::INFO,
+    Syp::INFO,
+    Szl::INFO,
+    Thb::INFO,
+    Tjs::INFO,
+    Tmt::INFO,
+    Tnd::INFO,
+    Top::INFO,
+    Ttd::INFO,
+    Twd::INFO,
+    Tzs::INFO,
+    Uah::INFO,
+    Ugx::INFO,
+    Usd::INFO,
+    Uyu::INFO,
+    Uzs::INFO,
+    Ves::INFO,
+    Vnd::INFO,
+    Vuv::INFO,
+    Wst::INFO,
+    Xaf::INFO,
+    Xcd::INFO,
+    Xof::INFO,
+    Xpf::INFO,
+    Yer::INFO,
+    Zar::INFO,
+    Zmw::INFO,
+    Zwl::INFO,
+];
+
+// Duplicate ISO codes would be a crate bug; checked at compile time.
+const _: () = {
+    crate::registry::assert_table_unique(ALL);
+};

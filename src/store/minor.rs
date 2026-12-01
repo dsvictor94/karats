@@ -291,10 +291,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     ///
     /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
-    /// [`MoneyError::ConflictingCurrency`] when the code is registered at two scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
-    #[cfg(feature = "registry")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -531,10 +528,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     ///
     /// Returns [`MoneyError::InvalidAmount`] for a missing tag, bad spacing, or malformed amount;
     /// [`MoneyError::InvalidCurrency`] when the code is not registered;
-    /// [`MoneyError::ConflictingCurrency`] when the code is registered at conflicting scales;
     /// plus [`MoneyError::Inexact`] and [`MoneyError::Overflow`] like [`Self::parse`].
-    #[cfg(feature = "registry")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
     pub fn parse_registered(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
         let currency = *crate::currency::Currency::find(code)?;
@@ -859,8 +853,6 @@ impl<C: StaticCurrency> FromStr for Money<C, Minor<i128>> {
     }
 }
 
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Minor<i64>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -868,8 +860,6 @@ impl FromStr for AnyMoney<'_, Minor<i64>> {
     }
 }
 
-#[cfg(feature = "registry")]
-#[cfg_attr(docsrs, doc(cfg(feature = "registry")))]
 impl FromStr for AnyMoney<'_, Minor<i128>> {
     type Err = MoneyError;
     fn from_str(text: &str) -> Result<Self, MoneyError> {
@@ -881,7 +871,7 @@ impl FromStr for AnyMoney<'_, Minor<i128>> {
 mod display_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
     define_currency!(DaJpy, "DAJPY", 0);
@@ -1006,7 +996,7 @@ mod display_amount_tests {
 #[cfg(test)]
 mod parse_tests {
     use super::*;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
 
@@ -1051,7 +1041,7 @@ mod parse_tests {
 mod parse_amount_tests {
     use super::*;
     use crate::text::write_display_to_buf;
-    use crate::{AnyMoney, Money, define_currency};
+    use crate::{AnyMoney, Money, StaticCurrency, define_currency};
 
     define_currency!(DaUsd, "DAUSD", 2);
 

@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "tests/define_currency_no_linkme", "tests/define_currency_no_registry"]
+members = ["."]
 resolver = "2"
 
 [package]
@@ -20,7 +20,6 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
 generativity = "1.2"
-linkme = { version = "0.3.24", optional = true }
 
 [dependencies.rust_decimal]
 version = "1"
@@ -34,11 +33,10 @@ default-features = false
 features = ["derive"]
 
 [features]
-default = ["std", "iso", "registry"]
+default = ["std", "iso"]
 std = ["alloc", "serde?/std", "rust_decimal?/std"]
 alloc = ["serde?/alloc"]
 iso = []
-registry = ["dep:linkme"]
 decimal = ["dep:rust_decimal"]
 serde = ["dep:serde", "alloc"]
 
@@ -62,20 +60,80 @@ required-features = ["decimal"]
 
 [[test]]
 name = "api"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
 
 [[test]]
-name = "conflict"
-required-features = ["std", "iso", "registry"]
+name = "registry_lookup_case_sensitive"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_macro_syntax"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_empty_before_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_valid_then_empty_locks"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_unchecked_concurrent"
+required-features = ["std", "iso"]
 
 [[test]]
 name = "oracle"
-required-features = ["std", "iso", "decimal", "registry"]
+required-features = ["std", "iso", "decimal"]
 
 [[test]]
 name = "prop"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
 
 [[test]]
 name = "ui"
-required-features = ["std", "iso", "registry"]
+required-features = ["std", "iso"]
+
+[[test]]
+name = "manual_static_currency"
+required-features = ["std"]
+
+[[test]]
+name = "registry_iso_default"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_set_twice"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_then_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_user_table"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_after_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_serde_custom"
+required-features = ["std", "iso", "serde"]
+
+[[test]]
+name = "registry_unchecked"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_concurrent"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_install_reject_duplicate"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_install_reject_conflict"
+required-features = ["std", "iso"]

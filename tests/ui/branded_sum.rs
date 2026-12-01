@@ -1,5 +1,7 @@
 use karats::{BrandedCurrency, Minor, Money};
 
+fn assert_sum<T: core::iter::Sum>() {}
+
 fn main() {
-    let _ = [].into_iter().sum::<Money<BrandedCurrency<'static>, Minor<i64>>>();
+    assert_sum::<Money<BrandedCurrency<'static>, Minor<i64>>>();
 }
