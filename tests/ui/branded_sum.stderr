@@ -1,10 +1,8 @@
 error[E0277]: the trait bound `BrandedCurrency<'static>: StaticCurrency` is not satisfied
- --> tests/ui/branded_sum.rs:4:34
+ --> tests/ui/branded_sum.rs:6:20
   |
-4 |     let _ = [].into_iter().sum::<Money<BrandedCurrency<'static>, Minor<i64>>>();
-  |                            ---   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `StaticCurrency` is not implemented for `BrandedCurrency<'static>`
-  |                            |
-  |                            required by a bound introduced by this call
+6 |     needs_static::<BrandedCurrency<'static>>();
+  |                    ^^^^^^^^^^^^^^^^^^^^^^^^ the trait `StaticCurrency` is not implemented for `BrandedCurrency<'static>`
   |
   = help: the following other types implement trait `StaticCurrency`:
             Aed
@@ -16,12 +14,8 @@ error[E0277]: the trait bound `BrandedCurrency<'static>: StaticCurrency` is not 
             Ars
             Aud
           and $N others
-  = note: required for `Money<BrandedCurrency<'static>>` to implement `Sum`
-note: required by a bound in `std::iter::Iterator::sum`
- --> $RUST/core/src/iter/traits/iterator.rs
+note: required by a bound in `needs_static`
+ --> tests/ui/branded_sum.rs:3:20
   |
-  |     fn sum<S>(self) -> S
-  |        --- required by a bound in this associated function
-...
-  |         S: Sum<Self::Item>,
-  |            ^^^^^^^^^^^^^^^ required by this bound in `Iterator::sum`
+3 | fn needs_static<C: StaticCurrency>() {}
+  |                    ^^^^^^^^^^^^^^ required by this bound in `needs_static`

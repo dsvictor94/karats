@@ -4,6 +4,10 @@
 //! with pointer atomics, the **first lookup** locks that default in place
 //! (`UNSET`→`READY` without replacing the table). Call `set_registry` once, before any
 //! lookup, to install a custom table instead.
+//!
+//! While `set_registry` or `set_registry_unchecked` runs on a thread (between `WRITING` and
+//! `READY` on atomic targets), [`Currency::find`] is not async-signal-safe on that thread:
+//! a signal handler must not call `find` during install.
 
 use core::cell::UnsafeCell;
 
@@ -35,12 +39,56 @@ const REGISTRY_PANIC_MSG: &str = "karats registry already set";
 
 struct Slot(UnsafeCell<Table>);
 
-// SAFETY: Writers win `UNSET`→`WRITING` exclusively, publish with `Release` before readers
-// observe `READY`. Readers lock the default with `UNSET`→`READY` or spin until `READY`
-// while a write is in flight. `set_registry_unchecked` requires exclusive access (see Safety).
+// SAFETY: On atomic targets, writers take `UNSET`→`WRITING` exclusively, publish the
+// table with `Release` in `READY`, and `InstallGuard` rolls `WRITING` back to `UNSET` on
+// panic. Readers spin on `WRITING` or observe `READY`. On non-atomic targets,
+// `set_registry_unchecked` requires the Safety contract (exclusive access before any read).
 unsafe impl Sync for Slot {}
 
 static SLOT: Slot = Slot(UnsafeCell::new(DEFAULT));
+
+#[cfg(target_has_atomic = "ptr")]
+struct InstallGuard {
+    committed: bool,
+}
+
+#[cfg(target_has_atomic = "ptr")]
+impl Drop for InstallGuard {
+    fn drop(&mut self) {
+        if !self.committed {
+            let _ = STATE.compare_exchange(WRITING, UNSET, Ordering::AcqRel, Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(target_has_atomic = "ptr")]
+impl InstallGuard {
+    fn new() -> Self {
+        Self { committed: false }
+    }
+
+    fn commit(&mut self) {
+        self.committed = true;
+    }
+}
+
+#[cfg(target_has_atomic = "ptr")]
+fn install_table_atomic(table: Table) {
+    assert_table_unique(table);
+    if STATE
+        .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
+        .is_err()
+    {
+        panic!("{REGISTRY_PANIC_MSG}");
+    }
+    let mut guard = InstallGuard::new();
+    // SAFETY: Unique writer holds `WRITING` until `READY` is stored.
+    unsafe {
+        *SLOT.0.get() = table;
+    }
+    STATE.store(READY, Ordering::Release);
+    guard.commit();
+}
 
 #[cfg(target_has_atomic = "ptr")]
 #[cold]
@@ -59,7 +107,7 @@ pub(crate) fn table() -> Table {
     if STATE.load(Ordering::Acquire) != READY {
         lock_or_wait();
     }
-    // SAFETY: `READY` implies a completed install or a default lock; unchecked targets rely on Safety.
+    // SAFETY: `READY` implies a completed install or a default lock; non-atomic targets rely on Safety.
     unsafe { *SLOT.0.get() }
 }
 
@@ -72,8 +120,8 @@ pub(crate) fn table() -> Table {
 ///
 /// # Panics
 ///
-/// Panics with `"karats registry already set"` if the registry was already installed
-/// or locked by a lookup.
+/// On targets with pointer atomics, panics with `"karats registry already set"` if the
+/// registry was already installed or locked by a lookup.
 ///
 /// Panics with `"duplicate currency code in registry"` if two entries share a code.
 ///
@@ -101,54 +149,50 @@ pub(crate) fn table() -> Table {
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]
 pub fn set_registry(table: Table) {
-    assert_table_unique(table);
-    if STATE
-        .compare_exchange(UNSET, WRITING, Ordering::Acquire, Ordering::Acquire)
-        .is_err()
-    {
-        panic!("{REGISTRY_PANIC_MSG}");
-    }
-    // SAFETY: unique writer between `UNSET`→`WRITING` and the `READY` store.
-    unsafe {
-        *SLOT.0.get() = table;
-    }
-    STATE.store(READY, Ordering::Release);
+    install_table_atomic(table);
 }
 
 /// Installs the global currency lookup table without compare-exchange locking.
 ///
 /// # Panics
 ///
-/// On targets with pointer atomics, panics like `set_registry` if the
-/// registry is not still `UNSET` (already installed or locked by a lookup).
+/// Panics with `"duplicate currency code in registry"` if two entries share a code.
 ///
-/// Panics on duplicate codes or if the registry is already set (see [`set_registry`]).
+/// On targets **with** pointer atomics, panics with `"karats registry already set"` if the
+/// registry is not still `UNSET` (already installed or locked by a lookup).
 ///
 /// # Safety
 ///
-/// On targets **without** pointer atomics, must run before any [`Currency::find`] or other
-/// registry-backed use, with no concurrent access from other threads or interrupt handlers.
+/// Must be called **before any** registry lookup ([`Currency::find`], parsing that resolves
+/// a code through the registry, serde decode on [`AnyMoney`](crate::AnyMoney), and similar)
+/// and with **no concurrent access** from other threads or interrupt handlers to the registry
+/// slot or install path. On non-atomic targets the plain write has no install panic; violating
+/// this contract is undefined behavior.
+///
+/// While this function runs on a thread, do not call [`Currency::find`] from a signal handler
+/// on that thread (install is not async-signal-safe).
 pub unsafe fn set_registry_unchecked(table: Table) {
-    assert_table_unique(table);
     #[cfg(target_has_atomic = "ptr")]
     {
-        if STATE.load(Ordering::Acquire) != UNSET {
-            panic!("{REGISTRY_PANIC_MSG}");
+        install_table_atomic(table);
+    }
+    #[cfg(not(target_has_atomic = "ptr"))]
+    {
+        assert_table_unique(table);
+        // SAFETY: caller guarantees exclusive access before any `table()` / `find`.
+        unsafe {
+            *SLOT.0.get() = table;
         }
     }
-    unsafe {
-        *SLOT.0.get() = table;
-    }
-    #[cfg(target_has_atomic = "ptr")]
-    STATE.store(READY, Ordering::Release);
 }
 
 pub(crate) fn find(code: &str) -> Result<&'static Currency<'static>, crate::error::MoneyError> {
     use crate::error::MoneyError;
+    let table = table();
     if code.is_empty() {
         return Err(MoneyError::InvalidCurrency);
     }
-    for &entry in table() {
+    for &entry in table {
         if entry.code() == code {
             return Ok(entry);
         }
@@ -197,13 +241,23 @@ pub const fn assert_table_unique(table: &[&'static Currency<'static>]) {
 }
 
 #[doc(hidden)]
+/// Not a stable API.
 #[macro_export]
 macro_rules! __registry_len {
     () => {
         0usize
     };
+    (, $(,)?) => {
+        0usize
+    };
     (.. $slice:path $(, $($rest:tt)*)?) => {
         $slice.len() $(+ $crate::__registry_len!($($rest)*))?
+    };
+    (.. $slice:path,) => {
+        $slice.len()
+    };
+    ($marker:path,) => {
+        1usize
     };
     ($marker:path $(, $($rest:tt)*)?) => {
         1usize $(+ $crate::__registry_len!($($rest)*))?
@@ -211,9 +265,11 @@ macro_rules! __registry_len {
 }
 
 #[doc(hidden)]
+/// Not a stable API.
 #[macro_export]
 macro_rules! __registry_write {
     (@fill $out:ident, $at:ident) => {};
+    (@fill $out:ident, $at:ident,) => {};
     (@fill $out:ident, $at:ident, .. $slice:path $(, $($rest:tt)*)?) => {
         let __slice = $slice;
         let mut __j = 0usize;
@@ -224,14 +280,27 @@ macro_rules! __registry_write {
         }
         $crate::__registry_write!(@fill $out, $at $(, $($rest)*)?);
     };
+    (@fill $out:ident, $at:ident, .. $slice:path,) => {
+        let __slice = $slice;
+        let mut __j = 0usize;
+        while __j < __slice.len() {
+            $out[$at] = __slice[__j];
+            $at += 1;
+            __j += 1;
+        }
+    };
     (@fill $out:ident, $at:ident, $marker:path $(, $($rest:tt)*)?) => {
         $out[$at] = <$marker as $crate::StaticCurrency>::INFO;
         $at += 1;
         $crate::__registry_write!(@fill $out, $at $(, $($rest)*)?);
     };
+    (@fill $out:ident, $at:ident, $marker:path,) => {
+        $out[$at] = <$marker as $crate::StaticCurrency>::INFO;
+    };
 }
 
 #[doc(hidden)]
+/// Not a stable API.
 #[macro_export]
 macro_rules! __registry_table {
     ($($rest:tt)*) => {{
@@ -274,7 +343,7 @@ macro_rules! set_registry {
 ///
 /// # Safety
 ///
-/// Same contract as `set_registry_unchecked`. Call inside `unsafe { … }`.
+/// Same contract as [`set_registry_unchecked`]. Call inside `unsafe { … }`.
 #[macro_export]
 macro_rules! set_registry_unchecked {
     ($($rest:tt)*) => {{

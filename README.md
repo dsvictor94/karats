@@ -21,7 +21,7 @@ assert_eq!(price.to_string(), "USD 19.99");
 
 The crate is `no_std`. MSRV is 1.85. `Display` does not allocate. `ToString`, `split_vec`, and `allocate_vec` need `alloc` (enabled by `std`).
 
-For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; call `unsafe { set_registry_unchecked!(…) }` once at startup with your currency table, or rely on [`iso::ALL`] when `iso` is enabled.
+For **`wasm32-unknown-unknown`**, default features (`std`, `iso`) work; use `set_registry!` before any [`Currency::find`] (wasm has pointer atomics). On targets **without** pointer atomics (for example `thumbv6m-none-eabi`), use `unsafe { set_registry_unchecked!(…) }` once before any lookup.
 
 ## Runtime currencies
 

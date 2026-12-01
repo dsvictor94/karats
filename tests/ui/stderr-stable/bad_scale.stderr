@@ -1,14 +1,14 @@
 error[E0080]: could not evaluate static initializer
  --> src/currency.rs
   |
-  |             panic!("invalid currency code or scale");
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'invalid currency code or scale', $DIR/src/currency.rs:49:13
+  |             Err(_) => panic!("invalid currency code or scale"),
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'invalid currency code or scale', $DIR/src/currency.rs:50:23
   |
 note: inside `Currency::<'_>::new`
  --> src/currency.rs
   |
-  |             panic!("invalid currency code or scale");
-  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |             Err(_) => panic!("invalid currency code or scale"),
+  |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 note: inside `STORAGE`
  --> tests/ui/bad_scale.rs:3:1
   |

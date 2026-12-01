@@ -63,7 +63,19 @@ name = "api"
 required-features = ["std", "iso"]
 
 [[test]]
-name = "conflict"
+name = "registry_lookup_case_sensitive"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_macro_syntax"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_empty_locks"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_unchecked_concurrent"
 required-features = ["std", "iso"]
 
 [[test]]

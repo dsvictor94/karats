@@ -61,9 +61,8 @@ pub struct Currency<'a> {
 }
 
 impl<'a> Currency<'a> {
-    /// Rejects an empty code, a code longer than 16 bytes, bytes outside ASCII
-    /// letters and digits, and a scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE) (15);
-    /// panics with `"invalid currency code or scale"` on rejection.
+    pub const fn try_new(code: &'a str, scale: u8) -> Result<Self, MoneyError>;
+    /// Panics with `"invalid currency code or scale"` on rejection (see [`Self::try_new`]).
     pub const fn new(code: &'a str, scale: u8) -> Self;
     pub fn code(self) -> &'a str;
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
@@ -95,21 +94,20 @@ define_currency!(Eur, "EUR", 2);
 define_currency!(Jpy, "JPY", 0);
 ```
 
-The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`. With the default `registry` feature it registers that address on `CURRENCY_REGISTRY` via `$crate::__define_currency_register!` and `linkme`; without `registry`, the marker and `INFO` still exist but nothing is linked into the slice. Downstream crates need only depend on `karats`, not on `linkme`. The marker gets `impl StaticCurrency` (and with `registry` one slice entry). Use [`StaticCurrency::INFO`](crate::StaticCurrency::INFO) or bring the trait into scope for `Marker::INFO`. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
+The first argument is the marker type. The optional `pub` visibility fragment defaults to public. The second is the alphabetic code. The third is the scale. The macro holds one `static STORAGE` inside `StaticCurrency::INFO`. Markers are not registered automatically; install them with `set_registry!` / [`set_registry`](crate::set_registry) (or `set_registry_unchecked` on targets without pointer atomics). Use [`StaticCurrency::INFO`](crate::StaticCurrency::INFO) or bring the trait into scope for `Marker::INFO`. Invalid code or scale is a compile-time panic inside the macro. The ISO module is one `define_currency!` line per row, code and scale only. Marker names follow Rust type-case rules on the code letters (`Htg` for `"HTG"`, not mixed casing like `HtG`; `Try` for `"TRY"` — only lowercase `try` is reserved). A currency with no canonical minor unit still uses `Fixed` and does not pretend `Minor` has a standard scale.
 
 ### Lookup
 
-With the `registry` feature, `Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale.
+`Currency::find` turns a runtime code into the registered description, scale included. The caller does not pass the scale. The global table is whatever was installed with `set_registry` / `set_registry!`, or the default [`iso::ALL`](crate::iso::ALL) after the first lookup locks it on atomic targets.
 
 ```rust
-#[cfg(feature = "registry")]
 impl Currency<'static> {
     /// Case-sensitive exact match on the registered spelling (`"USD"`, not `"usd"`).
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError>;
 }
 ```
 
-With the `registry` feature, the slice is a `linkme` distributed slice. Every `define_currency!` in the binary contributes one `&'static Currency<'static>`, including the ISO rows when the `iso` feature is on. `Currency::find` scans it. Without `registry`, there is no slice and no `find` (used for `wasm32-unknown-unknown` builds with `default-features = false` and without `registry`). A few hundred entries do not need a hash table, and the scan allocates nothing.
+`Currency::find` scans the installed slice (no hash table; a few hundred entries is fine). Lookup does not allocate. On targets without pointer atomics, install the table once with [`set_registry_unchecked`](crate::set_registry_unchecked) before any lookup.
 
 | Input | Result |
 |---|---|
@@ -119,7 +117,7 @@ With the `registry` feature, the slice is a `linkme` distributed slice. Every `d
 | `""`, `"US"`, `"NOPE"` | `InvalidCurrency` |
 | Duplicate codes in the installed table | Install panics (`set_registry`, `set_registry!`, `set_registry_unchecked`). |
 
-`find` returns the first row with a matching code. Valid tables have unique codes; [`iso::ALL`](src/iso.rs) is checked at compile time.
+Valid tables have unique codes; [`iso::ALL`](src/iso.rs) and `set_registry!` check at compile time, and runtime install calls [`registry::assert_table_unique`](crate::registry::assert_table_unique).
 
 `Currency::new` builds a description when the caller already knows the code and scale. Invalid input panics (including at compile time inside [`define_currency!`](crate::define_currency)). `find` is the fallible path when only the code is known and the table supplies the scale.
 
@@ -652,7 +650,7 @@ src/
 
 `Rate` is not implemented. There is no `rate.rs`.
 
-Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependencies are `generativity` 1.2 and optional `linkme` (via `registry`). Both are `no_std` and allocate nothing. `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). With `registry`, `linkme` is a `#[doc(hidden)]` re-export for macro hygiene; `define_currency!` registers through it. Downstream crates do not add `linkme`. The slice is what `Currency::find` scans. For `wasm32-unknown-unknown`, build with `default-features = false` and without `registry`.
+Edition 2024. MSRV 1.85. No unstable features, in particular no `generic_const_exprs`. The default dependency is `generativity` 1.2 (`no_std`, no allocation). `karats::generativity` re-exports only `Guard` and the `make_guard!` macro (`Id`, `Guard::new`, and the rest of the crate stay private). The runtime registry is a single installed slice in `registry.rs`; `Currency::find` scans it. For `wasm32-unknown-unknown`, default features work and `set_registry!` is available (pointer atomics). On targets without atomics (for example `thumbv6m-none-eabi`), use `set_registry_unchecked` before any lookup.
 
 ```
 [features]

@@ -40,23 +40,35 @@ impl<'a> Currency<'a> {
     ///
     /// # Panics
     ///
-    /// Panics with `"invalid currency code or scale"` when the code or scale is rejected.
+    /// Same rules as [`Self::try_new`]; panics with `"invalid currency code or scale"` on rejection.
     /// Invalid literals in [`define_currency!`](crate::define_currency) fail at compile time.
     /// Prefer [`Self::find`] for runtime lookup of a registered code (returns
     /// [`MoneyError::InvalidCurrency`] instead of panicking).
     pub const fn new(code: &'a str, scale: u8) -> Self {
+        match Self::try_new(code, scale) {
+            Ok(currency) => currency,
+            Err(_) => panic!("invalid currency code or scale"),
+        }
+    }
+
+    /// Builds a description when the caller already knows the code and scale.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::InvalidCurrency`] when the code or scale is rejected.
+    pub const fn try_new(code: &'a str, scale: u8) -> Result<Self, MoneyError> {
         if code.is_empty() || code.len() > 16 || scale > MAX_CURRENCY_SCALE || !code.is_ascii() {
-            panic!("invalid currency code or scale");
+            return Err(MoneyError::InvalidCurrency);
         }
         let bytes = code.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
             if !code_char_valid(bytes[i]) {
-                panic!("invalid currency code or scale");
+                return Err(MoneyError::InvalidCurrency);
             }
             i += 1;
         }
-        Self { code, scale }
+        Ok(Self { code, scale })
     }
 
     /// Alphabetic code, borrowed from the input that built this value.
@@ -167,8 +179,8 @@ impl Currency<'static> {
     /// Case-sensitive lookup in the global registry (`set_registry` /
     /// default `iso::ALL` when `iso` is enabled).
     ///
-    /// The match is the registered spelling (`"USD"`, not `"usd"`). Two entries
-    /// Install paths reject duplicate codes; the first matching row wins.
+    /// The match is the registered spelling (`"USD"`, not `"usd"`). Install paths
+    /// reject duplicate codes at compile time or when the table is installed.
     ///
     /// # Errors
     ///
@@ -281,20 +293,34 @@ macro_rules! define_currency {
 mod tests {
     use super::*;
 
-    #[cfg(feature = "std")]
     #[test]
-    fn new_rejects_bad_descriptions() {
-        use std::panic::{AssertUnwindSafe, catch_unwind};
+    fn try_new_rejects_bad_descriptions() {
         let rejects = ["", "ABCDEFGHIJKLMNOPQ", "US€", "US D", "US$"];
         for code in rejects {
-            assert!(
-                catch_unwind(AssertUnwindSafe(|| Currency::new(code, 2))).is_err(),
+            assert_eq!(
+                Currency::try_new(code, 2),
+                Err(MoneyError::InvalidCurrency),
                 "{code}"
             );
         }
-        assert!(catch_unwind(AssertUnwindSafe(|| Currency::new("USD", 16))).is_err());
-        assert_eq!(Currency::new("USD", MAX_CURRENCY_SCALE).scale(), 15);
-        assert_eq!(Currency::new("USD", 2).scale(), 2);
+        assert_eq!(
+            Currency::try_new("USD", 16),
+            Err(MoneyError::InvalidCurrency)
+        );
+        assert_eq!(
+            Currency::try_new("USD", MAX_CURRENCY_SCALE)
+                .unwrap()
+                .scale(),
+            15
+        );
+        assert_eq!(Currency::try_new("USD", 2).unwrap().scale(), 2);
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn new_panics_on_bad_descriptions() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        assert!(catch_unwind(AssertUnwindSafe(|| Currency::new("", 2))).is_err());
     }
 
     #[test]

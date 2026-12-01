@@ -1,5 +1,7 @@
-use karats::{BrandedCurrency, Minor, Money};
+use karats::{BrandedCurrency, StaticCurrency};
+
+fn needs_static<C: StaticCurrency>() {}
 
 fn main() {
-    let _ = [].into_iter().sum::<Money<BrandedCurrency<'static>, Minor<i64>>>();
+    needs_static::<BrandedCurrency<'static>>();
 }

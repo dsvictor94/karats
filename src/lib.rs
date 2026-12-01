@@ -91,8 +91,7 @@
 //! assert_eq!(ExampleAud::INFO.code(), "XAU2");
 //! ```
 //!
-//! Lookup is case-sensitive. Two entries for the same code at different scales make
-//! Install paths panic on duplicate codes. Scales are
+//! Lookup is case-sensitive. Install paths reject duplicate codes. Scales are
 //! `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
 //! The `iso` feature (on by default) supplies [`iso::ALL`] as the

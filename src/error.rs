@@ -45,7 +45,8 @@ pub enum MoneyError {
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
-    /// [`crate::Currency::find`] does not know the code (or the code string is empty).
+    /// [`crate::Currency::find`] does not know the code (or the code string is empty), or
+    /// [`crate::Currency::try_new`] rejected the code or scale.
     ///
     /// Codes are 1 to 16 ASCII letters or digits. Scales are
     /// `0..=`[`crate::MAX_CURRENCY_SCALE`]. Lookup is case-sensitive. On
