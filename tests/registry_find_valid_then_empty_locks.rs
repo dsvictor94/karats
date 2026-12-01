@@ -6,6 +6,8 @@ define_currency!(AfterEmpty, "AFTZ", 2);
 
 #[test]
 fn find_valid_then_empty() {
+    assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
+    assert_eq!(Currency::find("USD").unwrap().code(), "USD");
     assert_eq!(Currency::find("JPY").unwrap().scale(), 0);
     assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
 }

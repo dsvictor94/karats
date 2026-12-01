@@ -332,9 +332,6 @@ macro_rules! __registry_table {
 ///
 /// At runtime (pointer-atomic targets), panics with `"karats registry already set"` if the
 /// registry was already installed or locked by a lookup — same as [`set_registry`].
-///
-/// At runtime, panics with `"duplicate currency code in registry"` if two entries share a code
-/// (the const [`assert_table_unique`](crate::registry::assert_table_unique) check).
 #[macro_export]
 macro_rules! set_registry {
     ($($rest:tt)*) => {{
