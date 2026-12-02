@@ -26,3 +26,9 @@ where
         AmountDisplay(self.0.clone())
     }
 }
+
+impl<T: core::fmt::Debug> core::fmt::Debug for AmountDisplay<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        self.0.fmt(f)
+    }
+}

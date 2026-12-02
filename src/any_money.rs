@@ -36,6 +36,15 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 
 impl<'a, R: Store> AnyMoney<'a, R> {
     /// Builds a value from the store's raw representation.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{AnyMoney, Currency};
+    ///
+    /// let amt: AnyMoney = AnyMoney::from_raw(Currency::new("USD", 2), 500);
+    /// assert_eq!(amt.raw(), 500);
+    /// ```
     pub fn from_raw(currency: Currency<'a>, raw: R::Raw) -> Self {
         let () = <R as crate::store::sealed::Sealed>::SCALE_CHECK;
         Self { currency, raw }
@@ -56,6 +65,20 @@ impl<'a, R: Store> AnyMoney<'a, R> {
     /// # Errors
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when the currency does not match.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{define_currency, AnyMoney, Currency, Money, MoneyError};
+    ///
+    /// define_currency!(Usd, "USD", 2);
+    /// let any = AnyMoney::from_raw(Currency::new("USD", 2), 100);
+    /// let usd: Money<Usd> = any.try_into_static()?;
+    /// assert_eq!(usd.raw(), 100);
+    /// let eur: AnyMoney = AnyMoney::from_raw(Currency::new("EUR", 2), 1);
+    /// assert_eq!(eur.try_into_static::<Usd>(), Err(MoneyError::CurrencyMismatch));
+    /// # Ok::<(), MoneyError>(())
+    /// ```
     pub fn try_into_static<C: StaticCurrency>(self) -> Result<Money<C, R>, MoneyError> {
         if self.currency != *C::INFO {
             return Err(MoneyError::CurrencyMismatch);
@@ -215,8 +238,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ and
-    /// [`MoneyError::DivisionByZero`] when the divisor is zero.
+    /// Returns [`MoneyError::CurrencyMismatch`] when the currencies differ,
+    /// [`MoneyError::DivisionByZero`] when the divisor is zero, and
+    /// [`MoneyError::Overflow`] when a `Dec` remainder does not fit.
     pub fn checked_rem(self, rhs: AnyMoney<'_, S>) -> Result<Self, MoneyError> {
         same_currency(self.currency, rhs.currency)?;
         S::checked_rem_raw(self.raw, rhs.raw).map(|raw| Self {
@@ -263,6 +287,11 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the internal split iterator does not yield exactly `N` parts. That indicates
+    /// a library bug, not bad input.
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
         let currency = self.currency;
         let mut parts = crate::store::split::SplitParts::<S>::new(self.raw, N)?;

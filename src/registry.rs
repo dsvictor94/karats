@@ -128,22 +128,27 @@ pub(crate) fn table() -> Table {
 /// # Examples
 ///
 /// ```
+/// # fn main() -> Result<(), karats::MoneyError> {
 /// use karats::{define_currency, Currency};
 ///
 /// define_currency!(MyCoin, "MYC", 2);
 /// karats::set_registry!(MyCoin);
-/// assert_eq!(Currency::find("MYC").unwrap().code(), "MYC");
+/// assert_eq!(Currency::find("MYC")?.code(), "MYC");
+/// # Ok(())
+/// # }
 /// ```
 ///
 /// Combine ISO rows and custom markers (requires feature `iso`):
 ///
 /// ```no_run
-/// # #[cfg(feature = "iso")] fn _doc() {
+/// # #[cfg(feature = "iso")]
+/// # fn main() -> Result<(), karats::MoneyError> {
 /// use karats::{Currency, define_currency, iso};
 ///
 /// define_currency!(MyCoin, "MYC", 2);
 /// karats::set_registry!(..iso::ALL, MyCoin);
-/// assert_eq!(Currency::find("USD").unwrap().code(), "USD");
+/// assert_eq!(Currency::find("USD")?.code(), "USD");
+/// # Ok(())
 /// # }
 /// ```
 #[cfg(target_has_atomic = "ptr")]
@@ -349,6 +354,14 @@ macro_rules! set_registry {
 }
 
 /// Like `set_registry!`, but calls `set_registry_unchecked`.
+///
+/// # Panics
+///
+/// At compile time, panics with `"duplicate currency code in registry"` when the
+/// expanded table lists the same code twice (duplicate markers, splice overlap, and similar).
+///
+/// At runtime (pointer-atomic targets), panics with `"karats registry already set"` if the
+/// registry was already installed or locked by a lookup — same as [`set_registry`].
 ///
 /// # Safety
 ///

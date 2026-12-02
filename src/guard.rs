@@ -76,7 +76,7 @@ impl CurrencyKind for BrandedCurrency<'_> {}
 ///     Err(MoneyError::CurrencyMismatch)
 /// ));
 /// ```
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CurrencyGuard<'id, 'a, R: Store = Minor<i64>> {
     id: Id<'id>,
     currency: Currency<'a>,
@@ -319,6 +319,10 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// Builds an amount from a whole number of major units.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the currency scale is out of range for the internal power-of-ten table.
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let factor = crate::math::pow10::pow10_i128(self.currency.scale() as u32).unwrap();
         self.from_raw((major as i128) * factor)

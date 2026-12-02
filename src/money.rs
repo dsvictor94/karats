@@ -68,6 +68,16 @@ impl<C: StaticCurrency, R: Store> Money<C, R> {
     /// [`CurrencyGuard::from_raw`](crate::CurrencyGuard::from_raw). A
     /// [`Fixed`](crate::Fixed) scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)
     /// fails to compile when a value is built.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{define_currency, Money};
+    ///
+    /// define_currency!(Usd, "USD", 2);
+    /// let cents = Money::<Usd>::from_raw(1_999);
+    /// assert_eq!(cents.raw(), 1_999);
+    /// ```
     pub fn from_raw(raw: R::Raw) -> Self {
         Self::new_raw(raw)
     }
@@ -382,6 +392,11 @@ where
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero, and
     /// [`MoneyError::Overflow`] when a part does not fit.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the internal split iterator does not yield exactly `N` parts. That indicates
+    /// a library bug, not bad input.
     ///
     /// # Examples
     ///

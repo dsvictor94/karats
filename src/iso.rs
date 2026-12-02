@@ -195,6 +195,7 @@ define_currency!(Zwl, "ZWL", 2);
 pub const ALL: &[&Currency<'static>] = &[
     Aed::INFO,
     Afn::INFO,
+    All::INFO,
     Amd::INFO,
     Ang::INFO,
     Aoa::INFO,
@@ -325,6 +326,7 @@ pub const ALL: &[&Currency<'static>] = &[
     Tmt::INFO,
     Tnd::INFO,
     Top::INFO,
+    Try::INFO,
     Ttd::INFO,
     Twd::INFO,
     Tzs::INFO,
@@ -347,7 +349,174 @@ pub const ALL: &[&Currency<'static>] = &[
     Zwl::INFO,
 ];
 
+const fn marker_listed(info: &'static Currency<'static>) -> bool {
+    let mut i = 0;
+    while i < ALL.len() {
+        let row = ALL[i];
+        if row.scale() == info.scale() && crate::__private::const_eq_str(row.code(), info.code()) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 // Duplicate ISO codes would be a crate bug; checked at compile time.
 const _: () = {
     crate::registry::assert_table_unique(ALL);
+    assert!(ALL.len() == 154);
+    assert!(marker_listed(Aed::INFO));
+    assert!(marker_listed(Afn::INFO));
+    assert!(marker_listed(All::INFO));
+    assert!(marker_listed(Amd::INFO));
+    assert!(marker_listed(Ang::INFO));
+    assert!(marker_listed(Aoa::INFO));
+    assert!(marker_listed(Ars::INFO));
+    assert!(marker_listed(Aud::INFO));
+    assert!(marker_listed(Awg::INFO));
+    assert!(marker_listed(Azn::INFO));
+    assert!(marker_listed(Bam::INFO));
+    assert!(marker_listed(Bbd::INFO));
+    assert!(marker_listed(Bdt::INFO));
+    assert!(marker_listed(Bgn::INFO));
+    assert!(marker_listed(Bhd::INFO));
+    assert!(marker_listed(Bif::INFO));
+    assert!(marker_listed(Bmd::INFO));
+    assert!(marker_listed(Bnd::INFO));
+    assert!(marker_listed(Bob::INFO));
+    assert!(marker_listed(Brl::INFO));
+    assert!(marker_listed(Bsd::INFO));
+    assert!(marker_listed(Btn::INFO));
+    assert!(marker_listed(Bwp::INFO));
+    assert!(marker_listed(Byn::INFO));
+    assert!(marker_listed(Bzd::INFO));
+    assert!(marker_listed(Cad::INFO));
+    assert!(marker_listed(Cdf::INFO));
+    assert!(marker_listed(Chf::INFO));
+    assert!(marker_listed(Clp::INFO));
+    assert!(marker_listed(Cny::INFO));
+    assert!(marker_listed(Cop::INFO));
+    assert!(marker_listed(Crc::INFO));
+    assert!(marker_listed(Cup::INFO));
+    assert!(marker_listed(Cve::INFO));
+    assert!(marker_listed(Czk::INFO));
+    assert!(marker_listed(Djf::INFO));
+    assert!(marker_listed(Dkk::INFO));
+    assert!(marker_listed(Dop::INFO));
+    assert!(marker_listed(Dzd::INFO));
+    assert!(marker_listed(Egp::INFO));
+    assert!(marker_listed(Ern::INFO));
+    assert!(marker_listed(Etb::INFO));
+    assert!(marker_listed(Eur::INFO));
+    assert!(marker_listed(Fjd::INFO));
+    assert!(marker_listed(Fkp::INFO));
+    assert!(marker_listed(Gbp::INFO));
+    assert!(marker_listed(Gel::INFO));
+    assert!(marker_listed(Ghs::INFO));
+    assert!(marker_listed(Gip::INFO));
+    assert!(marker_listed(Gmd::INFO));
+    assert!(marker_listed(Gnf::INFO));
+    assert!(marker_listed(Gtq::INFO));
+    assert!(marker_listed(Gyd::INFO));
+    assert!(marker_listed(Hkd::INFO));
+    assert!(marker_listed(Hnl::INFO));
+    assert!(marker_listed(Htg::INFO));
+    assert!(marker_listed(Huf::INFO));
+    assert!(marker_listed(Idr::INFO));
+    assert!(marker_listed(Ils::INFO));
+    assert!(marker_listed(Inr::INFO));
+    assert!(marker_listed(Iqd::INFO));
+    assert!(marker_listed(Irr::INFO));
+    assert!(marker_listed(Isk::INFO));
+    assert!(marker_listed(Jmd::INFO));
+    assert!(marker_listed(Jod::INFO));
+    assert!(marker_listed(Jpy::INFO));
+    assert!(marker_listed(Kes::INFO));
+    assert!(marker_listed(Kgs::INFO));
+    assert!(marker_listed(Khr::INFO));
+    assert!(marker_listed(Kmf::INFO));
+    assert!(marker_listed(Krw::INFO));
+    assert!(marker_listed(Kwd::INFO));
+    assert!(marker_listed(Kyd::INFO));
+    assert!(marker_listed(Kzt::INFO));
+    assert!(marker_listed(Lak::INFO));
+    assert!(marker_listed(Lbp::INFO));
+    assert!(marker_listed(Lkr::INFO));
+    assert!(marker_listed(Lrd::INFO));
+    assert!(marker_listed(Lsl::INFO));
+    assert!(marker_listed(Lyd::INFO));
+    assert!(marker_listed(Mad::INFO));
+    assert!(marker_listed(Mdl::INFO));
+    assert!(marker_listed(Mga::INFO));
+    assert!(marker_listed(Mkd::INFO));
+    assert!(marker_listed(Mmk::INFO));
+    assert!(marker_listed(Mnt::INFO));
+    assert!(marker_listed(Mop::INFO));
+    assert!(marker_listed(Mru::INFO));
+    assert!(marker_listed(Mur::INFO));
+    assert!(marker_listed(Mvr::INFO));
+    assert!(marker_listed(Mwk::INFO));
+    assert!(marker_listed(Mxn::INFO));
+    assert!(marker_listed(Myr::INFO));
+    assert!(marker_listed(Mzn::INFO));
+    assert!(marker_listed(Nad::INFO));
+    assert!(marker_listed(Ngn::INFO));
+    assert!(marker_listed(Nio::INFO));
+    assert!(marker_listed(Nok::INFO));
+    assert!(marker_listed(Npr::INFO));
+    assert!(marker_listed(Nzd::INFO));
+    assert!(marker_listed(Omr::INFO));
+    assert!(marker_listed(Pab::INFO));
+    assert!(marker_listed(Pen::INFO));
+    assert!(marker_listed(Pgk::INFO));
+    assert!(marker_listed(Php::INFO));
+    assert!(marker_listed(Pkr::INFO));
+    assert!(marker_listed(Pln::INFO));
+    assert!(marker_listed(Pyg::INFO));
+    assert!(marker_listed(Qar::INFO));
+    assert!(marker_listed(Ron::INFO));
+    assert!(marker_listed(Rsd::INFO));
+    assert!(marker_listed(Rub::INFO));
+    assert!(marker_listed(Rwf::INFO));
+    assert!(marker_listed(Sar::INFO));
+    assert!(marker_listed(Sbd::INFO));
+    assert!(marker_listed(Scr::INFO));
+    assert!(marker_listed(Sdg::INFO));
+    assert!(marker_listed(Sek::INFO));
+    assert!(marker_listed(Sgd::INFO));
+    assert!(marker_listed(Shp::INFO));
+    assert!(marker_listed(Sle::INFO));
+    assert!(marker_listed(Sos::INFO));
+    assert!(marker_listed(Srd::INFO));
+    assert!(marker_listed(Ssp::INFO));
+    assert!(marker_listed(Stn::INFO));
+    assert!(marker_listed(Svc::INFO));
+    assert!(marker_listed(Syp::INFO));
+    assert!(marker_listed(Szl::INFO));
+    assert!(marker_listed(Thb::INFO));
+    assert!(marker_listed(Tjs::INFO));
+    assert!(marker_listed(Tmt::INFO));
+    assert!(marker_listed(Tnd::INFO));
+    assert!(marker_listed(Top::INFO));
+    assert!(marker_listed(Try::INFO));
+    assert!(marker_listed(Ttd::INFO));
+    assert!(marker_listed(Twd::INFO));
+    assert!(marker_listed(Tzs::INFO));
+    assert!(marker_listed(Uah::INFO));
+    assert!(marker_listed(Ugx::INFO));
+    assert!(marker_listed(Usd::INFO));
+    assert!(marker_listed(Uyu::INFO));
+    assert!(marker_listed(Uzs::INFO));
+    assert!(marker_listed(Ves::INFO));
+    assert!(marker_listed(Vnd::INFO));
+    assert!(marker_listed(Vuv::INFO));
+    assert!(marker_listed(Wst::INFO));
+    assert!(marker_listed(Xaf::INFO));
+    assert!(marker_listed(Xcd::INFO));
+    assert!(marker_listed(Xof::INFO));
+    assert!(marker_listed(Xpf::INFO));
+    assert!(marker_listed(Yer::INFO));
+    assert!(marker_listed(Zar::INFO));
+    assert!(marker_listed(Zmw::INFO));
+    assert!(marker_listed(Zwl::INFO));
 };

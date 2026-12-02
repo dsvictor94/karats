@@ -32,7 +32,7 @@ fn expect_money<T>(result: Result<T, MoneyError>) -> T {
 /// Fixed-scale store. `SCALE` is the number of digits after the major unit,
 /// independent of the currency's scale.
 ///
-/// `SCALE` must be in `0..=[`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)` (15).
+/// `SCALE` must be in `0..=15` ([`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)).
 ///
 /// ```compile_fail
 /// use karats::{Money, define_currency, Fixed};
@@ -841,6 +841,12 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     }
 }
 
+impl<C: StaticCurrency, const SCALE: u8> Default for Money<C, Fixed<i64, SCALE>> {
+    fn default() -> Self {
+        Self::zero()
+    }
+}
+
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// Zero in `C`.
     pub fn zero() -> Self {
@@ -915,6 +921,12 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
+    }
+}
+
+impl<C: StaticCurrency, const SCALE: u8> Default for Money<C, Fixed<i128, SCALE>> {
+    fn default() -> Self {
+        Self::zero()
     }
 }
 
