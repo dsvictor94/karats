@@ -82,6 +82,11 @@ fn currency_lookup_is_case_sensitive() {
     assert_eq!(Currency::find("BHD").unwrap().scale(), 3);
     assert_eq!(Currency::find("NOPE"), Err(MoneyError::InvalidCurrency));
     assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
+    assert_eq!(Currency::find("CLF").unwrap().scale(), 4);
+    assert_eq!(Currency::find("UYI").unwrap().scale(), 0);
+    assert_eq!(Currency::find("ANG"), Err(MoneyError::InvalidCurrency));
+    assert_eq!(Currency::find("BGN"), Err(MoneyError::InvalidCurrency));
+    assert_eq!(Currency::find("ZWL"), Err(MoneyError::InvalidCurrency));
     assert_eq!(Usd::INFO.scale(), 2);
     assert!(core::ptr::eq(usd(1).currency(), Usd::INFO));
     assert_eq!(usd(1_999).to_string(), "USD 19.99");
