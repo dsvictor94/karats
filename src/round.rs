@@ -31,25 +31,28 @@ use crate::error::MoneyError;
 /// define_currency!(Yen, "YEN", 0);
 /// define_currency!(Usd, "USD", 2);
 ///
-/// assert_eq!(Money::<Yen>::parse_amount("1.5", Round::HalfEven).unwrap().raw(), 2);
-/// assert_eq!(Money::<Yen>::parse_amount("2.5", Round::HalfEven).unwrap().raw(), 2);
-/// assert_eq!(Money::<Yen>::parse_amount("2.5", Round::HalfUp).unwrap().raw(), 3);
-/// assert_eq!(Money::<Yen>::parse_amount("-1.5", Round::Down).unwrap().raw(), -1);
-/// assert_eq!(Money::<Yen>::parse_amount("-1.1", Round::Floor).unwrap().raw(), -2);
-/// assert_eq!(Money::<Yen>::parse_amount("-1.1", Round::Ceiling).unwrap().raw(), -1);
-/// assert_eq!(Money::<Yen>::parse_amount("1.1", Round::Up).unwrap().raw(), 2);
+/// # fn main() -> Result<(), MoneyError> {
+/// assert_eq!(Money::<Yen>::parse_amount("1.5", Round::HalfEven)?.raw(), 2);
+/// assert_eq!(Money::<Yen>::parse_amount("2.5", Round::HalfEven)?.raw(), 2);
+/// assert_eq!(Money::<Yen>::parse_amount("2.5", Round::HalfUp)?.raw(), 3);
+/// assert_eq!(Money::<Yen>::parse_amount("-1.5", Round::Down)?.raw(), -1);
+/// assert_eq!(Money::<Yen>::parse_amount("-1.1", Round::Floor)?.raw(), -2);
+/// assert_eq!(Money::<Yen>::parse_amount("-1.1", Round::Ceiling)?.raw(), -1);
+/// assert_eq!(Money::<Yen>::parse_amount("1.1", Round::Up)?.raw(), 2);
 ///
 /// // Scale 2. "1.005" is 100.5 minor units: half-even stays on even 100.
-/// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfEven).unwrap().raw(), 100);
-/// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfUp).unwrap().raw(), 101);
-/// assert_eq!(Money::<Usd>::parse_amount("-1.005", Round::HalfUp).unwrap().raw(), -101);
+/// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfEven)?.raw(), 100);
+/// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfUp)?.raw(), 101);
+/// assert_eq!(Money::<Usd>::parse_amount("-1.005", Round::HalfUp)?.raw(), -101);
 /// // A trailing zero is not a discarded digit. A missing fraction is zeros.
-/// assert_eq!(Money::<Usd>::parse_amount("1.990", Round::Unnecessary).unwrap().raw(), 199);
-/// assert_eq!(Money::<Usd>::parse_amount("1", Round::HalfEven).unwrap().raw(), 100);
+/// assert_eq!(Money::<Usd>::parse_amount("1.990", Round::Unnecessary)?.raw(), 199);
+/// assert_eq!(Money::<Usd>::parse_amount("1", Round::HalfEven)?.raw(), 100);
 /// assert_eq!(
 ///     Money::<Usd>::parse_amount("1.005", Round::Unnecessary),
 ///     Err(MoneyError::Inexact)
 /// );
+/// # Ok(())
+/// # }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Round {

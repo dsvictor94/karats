@@ -24,7 +24,7 @@ pub const MAX_CURRENCY_SCALE: u8 = 15;
 /// assert_eq!(usd.scale(), 2);
 /// assert_eq!(usd.code(), "USD");
 /// ```
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Hash)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord, Hash)]
 pub struct Currency<'a> {
     code: &'a str,
     scale: u8,
@@ -36,7 +36,7 @@ const fn code_char_valid(byte: u8) -> bool {
 
 impl<'a> Currency<'a> {
     /// Codes must be ASCII letters or digits, length `1..=16`. Scales are
-    /// `0..=[`MAX_CURRENCY_SCALE`]`.
+    /// `0..=15` ([`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)).
     ///
     /// # Panics
     ///
@@ -56,6 +56,17 @@ impl<'a> Currency<'a> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidCurrency`] when the code or scale is rejected.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{Currency, MoneyError};
+    ///
+    /// let ok = Currency::try_new("USD", 2)?;
+    /// assert_eq!(ok.code(), "USD");
+    /// assert_eq!(Currency::try_new("USD", 99), Err(MoneyError::InvalidCurrency));
+    /// # Ok::<(), MoneyError>(())
+    /// ```
     pub const fn try_new(code: &'a str, scale: u8) -> Result<Self, MoneyError> {
         if code.is_empty() || code.len() > 16 || scale > MAX_CURRENCY_SCALE || !code.is_ascii() {
             return Err(MoneyError::InvalidCurrency);
@@ -190,11 +201,14 @@ impl Currency<'static> {
     ///
     /// ```
     /// # #[cfg(feature = "iso")] {
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{Currency, StaticCurrency, Usd, MoneyError};
     ///
-    /// assert_eq!(Currency::find("USD").unwrap(), Usd::INFO);
+    /// assert_eq!(*Currency::find("USD")?, *Usd::INFO);
     /// assert_eq!(Currency::find("docusd"), Err(MoneyError::InvalidCurrency));
     /// assert_eq!(Currency::find(""), Err(MoneyError::InvalidCurrency));
+    /// # Ok(())
+    /// # }
     /// # }
     /// ```
     pub fn find(code: &str) -> Result<&'static Currency<'static>, MoneyError> {

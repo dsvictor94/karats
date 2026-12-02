@@ -340,6 +340,16 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Minor<i64>>> {
 
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// Widens to `Minor<i128>`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use karats::{define_currency, Money, Minor};
+    ///
+    /// define_currency!(Usd, "USD", 2);
+    /// let wide: Money<Usd, Minor<i128>> = Money::<Usd>::from_minor(42).to_minor_i128();
+    /// assert_eq!(wide.raw(), 42);
+    /// ```
     #[must_use]
     pub fn to_minor_i128(self) -> Money<C, Minor<i128>> {
         Money::new_raw(self.raw as i128)
@@ -492,6 +502,10 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     /// Builds an amount from a whole number of major units.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the currency scale is out of range for the internal power-of-ten table.
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(currency.scale() as u32).unwrap();
         Self::from_raw(currency, (major as i128) * factor)
@@ -708,6 +722,12 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 }
 
+impl<C: StaticCurrency> Default for Money<C, Minor<i64>> {
+    fn default() -> Self {
+        Self::zero()
+    }
+}
+
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// Zero in `C`.
     pub fn zero() -> Self {
@@ -783,6 +803,12 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 }
 
+impl<C: StaticCurrency> Default for Money<C, Minor<i128>> {
+    fn default() -> Self {
+        Self::zero()
+    }
+}
+
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// Zero in `C`.
     pub fn zero() -> Self {
@@ -833,6 +859,10 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// A legal currency scale (`0..=15`) times an `i64` major always fits in `i128`.
     /// Counts outside `i64` still use [`from_raw`](crate::Money::from_raw); this
     /// method takes an `i64` major, not an `i128` minor count.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the currency scale is out of range for the internal power-of-ten table.
     pub fn from_major(major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(C::INFO.scale() as u32).unwrap();
         Self::new_raw((major as i128) * factor)
