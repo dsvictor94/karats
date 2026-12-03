@@ -11,7 +11,7 @@
 //! Excluded: all fund codes (`IsFund`), precious metals (`XAU`, `XAG`, `XPD`,
 //! `XPT`), special or testing codes (`XDR`, `XTS`, `XXX`, basket codes
 //! `XBA`–`XBD`, `XSU`, `XUA`), and withdrawn codes (`ANG`, `BGN`, `ZWL`). Use
-//! [`define_currency!`](crate::define_currency) and [`set_registry!`](crate::set_registry)
+//! [`define_currency!`](crate::define_currency) and [`set_registry!`](crate::set_registry!)
 //! when an application needs a fund or another omitted code.
 //!
 //! Marker names are the code in type case (`Usd` for `USD`, `Htg` for `HTG`).
