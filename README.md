@@ -69,7 +69,7 @@ The amount string keeps the store's scale, including trailing zeros. Deserializa
 - `src/store/mod.rs` — `ScaleBy<Scl>` and marker `ExactScaleBy<Scl>` for exact `money * scalar` / `*=` (right-hand only); `src/math/dec.rs` holds `Dec` raw scaling. `f64` is not a scalar.
 - `src/currency.rs` — `Currency`, `StaticCurrency`, `define_currency!`, and `Currency::find`. `src/registry.rs` — runtime registry, `set_registry` / `set_registry_unchecked`, and `set_registry!` macros; default `iso::ALL`.
 - `src/guard.rs` — `CurrencyGuard` and `BrandedCurrency`.
-- `src/iso.rs` — ISO 4217 markers, code and scale only. Currencies with no canonical minor unit are omitted.
+- `src/iso.rs` — ISO 4217 List One national/regional markers (156 rows); funds, metals, special codes, and withdrawn codes are omitted (see module docs).
 - `src/store/split.rs` — largest-remainder split and allocate.
 
 Exchange rates (`Rate<A, B>`) are specified in DESIGN.md and are not in this crate yet.

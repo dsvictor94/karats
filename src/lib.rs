@@ -155,7 +155,7 @@
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
-//! | `iso` | yes | ISO 4217 markers in `iso` and default [`iso::ALL`] registry; splice with `set_registry!(..iso::ALL, …)`. |
+//! | `iso` | yes | ISO 4217 List One national/regional markers (156) in `iso` and default [`iso::ALL`] registry; splice with `set_registry!(..iso::ALL, …)`. |
 //! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
 //! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!

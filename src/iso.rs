@@ -4,9 +4,15 @@
 //! [`define_currency!`](crate::define_currency) marker (code and scale only). These
 //! markers form [`ALL`], the default global registry until `set_registry`
 //! installs another table. [`ALL`] is checked at compile time for unique codes.
-//! Currencies with no canonical minor unit (precious metals, funds with an
-//! undefined exponent, and test codes) are omitted. [`Minor`](crate::Minor) is
-//! not given a pretend scale for those.
+//!
+//! Included: every current ISO 4217 **List One** national or regional currency
+//! (entries that are not flagged as funds, and not metals or special codes).
+//!
+//! Excluded: all fund codes (`IsFund`), precious metals (`XAU`, `XAG`, `XPD`,
+//! `XPT`), special or testing codes (`XDR`, `XTS`, `XXX`, basket codes
+//! `XBA`–`XBD`, `XSU`, `XUA`), and withdrawn codes (`ANG`, `BGN`, `ZWL`). Use
+//! [`define_currency!`](crate::define_currency) and [`set_registry!`](crate::set_registry!)
+//! when an application needs a fund or another omitted code.
 //!
 //! Marker names are the code in type case (`Usd` for `USD`, `Htg` for `HTG`).
 //! `Try` is the marker for `TRY` because `try` is a keyword. `All` is the
@@ -35,7 +41,6 @@ define_currency!(
     2
 );
 define_currency!(Amd, "AMD", 2);
-define_currency!(Ang, "ANG", 2);
 define_currency!(Aoa, "AOA", 2);
 define_currency!(Ars, "ARS", 2);
 define_currency!(Aud, "AUD", 2);
@@ -44,7 +49,6 @@ define_currency!(Azn, "AZN", 2);
 define_currency!(Bam, "BAM", 2);
 define_currency!(Bbd, "BBD", 2);
 define_currency!(Bdt, "BDT", 2);
-define_currency!(Bgn, "BGN", 2);
 define_currency!(Bhd, "BHD", 3);
 define_currency!(Bif, "BIF", 0);
 define_currency!(Bmd, "BMD", 2);
@@ -101,6 +105,7 @@ define_currency!(Kes, "KES", 2);
 define_currency!(Kgs, "KGS", 2);
 define_currency!(Khr, "KHR", 2);
 define_currency!(Kmf, "KMF", 0);
+define_currency!(Kpw, "KPW", 2);
 define_currency!(Krw, "KRW", 0);
 define_currency!(Kwd, "KWD", 3);
 define_currency!(Kyd, "KYD", 2);
@@ -178,18 +183,21 @@ define_currency!(Ugx, "UGX", 0);
 define_currency!(Usd, "USD", 2);
 define_currency!(Uyu, "UYU", 2);
 define_currency!(Uzs, "UZS", 2);
+define_currency!(Ved, "VED", 2);
 define_currency!(Ves, "VES", 2);
 define_currency!(Vnd, "VND", 0);
 define_currency!(Vuv, "VUV", 0);
 define_currency!(Wst, "WST", 2);
+define_currency!(Xad, "XAD", 2);
 define_currency!(Xaf, "XAF", 0);
 define_currency!(Xcd, "XCD", 2);
+define_currency!(Xcg, "XCG", 2);
 define_currency!(Xof, "XOF", 0);
 define_currency!(Xpf, "XPF", 0);
 define_currency!(Yer, "YER", 2);
 define_currency!(Zar, "ZAR", 2);
 define_currency!(Zmw, "ZMW", 2);
-define_currency!(Zwl, "ZWL", 2);
+define_currency!(Zwg, "ZWG", 2);
 
 /// All built-in ISO 4217 markers (see module docs). Default registry with `iso`.
 pub const ALL: &[&Currency<'static>] = &[
@@ -197,7 +205,6 @@ pub const ALL: &[&Currency<'static>] = &[
     Afn::INFO,
     All::INFO,
     Amd::INFO,
-    Ang::INFO,
     Aoa::INFO,
     Ars::INFO,
     Aud::INFO,
@@ -206,7 +213,6 @@ pub const ALL: &[&Currency<'static>] = &[
     Bam::INFO,
     Bbd::INFO,
     Bdt::INFO,
-    Bgn::INFO,
     Bhd::INFO,
     Bif::INFO,
     Bmd::INFO,
@@ -263,6 +269,7 @@ pub const ALL: &[&Currency<'static>] = &[
     Kgs::INFO,
     Khr::INFO,
     Kmf::INFO,
+    Kpw::INFO,
     Krw::INFO,
     Kwd::INFO,
     Kyd::INFO,
@@ -335,18 +342,21 @@ pub const ALL: &[&Currency<'static>] = &[
     Usd::INFO,
     Uyu::INFO,
     Uzs::INFO,
+    Ved::INFO,
     Ves::INFO,
     Vnd::INFO,
     Vuv::INFO,
     Wst::INFO,
+    Xad::INFO,
     Xaf::INFO,
     Xcd::INFO,
+    Xcg::INFO,
     Xof::INFO,
     Xpf::INFO,
     Yer::INFO,
     Zar::INFO,
     Zmw::INFO,
-    Zwl::INFO,
+    Zwg::INFO,
 ];
 
 const fn marker_listed(info: &'static Currency<'static>) -> bool {
@@ -364,12 +374,11 @@ const fn marker_listed(info: &'static Currency<'static>) -> bool {
 // Duplicate ISO codes would be a crate bug; checked at compile time.
 const _: () = {
     crate::registry::assert_table_unique(ALL);
-    assert!(ALL.len() == 154);
+    assert!(ALL.len() == 156);
     assert!(marker_listed(Aed::INFO));
     assert!(marker_listed(Afn::INFO));
     assert!(marker_listed(All::INFO));
     assert!(marker_listed(Amd::INFO));
-    assert!(marker_listed(Ang::INFO));
     assert!(marker_listed(Aoa::INFO));
     assert!(marker_listed(Ars::INFO));
     assert!(marker_listed(Aud::INFO));
@@ -378,7 +387,6 @@ const _: () = {
     assert!(marker_listed(Bam::INFO));
     assert!(marker_listed(Bbd::INFO));
     assert!(marker_listed(Bdt::INFO));
-    assert!(marker_listed(Bgn::INFO));
     assert!(marker_listed(Bhd::INFO));
     assert!(marker_listed(Bif::INFO));
     assert!(marker_listed(Bmd::INFO));
@@ -435,6 +443,7 @@ const _: () = {
     assert!(marker_listed(Kgs::INFO));
     assert!(marker_listed(Khr::INFO));
     assert!(marker_listed(Kmf::INFO));
+    assert!(marker_listed(Kpw::INFO));
     assert!(marker_listed(Krw::INFO));
     assert!(marker_listed(Kwd::INFO));
     assert!(marker_listed(Kyd::INFO));
@@ -507,16 +516,19 @@ const _: () = {
     assert!(marker_listed(Usd::INFO));
     assert!(marker_listed(Uyu::INFO));
     assert!(marker_listed(Uzs::INFO));
+    assert!(marker_listed(Ved::INFO));
     assert!(marker_listed(Ves::INFO));
     assert!(marker_listed(Vnd::INFO));
     assert!(marker_listed(Vuv::INFO));
     assert!(marker_listed(Wst::INFO));
+    assert!(marker_listed(Xad::INFO));
     assert!(marker_listed(Xaf::INFO));
     assert!(marker_listed(Xcd::INFO));
+    assert!(marker_listed(Xcg::INFO));
     assert!(marker_listed(Xof::INFO));
     assert!(marker_listed(Xpf::INFO));
     assert!(marker_listed(Yer::INFO));
     assert!(marker_listed(Zar::INFO));
     assert!(marker_listed(Zmw::INFO));
-    assert!(marker_listed(Zwl::INFO));
+    assert!(marker_listed(Zwg::INFO));
 };
