@@ -182,6 +182,12 @@ where
     }
 }
 
+impl<C: StaticCurrency, R: Store> From<Money<C, R>> for AnyMoney<'static, R> {
+    fn from(value: Money<C, R>) -> Self {
+        value.to_any()
+    }
+}
+
 impl<C: CurrencyKind, S> Money<C, S>
 where
     S: Store + CoreArithmetic,
@@ -257,15 +263,15 @@ where
     /// # Examples
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Money, MoneyError};
     ///
     /// define_currency!(Usd, "USD", 2);
     /// let cents = Money::<Usd>::from_minor(-5);
-    /// assert_eq!(cents.checked_rem(Money::<Usd>::from_minor(2)).unwrap().raw(), -1);
+    /// assert_eq!(cents.checked_rem(Money::<Usd>::from_minor(2))?.raw(), -1);
     /// assert_eq!(
     ///     Money::<Usd>::from_minor(i64::MIN)
-    ///         .checked_rem(Money::<Usd>::from_minor(-1))
-    ///         .unwrap()
+    ///         .checked_rem(Money::<Usd>::from_minor(-1))?
     ///         .raw(),
     ///     0
     /// );
@@ -273,6 +279,8 @@ where
     ///     cents.checked_rem(Money::<Usd>::from_minor(0)),
     ///     Err(MoneyError::DivisionByZero)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         S::checked_rem_raw(self.raw, rhs.raw).map(Self::new_raw)
@@ -319,15 +327,18 @@ where
     /// # Examples
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Money, MoneyError, Round};
     ///
     /// define_currency!(Usd, "USD", 2);
     /// let price = Money::<Usd>::from_minor(100);
-    /// assert_eq!(price.checked_mul(3, Round::Unnecessary).unwrap().raw(), 300);
+    /// assert_eq!(price.checked_mul(3, Round::Unnecessary)?.raw(), 300);
     /// assert_eq!(
     ///     Money::<Usd>::from_minor(i64::MAX).checked_mul(2, Round::Down),
     ///     Err(MoneyError::Overflow)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn checked_mul<Scl>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
@@ -353,12 +364,13 @@ where
     /// Half-up moves away from zero.
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Money, MoneyError, Round};
     ///
     /// define_currency!(Usd, "USD", 2);
     /// let cents = Money::<Usd>::from_minor(5);
-    /// assert_eq!(cents.checked_div(2, Round::HalfEven).unwrap().raw(), 2);
-    /// assert_eq!(cents.checked_div(2, Round::HalfUp).unwrap().raw(), 3);
+    /// assert_eq!(cents.checked_div(2, Round::HalfEven)?.raw(), 2);
+    /// assert_eq!(cents.checked_div(2, Round::HalfUp)?.raw(), 3);
     /// assert_eq!(
     ///     cents.checked_div(2, Round::Unnecessary),
     ///     Err(MoneyError::Inexact)
@@ -367,6 +379,8 @@ where
     ///     cents.checked_div(0, Round::Down),
     ///     Err(MoneyError::DivisionByZero)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn checked_div<Scl>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
@@ -401,20 +415,19 @@ where
     /// # Examples
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Money, MoneyError};
     ///
     /// define_currency!(Usd, "USD", 2);
     /// assert_eq!(
     ///     Money::<Usd>::from_minor(5)
-    ///         .split_array::<2>()
-    ///         .unwrap()
+    ///         .split_array::<2>()?
     ///         .map(|part| part.raw()),
     ///     [3, 2]
     /// );
     /// assert_eq!(
     ///     Money::<Usd>::from_minor(-5)
-    ///         .split_array::<2>()
-    ///         .unwrap()
+    ///         .split_array::<2>()?
     ///         .map(|part| part.raw()),
     ///     [-3, -2]
     /// );
@@ -422,6 +435,8 @@ where
     ///     Money::<Usd>::from_minor(1).split_array::<0>(),
     ///     Err(MoneyError::SplitByZero)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
         let mut parts = crate::store::split::SplitParts::<S>::new(self.raw, N)?;
@@ -433,7 +448,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
+    /// Returns [`MoneyError::SplitByZero`] when `out` is empty, and
+    /// [`MoneyError::Overflow`] when a part does not fit.
     ///
     /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
@@ -466,14 +482,15 @@ where
     /// `[2, 3]`: both remainders tie, so the earlier index takes the extra cent.
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Money, MoneyError};
     ///
     /// define_currency!(Usd, "USD", 2);
     /// let cash = Money::<Usd>::from_minor(5);
     /// let mut out = [Money::<Usd>::zero(), Money::<Usd>::zero()];
-    /// cash.allocate_into(&[70, 30], &mut out).unwrap();
+    /// cash.allocate_into(&[70, 30], &mut out)?;
     /// assert_eq!(out.map(|part| part.raw()), [4, 1]);
-    /// cash.allocate_into(&[30, 70], &mut out).unwrap();
+    /// cash.allocate_into(&[30, 70], &mut out)?;
     /// assert_eq!(out.map(|part| part.raw()), [2, 3]);
     ///
     /// let sentinel = Money::<Usd>::from_raw(7);
@@ -487,6 +504,8 @@ where
     ///     cash.allocate_into(&[], &mut []),
     ///     Err(MoneyError::EmptyAllocation)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     #[must_use]
     pub fn allocate_into(self, weights: &[u32], out: &mut [Self]) -> Result<(), MoneyError> {
@@ -508,7 +527,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero, and
+    /// [`MoneyError::Overflow`] when a part does not fit.
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         Ok(crate::store::split::SplitParts::<S>::new(self.raw, n)?
             .map(Self::new_raw)
@@ -549,6 +569,7 @@ where
     /// # Examples
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Money, MoneyError};
     ///
     /// define_currency!(Usd, "USD", 2);
@@ -556,12 +577,14 @@ where
     ///     Money::<Usd>::from_minor(100),
     ///     Money::<Usd>::from_minor(50),
     /// ];
-    /// assert_eq!(Money::try_sum(rows).unwrap().raw(), 150);
-    /// assert_eq!(Money::<Usd>::try_sum(core::iter::empty()).unwrap().raw(), 0);
+    /// assert_eq!(Money::try_sum(rows)?.raw(), 150);
+    /// assert_eq!(Money::<Usd>::try_sum(core::iter::empty())?.raw(), 0);
     /// assert_eq!(
     ///     Money::try_sum([Money::<Usd>::from_minor(i64::MAX), Money::<Usd>::from_minor(1)]),
     ///     Err(MoneyError::Overflow)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     #[must_use]
     pub fn try_sum(iter: impl IntoIterator<Item = Self>) -> Result<Self, MoneyError> {

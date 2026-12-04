@@ -1,9 +1,7 @@
 //! Storage formats. Users do not implement [`Store`].
 //!
-//! [`ScaleBy`] and [`ExactScaleBy`] are sealed. The crate-private traits
-//! `CoreArithmetic` (checked add, sub, neg, rem, signs, and zero) and
-//! `SplitAllocate` (largest-remainder split and allocate) are sealed too.
-//! Inherent methods on [`Money`](crate::Money), [`AnyMoney`](crate::AnyMoney),
+//! [`ScaleBy`], [`ExactScaleBy`], [`CoreArithmetic`], and [`SplitAllocate`] are
+//! sealed. Inherent methods on [`Money`](crate::Money), [`AnyMoney`](crate::AnyMoney),
 //! and [`CurrencyGuard`](crate::CurrencyGuard) are the public surface.
 
 pub(crate) mod fixed;
@@ -34,16 +32,26 @@ use crate::round::Round;
 /// Sealed. Implemented for [`Minor<i64>`](crate::Minor), [`Minor<i128>`](crate::Minor),
 /// [`Fixed<i64, SCALE>`](crate::Fixed), [`Fixed<i128, SCALE>`](crate::Fixed), and,
 /// with the `decimal` feature, `Dec`. Not implemented downstream.
-pub(crate) trait CoreArithmetic: Store {
+pub trait CoreArithmetic: Store + sealed::Sealed {
+    #[doc(hidden)]
     fn zero_raw() -> Self::Raw;
+    #[doc(hidden)]
     fn checked_add_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Self::Raw, MoneyError>;
+    #[doc(hidden)]
     fn checked_sub_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Self::Raw, MoneyError>;
+    #[doc(hidden)]
     fn checked_neg_raw(raw: Self::Raw) -> Result<Self::Raw, MoneyError>;
+    #[doc(hidden)]
     fn checked_rem_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Self::Raw, MoneyError>;
+    #[doc(hidden)]
     fn is_zero_raw(raw: Self::Raw) -> bool;
+    #[doc(hidden)]
     fn is_positive_raw(raw: Self::Raw) -> bool;
+    #[doc(hidden)]
     fn is_negative_raw(raw: Self::Raw) -> bool;
+    #[doc(hidden)]
     fn signum_raw(raw: Self::Raw) -> i8;
+    #[doc(hidden)]
     fn checked_abs_raw(raw: Self::Raw) -> Result<Self::Raw, MoneyError>;
 }
 
@@ -52,7 +60,7 @@ pub(crate) trait CoreArithmetic: Store {
 /// Sealed. Implemented for [`Minor`](crate::Minor) and [`Fixed`](crate::Fixed),
 /// both `i64` and `i128`. Not implemented for `Dec`: round onto an
 /// integer store first, then split. Not implemented downstream.
-pub(crate) trait SplitAllocate: CoreArithmetic {
+pub trait SplitAllocate: CoreArithmetic {
     /// Computes truncating `(raw * num) / den` (toward zero) and the non-negative
     /// remainder magnitude `(|raw| * num) % den` (strictly less than `den`).
     fn mul_div_rem(raw: Self::Raw, num: u32, den: u128) -> Result<(Self::Raw, u128), MoneyError>;

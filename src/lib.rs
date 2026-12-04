@@ -11,7 +11,7 @@
 //! For `wasm32-unknown-unknown`, depend with `default-features = false` if you want
 //! a minimal build; default features include `std` and `iso`. Call `set_registry`
 //! or `set_registry!` once before any [`Currency::find`], or use the default
-//! [`iso::ALL`] after the first lookup locks it in.
+//! `iso::ALL` (with the `iso` feature) after the first lookup locks it in.
 //!
 //! # Quick start
 //!
@@ -81,7 +81,7 @@
 //! [`define_currency`] builds a zero-sized [`StaticCurrency`] and checks the code
 //! and scale at compile time. Add markers with `set_registry!` or `set_registry`
 //! (call `set_registry!` before the first lookup to replace the default
-//! [`iso::ALL`] table when `iso` is enabled).
+//! `iso::ALL` table when `iso` is enabled).
 //!
 //! ```
 //! use karats::{define_currency, StaticCurrency};
@@ -94,7 +94,7 @@
 //! Lookup is case-sensitive. Install paths reject duplicate codes. Scales are
 //! `0..=`[`MAX_CURRENCY_SCALE`] (15).
 //!
-//! The `iso` feature (on by default) supplies [`iso::ALL`] as the
+//! The `iso` feature (on by default) supplies `iso::ALL` as the
 //! default registry until `set_registry` installs a custom table.
 //!
 //! # Rounding
@@ -155,7 +155,7 @@
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
-//! | `iso` | yes | ISO 4217 List One national/regional markers (156) in `iso` and default [`iso::ALL`] registry; splice with `set_registry!(..iso::ALL, …)`. |
+//! | `iso` | yes | ISO 4217 List One national/regional markers (156) in `iso` and default `iso::ALL` registry; splice with `set_registry!(..iso::ALL, …)`. |
 //! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
 //! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
@@ -257,6 +257,7 @@ pub mod __private {
     pub const PLACEHOLDER: &Currency<'static> = &PLACEHOLDER_STORAGE;
 
     /// Const-equality for ASCII registry tables (`assert_table_unique`, macros).
+    #[must_use]
     pub const fn const_eq_str(a: &str, b: &str) -> bool {
         if a.len() != b.len() {
             return false;
@@ -316,7 +317,7 @@ pub use money::Money;
 pub use registry::set_registry;
 pub use registry::set_registry_unchecked;
 pub use round::Round;
-pub use store::{ExactScaleBy, Fixed, Minor, ScaleBy, Store};
+pub use store::{CoreArithmetic, ExactScaleBy, Fixed, Minor, ScaleBy, SplitAllocate, Store};
 
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]

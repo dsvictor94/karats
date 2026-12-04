@@ -87,6 +87,14 @@ impl<'a, R: Store> AnyMoney<'a, R> {
     }
 }
 
+impl<C: StaticCurrency, R: Store> TryFrom<AnyMoney<'_, R>> for Money<C, R> {
+    type Error = MoneyError;
+
+    fn try_from(value: AnyMoney<'_, R>) -> Result<Self, MoneyError> {
+        value.try_into_static()
+    }
+}
+
 impl<R> PartialEq for AnyMoney<'_, R>
 where
     R: Store,
@@ -286,7 +294,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
+    /// Returns [`MoneyError::SplitByZero`] when `N` is zero, and
+    /// [`MoneyError::Overflow`] when a part does not fit.
     ///
     /// # Panics
     ///
@@ -304,7 +313,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
+    /// Returns [`MoneyError::SplitByZero`] when `out` is empty, and
+    /// [`MoneyError::Overflow`] when a part does not fit.
     ///
     /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
@@ -350,7 +360,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero, and
+    /// [`MoneyError::Overflow`] when a part does not fit.
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(crate::store::split::SplitParts::<S>::new(self.raw, n)?

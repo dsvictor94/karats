@@ -249,6 +249,7 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// Zero in `currency`.
+    #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
@@ -258,6 +259,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// # Panics
     ///
     /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    #[must_use]
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         let raw = expect_money(crate::math::rescale::rescale_i64(
             minor,
@@ -273,6 +275,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// # Panics
     ///
     /// Panics when `major * 10^SCALE` does not fit.
+    #[must_use]
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let Some(factor) = crate::math::pow10::pow10_i64(u32::from(SCALE)) else {
             if major == 0 {
@@ -343,6 +346,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -523,6 +527,7 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// Zero in `currency`.
+    #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
@@ -532,6 +537,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// # Panics
     ///
     /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    #[must_use]
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         let raw = expect_money(crate::math::rescale::rescale_i64_to_i128(
             minor,
@@ -547,6 +553,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// # Panics
     ///
     /// Panics when `major * 10^SCALE` does not fit.
+    #[must_use]
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let Some(factor) = crate::math::pow10::pow10_i128(u32::from(SCALE)) else {
             if major == 0 {
@@ -617,6 +624,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -803,16 +811,19 @@ impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// even quotient. Half-up moves away from zero.
     ///
     /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
     /// use karats::{define_currency, Fixed, Money, MoneyError, Round};
     ///
     /// define_currency!(Usd, "USD", 2);
     /// let half = Money::<Usd, Fixed<i64, 3>>::from_raw(5);
-    /// assert_eq!(half.rescale::<2>(Round::HalfEven).unwrap().raw(), 0);
-    /// assert_eq!(half.rescale::<2>(Round::HalfUp).unwrap().raw(), 1);
+    /// assert_eq!(half.rescale::<2>(Round::HalfEven)?.raw(), 0);
+    /// assert_eq!(half.rescale::<2>(Round::HalfUp)?.raw(), 1);
     /// assert_eq!(
     ///     half.rescale::<2>(Round::Unnecessary),
     ///     Err(MoneyError::Inexact)
     /// );
+    /// # Ok(())
+    /// # }
     /// ```
     pub fn rescale<const TO: u8>(
         self,
@@ -849,6 +860,7 @@ impl<C: StaticCurrency, const SCALE: u8> Default for Money<C, Fixed<i64, SCALE>>
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// Zero in `C`.
+    #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
@@ -858,6 +870,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// # Panics
     ///
     /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    #[must_use]
     pub fn from_minor(minor: i64) -> Self {
         let raw = expect_money(crate::math::rescale::rescale_i64(
             minor,
@@ -873,6 +886,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// # Panics
     ///
     /// Panics when `major * 10^SCALE` does not fit.
+    #[must_use]
     pub fn from_major(major: i64) -> Self {
         let Some(factor) = crate::math::pow10::pow10_i64(u32::from(SCALE)) else {
             if major == 0 {
@@ -919,6 +933,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -932,6 +947,7 @@ impl<C: StaticCurrency, const SCALE: u8> Default for Money<C, Fixed<i128, SCALE>
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// Zero in `C`.
+    #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
@@ -941,6 +957,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// # Panics
     ///
     /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    #[must_use]
     pub fn from_minor(minor: i64) -> Self {
         let raw = expect_money(crate::math::rescale::rescale_i64_to_i128(
             minor,
@@ -956,6 +973,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// # Panics
     ///
     /// Panics when `major * 10^SCALE` does not fit.
+    #[must_use]
     pub fn from_major(major: i64) -> Self {
         let Some(factor) = crate::math::pow10::pow10_i128(u32::from(SCALE)) else {
             if major == 0 {
@@ -1002,6 +1020,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     }
 
     /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }

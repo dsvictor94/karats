@@ -55,6 +55,8 @@ use crate::error::MoneyError;
 /// # }
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "PascalCase"))]
 pub enum Round {
     /// Nearest value. Ties go to the even integer (IEEE 754 roundTiesToEven).
     HalfEven,
