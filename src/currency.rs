@@ -266,14 +266,27 @@ impl<T: StaticCurrency> sealed::Sealed for T {}
 
 impl<T: StaticCurrency> CurrencyKind for T {}
 
-#[cfg_attr(
-    feature = "iso",
-    doc = "Defines a static currency marker.\n\nPublish markers for runtime lookup with `set_registry` (see [`crate::iso::ALL`] for the built-in ISO table). A scale above [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII letters or digits fails to compile.\n\n```\nuse karats::{define_currency, StaticCurrency};\n\ndefine_currency!(ExampleAud, \"XAU2\", 2);\nassert_eq!(<ExampleAud as StaticCurrency>::INFO.scale(), 2);\nassert_eq!(ExampleAud::INFO.code(), \"XAU2\");\n```\n\n```compile_fail\nuse karats::define_currency;\ndefine_currency!(Bad, \"BAD\", 16);\n```"
-)]
-#[cfg_attr(
-    not(feature = "iso"),
-    doc = "Defines a static currency marker.\n\nPublish markers with `set_registry` or `set_registry!`. With the `iso` feature, the built-in table is `iso::ALL`. A scale above [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII letters or digits fails to compile.\n\n```\nuse karats::{define_currency, StaticCurrency};\n\ndefine_currency!(ExampleAud, \"XAU2\", 2);\nassert_eq!(<ExampleAud as StaticCurrency>::INFO.scale(), 2);\nassert_eq!(ExampleAud::INFO.code(), \"XAU2\");\n```\n\n```compile_fail\nuse karats::define_currency;\ndefine_currency!(Bad, \"BAD\", 16);\n```"
-)]
+/// Defines a static currency marker.
+///
+/// Register markers for runtime lookup with [`set_registry!`](crate::set_registry!). With the `iso`
+/// feature (on by default), the registry starts as the built-in ISO 4217 table `iso::ALL`, and you
+/// can splice it in with `set_registry!(..iso::ALL, MyCoin)`.
+///
+/// A scale above [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII letters
+/// or digits fails to compile.
+///
+/// ```
+/// use karats::{define_currency, StaticCurrency};
+///
+/// define_currency!(ExampleAud, "XAU2", 2);
+/// assert_eq!(<ExampleAud as StaticCurrency>::INFO.scale(), 2);
+/// assert_eq!(ExampleAud::INFO.code(), "XAU2");
+/// ```
+///
+/// ```compile_fail
+/// use karats::define_currency;
+/// define_currency!(Bad, "BAD", 16);
+/// ```
 #[macro_export]
 macro_rules! define_currency {
     ($(#[$attr:meta])* $name:ident, $code:literal, $scale:expr) => {
