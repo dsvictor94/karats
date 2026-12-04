@@ -672,6 +672,13 @@ fn serde_preserves_scale_and_does_not_round() {
     let direct: AnyMoney<'static, Minor<i64>> =
         serde_json::from_str::<AnyMoney<'static, Minor<i64>>>(&text).unwrap();
     assert_eq!(direct, any);
+
+    let round = Round::HalfEven;
+    assert_eq!(serde_json::to_string(&round).unwrap(), "\"HalfEven\"");
+    assert_eq!(
+        serde_json::from_str::<Round>("\"HalfUp\"").unwrap(),
+        Round::HalfUp
+    );
 }
 
 #[cfg(feature = "decimal")]

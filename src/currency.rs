@@ -44,6 +44,7 @@ impl<'a> Currency<'a> {
     /// Invalid literals in [`define_currency!`](crate::define_currency) fail at compile time.
     /// Prefer [`Self::find`] for runtime lookup of a registered code (returns
     /// [`MoneyError::InvalidCurrency`] instead of panicking).
+    #[must_use]
     pub const fn new(code: &'a str, scale: u8) -> Self {
         match Self::try_new(code, scale) {
             Ok(currency) => currency,
@@ -83,11 +84,13 @@ impl<'a> Currency<'a> {
     }
 
     /// Alphabetic code, borrowed from the input that built this value.
+    #[must_use]
     pub const fn code(self) -> &'a str {
         self.code
     }
 
     /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
+    #[must_use]
     pub const fn scale(self) -> u8 {
         self.scale
     }
@@ -265,10 +268,12 @@ impl<T: StaticCurrency> CurrencyKind for T {}
 
 /// Defines a static currency marker.
 ///
-/// Publish markers for runtime lookup with `set_registry`
-/// (see [`crate::iso::ALL`] for the built-in ISO table). A scale above
-/// [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII
-/// letters or digits fails to compile.
+/// Register markers for runtime lookup with [`set_registry!`](crate::set_registry!). With the `iso`
+/// feature (on by default), the registry starts as the built-in ISO 4217 table `iso::ALL`, and you
+/// can splice it in with `set_registry!(..iso::ALL, MyCoin)`.
+///
+/// A scale above [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII letters
+/// or digits fails to compile.
 ///
 /// ```
 /// use karats::{define_currency, StaticCurrency};

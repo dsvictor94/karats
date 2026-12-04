@@ -1,6 +1,7 @@
 //! Runtime currency registry: lookup table for [`Currency::find`](crate::Currency::find).
 //!
-//! The slot starts as [`DEFAULT`](crate::iso::ALL) (or empty without `iso`). On targets
+//! The slot starts as the default `iso::ALL` table when the `iso` feature is enabled,
+//! or empty otherwise. On targets
 //! with pointer atomics, the **first lookup** locks that default in place
 //! (`UNSET`→`READY` without replacing the table). Call `set_registry` once, before any
 //! lookup, to install a custom table instead.
@@ -150,6 +151,8 @@ pub(crate) fn table() -> Table {
 /// assert_eq!(Currency::find("USD")?.code(), "USD");
 /// # Ok(())
 /// # }
+/// # #[cfg(not(feature = "iso"))]
+/// # fn main() {}
 /// ```
 #[cfg(target_has_atomic = "ptr")]
 #[cfg_attr(docsrs, doc(cfg(target_has_atomic = "ptr")))]

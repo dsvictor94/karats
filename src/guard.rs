@@ -59,13 +59,14 @@ impl CurrencyKind for BrandedCurrency<'_> {}
 /// # Examples
 ///
 /// ```
+/// # fn main() -> Result<(), karats::MoneyError> {
 /// use karats::{Currency, CurrencyGuard, MoneyError, Round};
 ///
 /// let usd = Currency::new("USD", 2);
 /// karats::generativity::make_guard!(g);
 /// let guard = CurrencyGuard::bind(g, usd);
-/// let price = guard.parse("USD 19.99", Round::Unnecessary).unwrap();
-/// let total = price.checked_add(guard.from_minor(50)).unwrap();
+/// let price = guard.parse("USD 19.99", Round::Unnecessary)?;
+/// let total = price.checked_add(guard.from_minor(50))?;
 /// assert_eq!(total.raw(), 2_049);
 /// assert_eq!(guard.to_any(total).to_string(), "USD 20.49");
 ///
@@ -75,6 +76,8 @@ impl CurrencyKind for BrandedCurrency<'_> {}
 ///     guard.try_adopt(&eur, eur.from_minor(1)),
 ///     Err(MoneyError::CurrencyMismatch)
 /// ));
+/// # Ok(())
+/// # }
 /// ```
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CurrencyGuard<'id, 'a, R: Store = Minor<i64>> {
@@ -95,6 +98,7 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
     }
 
     /// Returns the currency description carried by this value.
+    #[must_use]
     pub fn currency(&self) -> Currency<'a> {
         let _ = &self.id;
         self.currency
@@ -179,6 +183,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
     ///
     /// Only [`generativity::Guard::new`](generativity::Guard::new) forges a
     /// brand without the guarantees of [`generativity::make_guard!`].
+    #[must_use]
     pub fn bind(guard: generativity::Guard<'id>, currency: Currency<'a>) -> Self {
         Self {
             id: guard.into(),
@@ -194,6 +199,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     /// # Panics
     ///
     /// Panics when major units do not fit in minor units.
+    #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i64>> {
         self.from_raw(
             self.currency
@@ -203,6 +209,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     }
 
     /// Minor units at this currency's scale.
+    #[must_use]
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i64>> {
         self.from_raw(minor)
     }
@@ -323,12 +330,14 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// # Panics
     ///
     /// Panics when the currency scale is out of range for the internal power-of-ten table.
+    #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let factor = crate::math::pow10::pow10_i128(self.currency.scale() as u32).unwrap();
         self.from_raw((major as i128) * factor)
     }
 
     /// Minor units at this currency's scale (sign-extended to `i128`).
+    #[must_use]
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         self.from_raw(i128::from(minor))
     }
@@ -458,6 +467,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     /// # Panics
     ///
     /// Panics when the scaled major does not fit in the store.
+    #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
         let Some(factor) = crate::math::pow10::pow10_i64(u32::from(SCALE)) else {
             if major == 0 {
@@ -474,6 +484,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     /// # Panics
     ///
     /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    #[must_use]
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Fixed<i64, SCALE>> {
         let wide = match crate::math::rescale::rescale_i64(
             minor,
@@ -614,6 +625,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// # Panics
     ///
     /// Panics when the scaled major does not fit in the store.
+    #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
         let Some(factor) = crate::math::pow10::pow10_i128(u32::from(SCALE)) else {
             if major == 0 {
@@ -632,6 +644,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// # Panics
     ///
     /// Panics when the minor count does not fit at this fixed scale or is not exact.
+    #[must_use]
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
         let raw = match crate::math::rescale::rescale_i64_to_i128(
             minor,

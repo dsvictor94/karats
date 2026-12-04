@@ -239,11 +239,13 @@ impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Minor<i64>>> {
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Zero in `currency`.
+    #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
 
     /// Builds an amount from an `i64` minor-unit count.
+    #[must_use]
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor)
     }
@@ -253,6 +255,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// # Panics
     ///
     /// Panics when the scaled major does not fit in `i64` (same as [`Money::from_major`]).
+    #[must_use]
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         match currency.major_to_minor(major) {
             Some(minor) => Self::from_raw(currency, minor),
@@ -316,6 +319,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     }
 
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -354,7 +358,23 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     pub fn to_minor_i128(self) -> Money<C, Minor<i128>> {
         Money::new_raw(self.raw as i128)
     }
+}
 
+impl<C: StaticCurrency> From<Money<C, Minor<i64>>> for Money<C, Minor<i128>> {
+    fn from(value: Money<C, Minor<i64>>) -> Self {
+        value.to_minor_i128()
+    }
+}
+
+impl<C: StaticCurrency> TryFrom<Money<C, Minor<i128>>> for Money<C, Minor<i64>> {
+    type Error = MoneyError;
+
+    fn try_from(value: Money<C, Minor<i128>>) -> Result<Self, Self::Error> {
+        value.to_minor_i64()
+    }
+}
+
+impl<C: StaticCurrency> Money<C, Minor<i64>> {
     #[must_use]
     /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
     ///
@@ -416,10 +436,27 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Widens to [`Minor<i128>`](crate::Minor).
+    #[must_use]
     pub fn to_minor_i128(self) -> AnyMoney<'a, Minor<i128>> {
         AnyMoney::from_raw(self.currency, i128::from(self.raw))
     }
+}
 
+impl<'a> From<AnyMoney<'a, Minor<i64>>> for AnyMoney<'a, Minor<i128>> {
+    fn from(value: AnyMoney<'a, Minor<i64>>) -> Self {
+        value.to_minor_i128()
+    }
+}
+
+impl<'a> TryFrom<AnyMoney<'a, Minor<i128>>> for AnyMoney<'a, Minor<i64>> {
+    type Error = MoneyError;
+
+    fn try_from(value: AnyMoney<'a, Minor<i128>>) -> Result<Self, Self::Error> {
+        value.to_minor_i64()
+    }
+}
+
+impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Converts this amount into [`Fixed<i64, SCALE>`](crate::Fixed).
     ///
     /// # Errors
@@ -492,11 +529,13 @@ impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Minor<i128>>> {
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
     /// Zero in `currency`.
+    #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
 
     /// Builds an amount from an `i64` minor-unit count.
+    #[must_use]
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor as i128)
     }
@@ -506,6 +545,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// # Panics
     ///
     /// Panics when the currency scale is out of range for the internal power-of-ten table.
+    #[must_use]
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(currency.scale() as u32).unwrap();
         Self::from_raw(currency, (major as i128) * factor)
@@ -567,6 +607,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -640,9 +681,6 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     /// Converts this amount into [`Dec`](crate::Dec). Requires the `decimal` feature.
     ///
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the conversion does not fit or is inexact for the given [`Round`].
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the value does not fit,
@@ -730,10 +768,12 @@ impl<C: StaticCurrency> Default for Money<C, Minor<i64>> {
 
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// Zero in `C`.
+    #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
     /// Builds an amount from an `i64` minor-unit count.
+    #[must_use]
     pub fn from_minor(minor: i64) -> Self {
         Self::new_raw(minor)
     }
@@ -769,6 +809,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     }
 
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -795,6 +836,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// define_currency!(Usd, "USD", 2);
     /// let _ = Money::<Usd>::from_major(i64::MAX);
     /// ```
+    #[must_use]
     pub fn from_major(major: i64) -> Self {
         match C::INFO.major_to_minor(major) {
             Some(minor) => Self::from_minor(minor),
@@ -811,10 +853,12 @@ impl<C: StaticCurrency> Default for Money<C, Minor<i128>> {
 
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// Zero in `C`.
+    #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
     /// Builds an amount from an `i64` minor-unit count.
+    #[must_use]
     pub fn from_minor(minor: i64) -> Self {
         Self::new_raw(minor as i128)
     }
@@ -850,6 +894,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     }
 
     /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -863,6 +908,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// # Panics
     ///
     /// Panics when the currency scale is out of range for the internal power-of-ten table.
+    #[must_use]
     pub fn from_major(major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(C::INFO.scale() as u32).unwrap();
         Self::new_raw((major as i128) * factor)
