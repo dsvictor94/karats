@@ -7,7 +7,7 @@
 
 use crate::error::MoneyError;
 
-/// How to turn an exact rational into an integer.
+/// Rounding mode for turning an exact rational into an integer.
 ///
 /// Passed into the operation that needs it. Not stored on the amount, and not
 /// a type parameter. The ten variants are the closed set. Names follow

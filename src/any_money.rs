@@ -35,7 +35,7 @@ pub struct AnyMoney<'a, R: Store = Minor<i64>> {
 }
 
 impl<'a, R: Store> AnyMoney<'a, R> {
-    /// Builds a value from the store's raw representation.
+    /// Creates a value from the store's raw representation.
     ///
     /// # Examples
     ///
@@ -211,12 +211,13 @@ where
             raw,
         })
     }
-    /// Multiplies by `scalar`, rounding with `round` when the product is not exact.
+    /// Multiplies by `scalar`, using the rounding mode when the product is not exact.
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] or [`MoneyError::Inexact`] when the product
-    /// does not fit or is not exact for the given [`Round`].
+    /// Returns [`MoneyError::Overflow`] when the product does not fit, and
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
+    /// digit would be discarded.
     pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
@@ -226,13 +227,13 @@ where
             raw,
         })
     }
-    /// Divides by `scalar`, rounding the quotient with `round`.
+    /// Divides by `scalar`, rounding the quotient with the rounding mode.
     ///
     /// # Errors
     ///
     /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
-    /// [`MoneyError::Inexact`] when the quotient is not exact for the given [`Round`],
-    /// and [`MoneyError::Overflow`] when the result does not fit.
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
+    /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,

@@ -21,7 +21,7 @@ use crate::text::{self as format, display_amount_scaled};
 use crate::any_money::AnyMoney;
 use crate::money::Money;
 use crate::round::Round;
-/// Minor-unit store. `I` is `i64` or `i128`.
+/// Stores a minor-unit count. `I` is `i64` or `i128`.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct Minor<I> {
     _i: PhantomData<fn() -> I>,
@@ -238,19 +238,19 @@ impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Minor<i64>>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
-    /// Zero in `currency`.
+    /// Creates a zero amount in `currency`.
     #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
 
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     #[must_use]
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -270,7 +270,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -306,7 +306,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(
@@ -318,7 +318,7 @@ impl<'a> AnyMoney<'a, Minor<i64>> {
         Ok(Self::from_raw(currency, minor))
     }
 
-    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -343,7 +343,7 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Minor<i64>>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
-    /// Widens to `Minor<i128>`.
+    /// Widens this amount to [`Minor<i128>`](crate::Minor).
     ///
     /// # Examples
     ///
@@ -435,7 +435,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i64>> {
-    /// Widens to [`Minor<i128>`](crate::Minor).
+    /// Widens this amount to [`Minor<i128>`](crate::Minor).
     #[must_use]
     pub fn to_minor_i128(self) -> AnyMoney<'a, Minor<i128>> {
         AnyMoney::from_raw(self.currency, i128::from(self.raw))
@@ -528,19 +528,19 @@ impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Minor<i128>>> {
 }
 
 impl<'a> AnyMoney<'a, Minor<i128>> {
-    /// Zero in `currency`.
+    /// Creates a zero amount in `currency`.
     #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
 
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     #[must_use]
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         Self::from_raw(currency, minor as i128)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -558,7 +558,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -594,7 +594,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(
@@ -606,7 +606,7 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
         Ok(Self::from_raw(currency, minor))
     }
 
-    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -767,12 +767,12 @@ impl<C: StaticCurrency> Default for Money<C, Minor<i64>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i64>> {
-    /// Zero in `C`.
+    /// Creates a zero amount for `C`.
     #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     #[must_use]
     pub fn from_minor(minor: i64) -> Self {
         Self::new_raw(minor)
@@ -785,7 +785,7 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
@@ -801,20 +801,20 @@ impl<C: StaticCurrency> Money<C, Minor<i64>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
         C::INFO.parse(amount, round).map(Self::from_minor)
     }
 
-    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// `from_major(1)` for a scale-2 currency is `100` minor units.
     ///
@@ -852,12 +852,12 @@ impl<C: StaticCurrency> Default for Money<C, Minor<i128>> {
 }
 
 impl<C: StaticCurrency> Money<C, Minor<i128>> {
-    /// Zero in `C`.
+    /// Creates a zero amount for `C`.
     #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     #[must_use]
     pub fn from_minor(minor: i64) -> Self {
         Self::new_raw(minor as i128)
@@ -870,7 +870,7 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
@@ -886,20 +886,20 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
         crate::text::parse_i128(amount, u32::from(C::INFO.scale()), round).map(Self::new_raw)
     }
 
-    /// Amount-only text at the currency's minor scale (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
 
-    /// Builds an amount from a whole number of major units, as an `i128` minor count.
+    /// Creates an amount from a whole number of major units, as an `i128` minor count.
     ///
     /// A legal currency scale (`0..=15`) times an `i64` major always fits in `i128`.
     /// Counts outside `i64` still use [`from_raw`](crate::Money::from_raw); this

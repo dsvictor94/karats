@@ -302,7 +302,7 @@ pub mod generativity {
     /// Produce one with [`make_guard`].
     /// `Guard::new` forges a brand outside that macro and is not the supported path.
     pub use ::generativity::Guard;
-    /// Safe way to mint a unique [`Guard`] for
+    /// Mints a unique [`Guard`] for
     /// [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).
     pub use ::generativity::make_guard;
 }

@@ -97,10 +97,10 @@ pub trait Store: Copy + sealed::Sealed {
 /// [`Money::checked_div`](crate::Money::checked_div). The raw methods exist so
 /// those inherent methods can share one name.
 pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
-    /// `raw * scalar`, rounded with `round` when the product is not exact.
+    /// `raw * scalar`, rounded with the rounding mode when the product is not exact.
     #[doc(hidden)]
     fn checked_mul_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
-    /// `raw / scalar`, rounded with `round`.
+    /// `raw / scalar`, rounded with the rounding mode.
     #[doc(hidden)]
     fn checked_div_raw(raw: Self::Raw, scalar: Scl, round: Round) -> Result<Self::Raw, MoneyError>;
 }

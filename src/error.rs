@@ -7,7 +7,7 @@ use core::fmt;
 
 /// A recoverable money operation failed.
 ///
-/// [`Copy`](Copy), and it does not embed a currency code. Operators panic
+/// Is [`Copy`](Copy) and does not embed a currency code. Operators panic
 /// instead of returning [`Overflow`](Self::Overflow). The set of variants is
 /// [`non_exhaustive`](https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute).
 /// Match with a wildcard.
