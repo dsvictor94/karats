@@ -29,8 +29,8 @@ fn expect_money<T>(result: Result<T, MoneyError>) -> T {
     }
 }
 
-/// Fixed-scale store. `SCALE` is the number of digits after the major unit,
-/// independent of the currency's scale.
+/// Stores a scaled integer at `SCALE` minor-unit decimal places,
+/// independent of the currency scale.
 ///
 /// `SCALE` must be in `0..=15` ([`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)).
 ///
@@ -248,13 +248,13 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
-    /// Zero in `currency`.
+    /// Creates a zero amount in `currency`.
     #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
 
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     ///
     /// # Panics
     ///
@@ -270,7 +270,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
         Self::from_raw(currency, raw)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -296,7 +296,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -332,7 +332,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(
@@ -345,7 +345,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i64, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
-    /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -526,13 +526,13 @@ impl<C: StaticCurrency, const SCALE: u8> fmt::Display
 }
 
 impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
-    /// Zero in `currency`.
+    /// Creates a zero amount in `currency`.
     #[must_use]
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, 0)
     }
 
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     ///
     /// # Panics
     ///
@@ -548,7 +548,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
         Self::from_raw(currency, raw)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -574,7 +574,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -610,7 +610,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(
@@ -623,7 +623,7 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
             .map(|raw| Self::from_raw(currency, raw))
     }
 
-    /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -795,13 +795,13 @@ impl<'a, const SRC: u8> AnyMoney<'a, Fixed<i128, SRC>> {
 impl<C: CurrencyKind, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// Changes the fixed scale, keeping the `i64` width.
     ///
-    /// Widening that only appends zeros is exact. Narrowing uses `round`.
+    /// Widening that only appends zeros is exact. Narrowing uses the rounding mode.
     /// [`Round::Unnecessary`](crate::Round::Unnecessary) fails when a nonzero digit
     /// would be discarded. Brands use this method too (`C: CurrencyKind`).
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and
+    /// Returns [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and
     /// the scale change is not exact, and [`MoneyError::Overflow`] when the
     /// result does not fit in `i64`.
     ///
@@ -859,13 +859,13 @@ impl<C: StaticCurrency, const SCALE: u8> Default for Money<C, Fixed<i64, SCALE>>
 }
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
-    /// Zero in `C`.
+    /// Creates a zero amount for `C`.
     #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
 
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     ///
     /// # Panics
     ///
@@ -881,7 +881,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
         Self::new_raw(raw)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -907,7 +907,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
@@ -923,7 +923,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
@@ -932,7 +932,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i64, SCALE>> {
             .map(Self::new_raw)
     }
 
-    /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
@@ -946,13 +946,13 @@ impl<C: StaticCurrency, const SCALE: u8> Default for Money<C, Fixed<i128, SCALE>
 }
 
 impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
-    /// Zero in `C`.
+    /// Creates a zero amount for `C`.
     #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(0)
     }
 
-    /// Builds an amount from an `i64` minor-unit count.
+    /// Creates an amount from an `i64` minor-unit count.
     ///
     /// # Panics
     ///
@@ -968,7 +968,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
         Self::new_raw(raw)
     }
 
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -994,7 +994,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
@@ -1010,7 +1010,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub fn parse_amount(amount: &str, round: Round) -> Result<Self, MoneyError> {
@@ -1019,7 +1019,7 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
             .map(Self::new_raw)
     }
 
-    /// Amount-only text at fixed scale `SCALE` (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     #[must_use]
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)

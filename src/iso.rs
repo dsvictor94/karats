@@ -2,8 +2,8 @@
 //!
 //! Enabled with the `iso` feature (on by default). Each row is a zero-sized
 //! [`define_currency!`](crate::define_currency) marker (code and scale only). These
-//! markers form [`ALL`], the default global registry until `set_registry`
-//! installs another table. [`ALL`] is checked at compile time for unique codes.
+//! markers form `ALL`, the default global registry until `set_registry`
+//! installs another table. `ALL` is checked at compile time for unique codes.
 //!
 //! Included: every current ISO 4217 **List One** national or regional currency
 //! (entries that are not flagged as funds, and not metals or special codes).

@@ -1,6 +1,5 @@
 //! Bind one runtime [`Currency`] to a unique generativity brand.
 #![allow(private_bounds)]
-//!
 //! Amounts minted by the guard are [`Money<BrandedCurrency<'id>, _>`](crate::Money).
 //! The brand is the lifetime. The amount is still only the raw value.
 
@@ -88,7 +87,7 @@ pub struct CurrencyGuard<'id, 'a, R: Store = Minor<i64>> {
 
 impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
     #[must_use]
-    /// Same brand and currency, viewed as store `S`.
+    /// Returns the same brand and currency as store `S`.
     pub fn with_store<S: Store>(&self) -> CurrencyGuard<'id, 'a, S> {
         CurrencyGuard {
             id: self.id,
@@ -194,7 +193,7 @@ impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
 }
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -208,7 +207,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         )
     }
 
-    /// Minor units at this currency's scale.
+    /// Creates an amount from an `i64` minor-unit count at this currency's scale.
     #[must_use]
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Minor<i64>> {
         self.from_raw(minor)
@@ -236,7 +235,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -251,7 +250,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
         self.parse_amount(amount, round)
     }
 
-    /// Widens to [`Minor<i128>`](crate::Minor).
+    /// Widens this amount to [`Minor<i128>`](crate::Minor).
     #[must_use]
     pub fn to_minor_i128(
         &self,
@@ -325,7 +324,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
 }
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
-    /// Builds an amount from a whole number of major units.
+    /// Creates an amount from a whole number of major units.
     ///
     /// # Panics
     ///
@@ -347,7 +346,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`](crate::MoneyError::InvalidAmount) when the text is malformed,
-    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when `round` is [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when the rounding mode is [`Round::Unnecessary`](crate::Round::Unnecessary)
     /// and a nonzero digit would be discarded, and [`MoneyError::Overflow`](crate::MoneyError::Overflow)
     /// when the result does not fit.
     pub fn parse_amount(
@@ -367,7 +366,7 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -503,7 +502,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`](crate::MoneyError::InvalidAmount) when the text is malformed,
-    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when `round` is [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when the rounding mode is [`Round::Unnecessary`](crate::Round::Unnecessary)
     /// and a nonzero digit would be discarded, and [`MoneyError::Overflow`](crate::MoneyError::Overflow)
     /// when the result does not fit.
     pub fn parse_amount(
@@ -523,7 +522,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -663,7 +662,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`](crate::MoneyError::InvalidAmount) when the text is malformed,
-    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when `round` is [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when the rounding mode is [`Round::Unnecessary`](crate::Round::Unnecessary)
     /// and a nonzero digit would be discarded, and [`MoneyError::Overflow`](crate::MoneyError::Overflow)
     /// when the result does not fit.
     pub fn parse_amount(
@@ -683,7 +682,7 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// Returns [`MoneyError::InvalidAmount`] when the tag is missing, the spacing is wrong,
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded;
     /// and [`MoneyError::Overflow`] when the result does not fit.
     pub fn parse(
@@ -813,7 +812,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`](crate::MoneyError::InvalidAmount) when the text is malformed,
-    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when `round` is [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// [`MoneyError::Inexact`](crate::MoneyError::Inexact) when the rounding mode is [`Round::Unnecessary`](crate::Round::Unnecessary)
     /// and a nonzero digit would be discarded, and [`MoneyError::Overflow`](crate::MoneyError::Overflow)
     /// when the result does not fit.
     pub fn parse_amount(
@@ -834,7 +833,7 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
     /// [`MoneyError::Overflow`] when the coefficient does not fit;
-    /// and [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// and [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded.
     pub fn parse(
         &self,

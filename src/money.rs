@@ -30,7 +30,7 @@ use crate::store::{Minor, Store};
 /// ABI as [`R::Raw`](crate::Store::Raw). The phantom is invariant in `C`, so two
 /// [`BrandedCurrency`](crate::BrandedCurrency) lifetimes do not unify.
 ///
-/// The default store is [`Minor<i64>`](crate::Minor): `Money<Usd>` is USD cents.
+/// The default store is [`Minor<i64>`](crate::Minor): `Money<Usd>` counts USD minor units.
 /// Ledger totals should use [`Minor<i128>`](crate::Minor). Values are [`Copy`](Copy).
 /// `+` and `-` panic on overflow in every profile. Scalar `*` is right-hand only
 /// (`price * 3`) and only when [`ExactScaleBy`](crate::ExactScaleBy) holds.
@@ -61,7 +61,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 }
 
 impl<C: StaticCurrency, R: Store> Money<C, R> {
-    /// Infallible constructor from the store's raw representation.
+    /// Creates a value from the store's raw representation.
     ///
     /// Does not scale `raw`. [`Minor<i128>`](crate::Minor) values outside `i64`
     /// use this instead of [`from_minor`](Self::from_minor). Branded amounts use
@@ -311,7 +311,7 @@ where
         S::checked_abs_raw(self.raw).map(Self::new_raw)
     }
     #[must_use]
-    /// Multiplies by `scalar`, rounding with `round` when the product is not exact.
+    /// Multiplies by `scalar`, using the rounding mode when the product is not exact.
     ///
     /// Requires [`ScaleBy<Scl>`](crate::ScaleBy). An `i64` product on [`Minor`](crate::Minor)
     /// or [`Fixed`](crate::Fixed) is exact: `round` is accepted and does not change
@@ -321,7 +321,7 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the product does not fit, and
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
     /// digit would be discarded.
     ///
     /// # Examples
@@ -348,14 +348,14 @@ where
         S::checked_mul_raw(self.raw, scalar, round).map(Self::new_raw)
     }
     #[must_use]
-    /// Divides by `scalar`, rounding the quotient with `round`.
+    /// Divides by `scalar`, rounding the quotient with the rounding mode.
     ///
     /// There is no `/` operator. Requires [`ScaleBy<Scl>`](crate::ScaleBy).
     ///
     /// # Errors
     ///
     /// Returns [`MoneyError::DivisionByZero`] when `scalar` is zero,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and the
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
     /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
     ///
     /// # Examples
@@ -396,7 +396,7 @@ where
     S: Store + SplitAllocate,
 {
     #[must_use]
-    /// Splits into `N` parts that sum to this amount.
+    /// Splits this amount into `N` parts that sum to the original.
     ///
     /// Equal split gives each part the same base share, then hands one leftover
     /// unit to the lowest indices. A negative amount keeps its sign on every part.
@@ -478,8 +478,8 @@ where
     ///
     /// # Examples
     ///
-    /// Five cents in the ratio 70:30 is `[4, 1]`. Swapping the weights gives
-    /// `[2, 3]`: both remainders tie, so the earlier index takes the extra cent.
+    /// Five minor units in the ratio 70:30 is `[4, 1]`. Swapping the weights gives
+    /// `[2, 3]`: both remainders tie, so the earlier index takes the extra minor unit.
     ///
     /// ```
     /// # fn main() -> Result<(), karats::MoneyError> {

@@ -1,10 +1,9 @@
-//! Runtime currency registry: lookup table for [`Currency::find`](crate::Currency::find).
+//! Global registry backing [`Currency::find`](crate::Currency::find).
 //!
 //! The slot starts as the default `iso::ALL` table when the `iso` feature is enabled,
-//! or empty otherwise. On targets
-//! with pointer atomics, the **first lookup** locks that default in place
-//! (`UNSET`→`READY` without replacing the table). Call `set_registry` once, before any
-//! lookup, to install a custom table instead.
+//! or empty otherwise. On targets with pointer atomics, the **first lookup** locks that
+//! default in place (`UNSET`→`READY` without replacing the table). Call `set_registry`
+//! once, before any lookup, to install a custom registry instead.
 //!
 //! While `set_registry` or `set_registry_unchecked` runs on a thread (between `WRITING` and
 //! `READY` on atomic targets), [`Currency::find`] is not async-signal-safe on that thread:
@@ -112,10 +111,10 @@ pub(crate) fn table() -> Table {
     unsafe { *SLOT.0.get() }
 }
 
-/// Installs the global currency lookup table.
+/// Installs the global currency registry.
 ///
-/// Must be the first registry action: any earlier [`Currency::find`] locks the default
-/// table in place and this call will panic.
+/// Must be the first registry action: an earlier [`Currency::find`] locks the default
+/// table in place and a second install panics.
 ///
 /// On targets without pointer atomics, use [`set_registry_unchecked`].
 ///

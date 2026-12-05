@@ -83,13 +83,13 @@ impl<'a> Currency<'a> {
         Ok(Self { code, scale })
     }
 
-    /// Alphabetic code, borrowed from the input that built this value.
+    /// Returns the alphabetic currency code, borrowed from the input that built this value.
     #[must_use]
     pub const fn code(self) -> &'a str {
         self.code
     }
 
-    /// Decimal places. 2 for USD, 0 for JPY, 3 for BHD.
+    /// Returns the currency scale (minor-unit decimal places). 2 for USD, 0 for JPY, 3 for BHD.
     #[must_use]
     pub const fn scale(self) -> u8 {
         self.scale
@@ -124,7 +124,7 @@ impl<'a> Currency<'a> {
     /// # Errors
     ///
     /// Returns [`MoneyError::InvalidAmount`] for malformed text,
-    /// [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and rounding
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and rounding
     /// would discard a nonzero digit, and [`MoneyError::Overflow`] when the result
     /// does not fit.
     pub(crate) fn parse(&self, amount: &str, round: Round) -> Result<i64, MoneyError> {
@@ -190,8 +190,8 @@ impl<'a> Currency<'a> {
 }
 
 impl Currency<'static> {
-    /// Case-sensitive lookup in the global registry (`set_registry` /
-    /// default `iso::ALL` when `iso` is enabled).
+    /// Looks up a registered currency code case-sensitively in the global registry
+    /// (`set_registry` / default `iso::ALL` when `iso` is enabled).
     ///
     /// The match is the registered spelling (`"USD"`, not `"usd"`). Install paths
     /// reject duplicate codes at compile time or when the table is installed.

@@ -30,7 +30,7 @@ fn expect_money<T>(result: Result<T, MoneyError>) -> T {
     }
 }
 
-/// Optional decimal store. Sixteen bytes. Enable the `decimal` feature.
+/// Stores amounts as `rust_decimal::Decimal` (16 bytes). Requires the `decimal` feature.
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
 pub struct Dec;
@@ -133,7 +133,7 @@ impl<C: StaticCurrency> fmt::Display for AmountDisplay<&Money<C, Dec>> {
 }
 
 impl<'a> AnyMoney<'a, Dec> {
-    /// Zero in `currency`.
+    /// Creates a zero amount in `currency`.
     pub fn zero(currency: crate::currency::Currency<'a>) -> Self {
         Self::from_raw(currency, Decimal::ZERO)
     }
@@ -143,7 +143,7 @@ impl<'a> AnyMoney<'a, Dec> {
         Self::from_raw(currency, Decimal::from(major))
     }
 
-    /// Builds an amount from an `i64` minor-unit count at the currency scale.
+    /// Creates an amount from an `i64` minor-unit count at the currency scale.
     ///
     /// # Panics
     ///
@@ -166,7 +166,7 @@ impl<'a> AnyMoney<'a, Dec> {
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
     /// [`MoneyError::Overflow`] when the coefficient does not fit;
-    /// and [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// and [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded.
     pub fn parse(
         currency: crate::currency::Currency<'a>,
@@ -212,7 +212,7 @@ impl<'a> AnyMoney<'a, Dec> {
         parse_decimal_amount(amount, round).map(|raw| Self::from_raw(currency, raw))
     }
 
-    /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
@@ -246,7 +246,7 @@ impl<C: StaticCurrency> Default for Money<C, Dec> {
 }
 
 impl<C: StaticCurrency> Money<C, Dec> {
-    /// Zero in `C`.
+    /// Creates a zero amount for `C`.
     #[must_use]
     pub fn zero() -> Self {
         Self::new_raw(Decimal::ZERO)
@@ -257,7 +257,7 @@ impl<C: StaticCurrency> Money<C, Dec> {
         Self::new_raw(Decimal::from(major))
     }
 
-    /// Builds an amount from an `i64` minor-unit count at `C`'s scale.
+    /// Creates an amount from an `i64` minor-unit count at `C`'s scale.
     ///
     /// # Panics
     ///
@@ -282,7 +282,7 @@ impl<C: StaticCurrency> Money<C, Dec> {
     /// or the amount is malformed;
     /// [`MoneyError::CurrencyMismatch`] when the code is not the expected currency;
     /// [`MoneyError::Overflow`] when the coefficient does not fit;
-    /// and [`MoneyError::Inexact`] when `round` is [`Round::Unnecessary`] and a nonzero digit
+    /// and [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero digit
     /// would be discarded.
     pub fn parse(text: &str, round: Round) -> Result<Self, MoneyError> {
         let (code, amount) = format::split_code_amount(text)?;
@@ -304,7 +304,7 @@ impl<C: StaticCurrency> Money<C, Dec> {
         parse_decimal_amount(amount, round).map(Self::new_raw)
     }
 
-    /// Amount-only text at the decimal's stored scale (see [`AmountDisplay`]).
+    /// Returns a wrapper that formats the amount without the currency code (see [`AmountDisplay`]).
     pub fn display_amount(&self) -> AmountDisplay<&Self> {
         AmountDisplay(self)
     }
