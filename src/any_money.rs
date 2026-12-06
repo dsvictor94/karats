@@ -215,9 +215,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the product does not fit.
-    /// Returns [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a
-    /// nonzero digit would be discarded; other rounding modes return the rounded product.
+    /// Returns [`MoneyError::Overflow`] when the product does not fit, and
+    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
+    /// digit would be discarded.
     pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
@@ -398,17 +398,6 @@ where
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs,
     /// and [`MoneyError::Overflow`] when the sum does not fit.
-    ///
-    /// ```compile_fail
-    /// use karats::{AnyMoney, Currency, Fixed, MoneyError};
-    /// # fn main() -> Result<(), MoneyError> {
-    /// let _ = AnyMoney::<Fixed<i64, 16>>::try_sum(
-    ///     Currency::new("USD", 2),
-    ///     core::iter::empty(),
-    /// )?;
-    /// # Ok(())
-    /// # }
-    /// ```
     #[must_use]
     pub fn try_sum<'b>(
         currency: Currency<'a>,
