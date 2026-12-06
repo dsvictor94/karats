@@ -297,8 +297,6 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
-    /// The signature includes [`MoneyError::Overflow`], but splits do not return it in practice:
-    /// each part's magnitude is at most `|amount|` for any split that fits in memory.
     ///
     /// # Panics
     ///
@@ -317,8 +315,6 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
-    /// The signature includes [`MoneyError::Overflow`], but splits do not return it in practice
-    /// (see [`Self::split_array`]).
     ///
     /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
@@ -336,10 +332,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty and
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
     /// [`MoneyError::ZeroWeightSum`] when the weights sum to zero.
-    /// The signature includes [`MoneyError::Overflow`], but allocation does not return it in
-    /// practice: each part's magnitude is at most `|amount|` for weight lists that fit in memory.
     ///
     /// # Panics
     ///
@@ -366,8 +360,6 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
-    /// The signature includes [`MoneyError::Overflow`], but splits do not return it in practice
-    /// (see [`Self::split_array`]).
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(crate::store::split::SplitParts::<S>::new(self.raw, n)?
@@ -382,10 +374,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty and
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
     /// [`MoneyError::ZeroWeightSum`] when weights sum to zero.
-    /// The signature includes [`MoneyError::Overflow`], but allocation does not return it in
-    /// practice (see [`Self::allocate_into`]).
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(
