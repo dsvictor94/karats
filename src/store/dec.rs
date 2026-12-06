@@ -144,11 +144,6 @@ impl<'a> AnyMoney<'a, Dec> {
     }
 
     /// Creates an amount from an `i64` minor-unit count at the currency scale.
-    ///
-    /// # Panics
-    ///
-    /// Panics when that count is not an exact `Decimal`. A legal currency scale
-    /// (`0..=15`) and an `i64` count fit.
     pub fn from_minor(currency: crate::currency::Currency<'a>, minor: i64) -> Self {
         let raw = expect_money(crate::math::dec::decimal_from_i128(
             i128::from(minor),
@@ -258,11 +253,6 @@ impl<C: StaticCurrency> Money<C, Dec> {
     }
 
     /// Creates an amount from an `i64` minor-unit count at `C`'s scale.
-    ///
-    /// # Panics
-    ///
-    /// Panics when that count is not an exact `Decimal`. A legal currency scale
-    /// (`0..=15`) and an `i64` count fit.
     pub fn from_minor(minor: i64) -> Self {
         let raw = expect_money(crate::math::dec::decimal_from_i128(
             i128::from(minor),

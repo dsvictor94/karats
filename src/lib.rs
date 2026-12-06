@@ -46,9 +46,9 @@
 //! ## [`AnyMoney<R>`](AnyMoney)
 //!
 //! The amount plus a borrowed [`Currency`] (code and scale). Use it for a row
-//! that has left a guard, or that has not entered one. There is no `+`:
+//! that has left a guard, or that has not entered one.
 //! [`AnyMoney::checked_add`] returns [`MoneyError::CurrencyMismatch`] when code
-//! or scale differs. [`PartialOrd`] is `None` on a mismatch. There is no [`Ord`].
+//! or scale differs. [`PartialOrd`] is `None` on a mismatch.
 //!
 //! ## [`CurrencyGuard`]
 //!
@@ -117,7 +117,7 @@
 //! |---|---|---|
 //! | add, sub, negate | [`Money::checked_add`], [`Money::checked_sub`], [`Money::checked_neg`] | `+`, `-`, unary `-`, and the `+=` / `-=` forms |
 //! | scalar multiply | [`Money::checked_mul`] with a [`Round`] | `amount * scalar` and `*=` when [`ExactScaleBy`] holds. Right-hand only. |
-//! | scalar divide | [`Money::checked_div`] with a [`Round`] | none. `amount / 2` does not compile. |
+//! | scalar divide | [`Money::checked_div`] with a [`Round`] | none. |
 //! | remainder | [`Money::checked_rem`] | none. Sign follows the dividend, as with Rust `%`. |
 //! | sum | [`Money::try_sum`] for a static marker; [`CurrencyGuard::try_sum`] for a brand | [`Sum`](core::iter::Sum) for static [`Money`] only. Panics like `+`. |
 //!
@@ -125,7 +125,7 @@
 //! `amount * 3i64` is exact-or-panic. With the `decimal` feature, `Dec` also
 //! implements [`ExactScaleBy`] for `rust_decimal::Decimal`. A `Decimal` scalar
 //! on [`Minor`] or [`Fixed`] is only [`ScaleBy`]: call `checked_mul` with a
-//! [`Round`]. There is no `scalar * amount`.
+//! [`Round`].
 //!
 //! Two amounts do not multiply or divide. Splitting uses [`Money::split_array`]
 //! and friends. Parts sum to the original amount. On a tie, the lower index

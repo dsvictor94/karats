@@ -109,10 +109,9 @@ pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
 ///
 /// Sealed marker. Implemented for `i64` on every store. With the `decimal`
 /// feature, also implemented for `rust_decimal::Decimal` on `Dec`
-/// only. A `Decimal` scalar on [`Minor`] or [`Fixed`] implements [`ScaleBy`] and
-/// not this trait, so that product has no `*` operator.
+/// only. A `Decimal` scalar on [`Minor`] or [`Fixed`] implements [`ScaleBy`].
 ///
 /// The marker enables `amount * scalar` and `amount *= scalar` on
 /// [`Money`](crate::Money) and the matching right-hand operators on
-/// [`AnyMoney`](crate::AnyMoney). There is no `scalar * amount`.
+/// [`AnyMoney`](crate::AnyMoney).
 pub trait ExactScaleBy<Scl: Copy>: ScaleBy<Scl> {}

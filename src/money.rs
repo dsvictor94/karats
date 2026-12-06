@@ -195,7 +195,7 @@ where
     #[must_use]
     /// Adds `rhs`.
     ///
-    /// Both amounts share `C` and `R`. A different marker or store does not compile.
+    /// Both amounts share `C` and `R`.
     ///
     /// # Errors
     ///
@@ -350,7 +350,7 @@ where
     #[must_use]
     /// Divides by `scalar`, rounding the quotient with the rounding mode.
     ///
-    /// There is no `/` operator. Requires [`ScaleBy<Scl>`](crate::ScaleBy).
+    /// Requires [`ScaleBy<Scl>`](crate::ScaleBy).
     ///
     /// # Errors
     ///
@@ -405,11 +405,6 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the internal split iterator does not yield exactly `N` parts. That indicates
-    /// a library bug, not bad input.
     ///
     /// # Examples
     ///
@@ -653,7 +648,7 @@ where
     type Output = Self;
     /// Multiplies on the right by `rhs` (`amount * scalar`).
     ///
-    /// Requires [`ExactScaleBy`](crate::ExactScaleBy). There is no `scalar * amount`.
+    /// Requires [`ExactScaleBy`](crate::ExactScaleBy).
     ///
     /// # Panics
     ///
@@ -719,8 +714,7 @@ where
     ///
     /// # Panics
     ///
-    /// Panics when any addition overflows. Same condition as `+`. An empty
-    /// iterator returns zero and does not panic.
+    /// Panics when any addition overflows. Same condition as `+`.
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         iter.fold(Self::new_raw(S::zero_raw()), |acc, item| acc + item)
     }

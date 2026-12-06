@@ -541,10 +541,6 @@ impl<'a> AnyMoney<'a, Minor<i128>> {
     }
 
     /// Creates an amount from a whole number of major units.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the currency scale is out of range for the internal power-of-ten table.
     #[must_use]
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let factor = crate::math::pow10::pow10_i128(currency.scale() as u32).unwrap();
