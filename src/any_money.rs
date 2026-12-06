@@ -234,7 +234,6 @@ where
     /// Returns [`MoneyError::DivisionByZero`] when `scalar` is zero,
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
     /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
-    /// Other rounding modes return the rounded quotient.
     pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
