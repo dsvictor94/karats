@@ -57,8 +57,7 @@ pub enum MoneyError {
     ///
     /// [`crate::AnyMoney`] checked ops and `try_sum`, `try_into_static`,
     /// [`crate::CurrencyGuard`] adopt and brand conversions, and `parse` when
-    /// the tag is present but is not the expected code. Two static markers, or
-    /// two different brands, do not compile, so they never produce this error.
+    /// the tag is present but is not the expected code.
     CurrencyMismatch,
 }
 

@@ -20,13 +20,13 @@ use crate::store::{Minor, Store};
 
 /// An amount plus the [`Currency`] it was denominated in.
 ///
-/// There is no `+` operator. A mismatch is a [`MoneyError::CurrencyMismatch`],
+/// A mismatch is a [`MoneyError::CurrencyMismatch`],
 /// which only [`Result`](Result) can carry. Scalar `*` is right-hand only
 /// (`amount * 3`), same as [`Money`](crate::Money).
 ///
 /// [`Eq`](Eq) compares code, scale, and the raw value. [`PartialOrd`] compares
 /// the raw amount when [`currency`](Self::currency) matches (same code and scale)
-/// and returns `None` on a mismatch. There is no [`Ord`](Ord). [`Hash`](core::hash::Hash)
+/// and returns `None` on a mismatch. [`Hash`](core::hash::Hash)
 /// covers the currency and the raw amount.
 #[derive(Clone, Copy, Debug)]
 pub struct AnyMoney<'a, R: Store = Minor<i64>> {
@@ -296,11 +296,6 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the internal split iterator does not yield exactly `N` parts. That indicates
-    /// a library bug, not bad input.
     pub fn split_array<const N: usize>(self) -> Result<[Self; N], MoneyError> {
         let currency = self.currency;
         let mut parts = crate::store::split::SplitParts::<S>::new(self.raw, N)?;
@@ -440,7 +435,7 @@ where
     /// # Panics
     ///
     /// Panics when the exact product does not fit, or when keeping it would drop
-    /// a nonzero digit. There is no `scalar * amount`.
+    /// a nonzero digit.
     fn mul(self, rhs: i64) -> Self {
         error::expect_mul_exact(self.checked_mul(rhs, Round::Unnecessary))
     }

@@ -549,10 +549,6 @@ impl<'a, const SCALE: u8> AnyMoney<'a, Fixed<i128, SCALE>> {
     }
 
     /// Creates an amount from a whole number of major units.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `major * 10^SCALE` does not fit.
     #[must_use]
     pub fn from_major(currency: crate::currency::Currency<'a>, major: i64) -> Self {
         let Some(factor) = crate::math::pow10::pow10_i128(u32::from(SCALE)) else {

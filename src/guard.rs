@@ -20,8 +20,7 @@ use crate::store::{Fixed, Minor, Store};
 
 /// Zero-sized marker for one [`CurrencyGuard`] brand.
 ///
-/// Invariant in `'id`. There is no public constructor and no
-/// [`StaticCurrency::INFO`](crate::StaticCurrency::INFO). Only
+/// Invariant in `'id`. Only
 /// [`CurrencyGuard::bind`] mints a lifetime that names one, via
 /// [`generativity::make_guard`](crate::generativity::make_guard). The marker
 /// stores no code and no scale. The guard does.
@@ -325,10 +324,6 @@ impl<'id> CurrencyGuard<'id, '_, Minor<i64>> {
 
 impl<'id> CurrencyGuard<'id, '_, Minor<i128>> {
     /// Creates an amount from a whole number of major units.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the currency scale is out of range for the internal power-of-ten table.
     #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Minor<i128>> {
         let factor = crate::math::pow10::pow10_i128(self.currency.scale() as u32).unwrap();
@@ -620,10 +615,6 @@ impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i64, SCALE>> {
 
 impl<'id, const SCALE: u8> CurrencyGuard<'id, '_, Fixed<i128, SCALE>> {
     /// Whole major units stored at fixed scale `SCALE`.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the scaled major does not fit in the store.
     #[must_use]
     pub fn from_major(&self, major: i64) -> Money<BrandedCurrency<'id>, Fixed<i128, SCALE>> {
         let Some(factor) = crate::math::pow10::pow10_i128(u32::from(SCALE)) else {
@@ -790,11 +781,6 @@ impl<'id> CurrencyGuard<'id, '_, Dec> {
     }
 
     /// Minor units at this currency's scale, stored as [`Dec`](crate::Dec).
-    ///
-    /// # Panics
-    ///
-    /// Panics when that count is not an exact `Decimal`. A legal currency scale
-    /// (`0..=15`) and an `i64` count fit.
     pub fn from_minor(&self, minor: i64) -> Money<BrandedCurrency<'id>, Dec> {
         let raw = match crate::math::dec::decimal_from_i128(
             i128::from(minor),
