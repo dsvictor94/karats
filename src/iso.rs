@@ -188,7 +188,6 @@ define_currency!(Ves, "VES", 2);
 define_currency!(Vnd, "VND", 0);
 define_currency!(Vuv, "VUV", 0);
 define_currency!(Wst, "WST", 2);
-define_currency!(Xad, "XAD", 2);
 define_currency!(Xaf, "XAF", 0);
 define_currency!(Xcd, "XCD", 2);
 define_currency!(Xcg, "XCG", 2);
@@ -347,7 +346,6 @@ pub const ALL: &[&Currency<'static>] = &[
     Vnd::INFO,
     Vuv::INFO,
     Wst::INFO,
-    Xad::INFO,
     Xaf::INFO,
     Xcd::INFO,
     Xcg::INFO,
@@ -374,7 +372,7 @@ const fn marker_listed(info: &'static Currency<'static>) -> bool {
 // Duplicate ISO codes would be a crate bug; checked at compile time.
 const _: () = {
     crate::registry::assert_table_unique(ALL);
-    assert!(ALL.len() == 156);
+    assert!(ALL.len() == 155);
     assert!(marker_listed(Aed::INFO));
     assert!(marker_listed(Afn::INFO));
     assert!(marker_listed(All::INFO));
@@ -521,7 +519,6 @@ const _: () = {
     assert!(marker_listed(Vnd::INFO));
     assert!(marker_listed(Vuv::INFO));
     assert!(marker_listed(Wst::INFO));
-    assert!(marker_listed(Xad::INFO));
     assert!(marker_listed(Xaf::INFO));
     assert!(marker_listed(Xcd::INFO));
     assert!(marker_listed(Xcg::INFO));

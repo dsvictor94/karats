@@ -215,9 +215,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the product does not fit, and
-    /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
-    /// digit would be discarded.
+    /// Returns [`MoneyError::Overflow`] when the product does not fit.
+    /// Returns [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a
+    /// nonzero digit would be discarded; other rounding modes return the rounded product.
     pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
@@ -231,9 +231,10 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// Returns [`MoneyError::DivisionByZero`] when `scalar` is zero,
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
     /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
+    /// Other rounding modes return the rounded quotient.
     pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
@@ -295,8 +296,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `N` is zero, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
+    /// The signature includes [`MoneyError::Overflow`], but splits do not return it in practice:
+    /// each part's magnitude is at most `|amount|` for any split that fits in memory.
     ///
     /// # Panics
     ///
@@ -314,8 +316,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `out` is empty, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
+    /// The signature includes [`MoneyError::Overflow`], but splits do not return it in practice
+    /// (see [`Self::split_array`]).
     ///
     /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
@@ -333,9 +336,10 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
-    /// [`MoneyError::ZeroWeightSum`] when the weights sum to zero, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty and
+    /// [`MoneyError::ZeroWeightSum`] when the weights sum to zero.
+    /// The signature includes [`MoneyError::Overflow`], but allocation does not return it in
+    /// practice: each part's magnitude is at most `|amount|` for weight lists that fit in memory.
     ///
     /// # Panics
     ///
@@ -361,8 +365,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `n` is zero, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
+    /// The signature includes [`MoneyError::Overflow`], but splits do not return it in practice
+    /// (see [`Self::split_array`]).
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(crate::store::split::SplitParts::<S>::new(self.raw, n)?
@@ -377,9 +382,10 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
-    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
-    /// [`MoneyError::Overflow`] when allocation does not fit.
+    /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty and
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero.
+    /// The signature includes [`MoneyError::Overflow`], but allocation does not return it in
+    /// practice (see [`Self::allocate_into`]).
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(
@@ -403,6 +409,17 @@ where
     ///
     /// Returns [`MoneyError::CurrencyMismatch`] when an item's currency differs,
     /// and [`MoneyError::Overflow`] when the sum does not fit.
+    ///
+    /// ```compile_fail
+    /// use karats::{AnyMoney, Currency, Fixed, MoneyError};
+    /// # fn main() -> Result<(), MoneyError> {
+    /// let _ = AnyMoney::<Fixed<i64, 16>>::try_sum(
+    ///     Currency::new("USD", 2),
+    ///     core::iter::empty(),
+    /// )?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn try_sum<'b>(
         currency: Currency<'a>,
@@ -415,7 +432,7 @@ where
             }
             acc = S::checked_add_raw(acc, item.raw)?;
         }
-        Ok(Self { currency, raw: acc })
+        Ok(Self::from_raw(currency, acc))
     }
 }
 

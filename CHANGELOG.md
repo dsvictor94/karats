@@ -15,17 +15,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Runtime currency registry: `set_registry`, `set_registry!`, `set_registry_unchecked`, `set_registry_unchecked!`, and `assert_table_unique`.
 - Registry locks on the first lookup; `Currency::try_new` for fallible construction.
 - API guidelines polish: `Currency` ordering, `AmountDisplay` `Debug`, static `Money::default`, `CurrencyGuard` `Hash`, docs and doctest updates, ISO `ALL`/`TRY` registry entries.
-- ISO default registry (156 national/regional markers): `XCG`, `ZWG`, `VED`, `KPW`, `XAD` (List One entries that are not funds).
+- ISO default registry (155 national/regional markers after fund exclusions): `XCG`, `ZWG`, `VED`, `KPW`, and related List One rows.
 
 ### Removed
 
 - `linkme`-based global registry (`registry` feature and `CURRENCY_REGISTRY`).
 - Withdrawn ISO List One codes from the default registry: `ANG`, `BGN`, `ZWL`.
+- `XAD` (Arab Accounting Dinar) from `iso::ALL`: ISO 4217 List One flags it as a fund (`IsFund`).
 
 ### Changed
 
 - Default registry install is explicit (`set_registry!` or default `iso::ALL` when `iso` is enabled).
-- `iso::ALL` aligned with ISO 4217 List One national/regional currencies only (156 markers; funds omitted).
+- `iso::ALL` aligned with ISO 4217 List One national/regional currencies only (155 markers; funds omitted).
+- `AnyMoney::try_sum` runs the store `SCALE_CHECK` (same as `from_raw`).
 - Crate metadata: `authors`, `no-std` category (crates.io).
 - Rustdoc builds cleanly with `RUSTDOCFLAGS="-D warnings"` and `--no-default-features` (feature-conditional links to `iso::ALL`).
 
