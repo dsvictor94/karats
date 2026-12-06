@@ -227,9 +227,8 @@ pub(crate) mod sealed {
 
 /// Kind of currency marker carried by [`Money`](crate::Money).
 ///
-/// Sealed. A currency kind is either a [`StaticCurrency`] marker (including manual
-/// implementors) or [`BrandedCurrency`](crate::BrandedCurrency). Downstream crates
-/// The sealed implementors are [`StaticCurrency`] markers and [`BrandedCurrency`](crate::BrandedCurrency).
+/// Sealed. The implementors are [`StaticCurrency`] markers (including manual ones)
+/// and [`BrandedCurrency`](crate::BrandedCurrency).
 pub trait CurrencyKind: sealed::Sealed {}
 
 /// Currency description for a zero-sized marker type.
@@ -237,7 +236,7 @@ pub trait CurrencyKind: sealed::Sealed {}
 /// You may implement this by hand for a custom marker (not only via
 /// [`define_currency!`](crate::define_currency)). Implementors automatically become [`CurrencyKind`]
 /// markers usable with [`Money`](crate::Money). [`BrandedCurrency`](crate::BrandedCurrency)
-/// implements [`CurrencyKind`] for guard-minted amounts; use [`StaticCurrency`] for fixed markers.
+/// implements [`CurrencyKind`]. A static marker implements [`StaticCurrency`].
 ///
 /// # Examples
 ///

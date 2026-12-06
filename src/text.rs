@@ -9,7 +9,8 @@
 //! whitespace.
 //!
 //! Digits accumulate in `u64` for an `i64` result and in `u128` for an `i128`
-//! result. Both magnitudes fit in that unsigned width (`u64` / `u128` accumulators).
+//! result. Both magnitudes fit in that unsigned width, so the scan never needs
+//! a 256-bit limb.
 
 use core::fmt;
 

@@ -28,8 +28,8 @@
 //! ```
 //!
 //! `price * 3` is right-hand scalar multiplication. An unsuffixed `3` infers as
-//! `i64` because that is the only integer scalar. The product is exact: it omits
-//! a [`Round`] argument and panics when the exact product does not fit.
+//! `i64` because that is the only integer scalar. The `*` operator takes no [`Round`]
+//! and panics when the exact product does not fit.
 //!
 //! # Flavors
 //!
@@ -74,8 +74,10 @@
 //! | `Dec` | `rust_decimal::Decimal` | inside the decimal (storage, not currency) | Callers who already speak `rust_decimal`. Feature `decimal`. |
 //!
 //! [`Minor`] and [`Fixed`] are different types even when `SCALE` equals the
-//! currency scale. Scalar multiply uses [`ExactScaleBy`] (`i64` on every store;
-//! `rust_decimal::Decimal` on `Dec` with feature `decimal`).
+//! currency scale. The `*` operator is [`ExactScaleBy`]: `i64` on every store, and
+//! `rust_decimal::Decimal` on `Dec` (feature `decimal`). An `f64`, or a `Dec` amount,
+//! is outside that set. A `Decimal` scalar on [`Minor`] or [`Fixed`] goes through
+//! [`Money::checked_mul`] with a [`Round`].
 //!
 //! # Defining a currency
 //!
@@ -164,19 +166,23 @@
 //!
 //! With `serde`, the amount is a string so trailing zeros survive. Integer
 //! stores accept the string only when the fractional length is exactly the
-//! destination scale (a string like `"123.5"` decodes only when its fractional
-//! length equals the scale). On `Dec`, the
+//! destination scale (`"123.50"` matches scale 2; `"123.5"` and `"123.500"` are
+//! [`MoneyError::InvalidAmount`]). On `Dec`, the
 //! amount string keeps its scale only while it fits in `rust_decimal`'s limits
 //! (scale at most 28 and a 96-bit coefficient). Past that, exact trailing zeros
 //! may be dropped so the coefficient fits; a nonzero digit beyond that limit is
 //! [`MoneyError::Inexact`] on strict parse paths when rounding would be required.
-//! Typed [`Money`] serde keeps an exact fraction or returns [`MoneyError::Inexact`];
-//! a `currency` field must match `C::INFO` or deserialization returns
+//! Integer [`Money`] serde accepts an exact fraction length or returns
+//! [`MoneyError::InvalidAmount`]. `Dec` returns [`MoneyError::Inexact`] when a
+//! nonzero digit would be dropped. A `currency` field must match `C::INFO` or deserialization returns
 //! [`MoneyError::CurrencyMismatch`]. [`AnyMoney`] decode resolves the code with
 //! `Currency::find`; an unknown code is [`MoneyError::InvalidCurrency`]. Serde
 //! implementations are on [`Money`] and [`AnyMoney`].
 //!
-//! # compile_fail examples
+//! # Compile-fail examples
+//!
+//! Scalar division is [`Money::checked_div`]. Multiplication is right-hand only
+//! (`amount * scalar`).
 //!
 //! ```compile_fail
 //! use karats::{Money, define_currency};
@@ -221,6 +227,8 @@
 //! define_currency!(Eur, "EUR", 2);
 //! let _ = Money::<Usd>::from_minor(1) + Money::<Eur>::from_minor(1);
 //! ```
+//!
+//! Cast with `to_*` before adding two stores.
 //!
 //! ```compile_fail
 //! use karats::{define_currency, Minor, Money};
@@ -298,8 +306,8 @@ mod serde_impl;
 pub mod generativity {
     /// Lifetime token consumed by [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).
     ///
-    /// Produce one with [`make_guard`].
-    /// Supported entry point: [`make_guard`] only.
+    /// Mint the brand with [`make_guard`]. [`Guard::new`](crate::generativity::Guard::new)
+    /// forges a lifetime outside that macro.
     pub use ::generativity::Guard;
     /// Mints a unique [`Guard`] for
     /// [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).

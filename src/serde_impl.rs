@@ -3,9 +3,10 @@
 //! Requires the `serde` feature (`alloc` is enabled).
 //!
 //! The amount string keeps the store's scale, including trailing zeros.
-//! Deserialization keeps an exact fraction: the fractional length must already
-//! match the store scale. Serialize [`crate::BrandedCurrency`] amounts via
-//! [`Money`](crate::Money) or [`AnyMoney`](crate::AnyMoney).
+//! Integer stores accept an amount string whose fractional length equals the store
+//! scale. `Dec` keeps the string's scale when it fits in `rust_decimal`. Persist a
+//! branded amount with [`CurrencyGuard::to_any`](crate::CurrencyGuard::to_any) or
+//! [`CurrencyGuard::try_into_static`](crate::CurrencyGuard::try_into_static).
 //!
 //! [`Money`] deserialization matches the `currency` field to [`StaticCurrency::INFO`]
 //! (code only; no global lookup). [`AnyMoney`] deserialization resolves the

@@ -3,7 +3,8 @@
 //! Arithmetic, casts, and splitting are inherent methods delegated to store capabilities.
 //!
 //! [`Display`](core::fmt::Display) for a static amount is `CODE amount` (`USD 19.99`).
-//! [`Debug`](core::fmt::Debug) names the marker type for debugging only.
+//! [`Debug`](core::fmt::Debug) prints the marker type name. Parse [`Display`] or serde
+//! for a stable form.
 
 #![allow(clippy::double_must_use, private_bounds)]
 
@@ -251,9 +252,8 @@ where
     #[must_use]
     /// Remainder of this amount divided by `rhs`.
     ///
-    /// The sign matches `self`, as with Rust `%`. `i64::MIN` divided by `-1`
-    /// is `Ok(0)` on integer stores: the remainder is zero and the quotient is
-    /// omitted. On `Dec` the remainder can also
+    /// The sign matches `self`, as with Rust `%`. On integer stores, `i64::MIN`
+    /// divided by `-1` is `Ok(0)`. On `Dec` the remainder can also
     /// overflow the decimal coefficient.
     ///
     /// # Errors
