@@ -155,7 +155,7 @@
 //! |---|---|---|
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
-//! | `iso` | yes | ISO 4217 List One national/regional markers (156) in `iso` and default `iso::ALL` registry; splice with `set_registry!(..iso::ALL, …)`. |
+//! | `iso` | yes | ISO 4217 List One national/regional markers (155) in `iso` and default `iso::ALL` registry; splice with `set_registry!(..iso::ALL, …)`. |
 //! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
 //! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
@@ -163,8 +163,11 @@
 //!
 //! With `serde`, the amount is a string so trailing zeros survive. Integer
 //! stores accept the string only when the fractional length is exactly the
-//! destination scale (`"123.5"` does not decode into scale 2). `Dec` adopts
-//! the string's scale. Nothing is rounded. Typed [`Money`] rejects a `currency`
+//! destination scale (`"123.5"` does not decode into scale 2). On `Dec`, the
+//! amount string keeps its scale only while it fits in `rust_decimal`'s limits
+//! (scale at most 28 and a 96-bit coefficient). Past that, exact trailing zeros
+//! may be dropped so the coefficient fits; a nonzero digit beyond that limit is
+//! [`MoneyError::Inexact`] on strict parse paths (serde does not round). Typed [`Money`] rejects a `currency`
 //! field that does not match `C::INFO` with [`MoneyError::CurrencyMismatch`].
 //! [`AnyMoney`] decode resolves the code with `Currency::find`;
 //! an unknown code is [`MoneyError::InvalidCurrency`]. [`BrandedCurrency`] does not

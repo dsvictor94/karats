@@ -231,7 +231,7 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::DivisionByZero`] when the divisor is zero,
+    /// Returns [`MoneyError::DivisionByZero`] when `scalar` is zero,
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
     /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
     pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
@@ -295,8 +295,7 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `N` is zero, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::SplitByZero`] when `N` is zero.
     ///
     /// # Panics
     ///
@@ -314,8 +313,7 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `out` is empty, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::SplitByZero`] when `out` is empty.
     ///
     /// On error, `out` is left unchanged.
     pub fn split_into(self, out: &mut [Self]) -> Result<(), MoneyError> {
@@ -334,8 +332,7 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
-    /// [`MoneyError::ZeroWeightSum`] when the weights sum to zero, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// [`MoneyError::ZeroWeightSum`] when the weights sum to zero.
     ///
     /// # Panics
     ///
@@ -361,8 +358,7 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::SplitByZero`] when `n` is zero, and
-    /// [`MoneyError::Overflow`] when a part does not fit.
+    /// Returns [`MoneyError::SplitByZero`] when `n` is zero.
     pub fn split_vec(self, n: usize) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(crate::store::split::SplitParts::<S>::new(self.raw, n)?
@@ -378,8 +374,7 @@ where
     /// # Errors
     ///
     /// Returns [`MoneyError::EmptyAllocation`] when `weights` is empty,
-    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero, and
-    /// [`MoneyError::Overflow`] when allocation does not fit.
+    /// [`MoneyError::ZeroWeightSum`] when weights sum to zero.
     pub fn allocate_vec(self, weights: &[u32]) -> Result<alloc::vec::Vec<Self>, MoneyError> {
         let currency = self.currency;
         Ok(
@@ -415,7 +410,7 @@ where
             }
             acc = S::checked_add_raw(acc, item.raw)?;
         }
-        Ok(Self { currency, raw: acc })
+        Ok(Self::from_raw(currency, acc))
     }
 }
 

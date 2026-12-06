@@ -969,22 +969,12 @@ impl<C: StaticCurrency, const SCALE: u8> Money<C, Fixed<i128, SCALE>> {
     }
 
     /// Creates an amount from a whole number of major units.
-    ///
-    /// # Panics
-    ///
-    /// Panics when `major * 10^SCALE` does not fit.
     #[must_use]
     pub fn from_major(major: i64) -> Self {
-        let Some(factor) = crate::math::pow10::pow10_i128(u32::from(SCALE)) else {
-            if major == 0 {
-                return Self::new_raw(0);
-            }
-            panic!("money value overflowed");
-        };
-        let Some(raw) = (major as i128).checked_mul(factor) else {
-            panic!("money value overflowed");
-        };
-        Self::new_raw(raw)
+        // `SCALE` is at most 15 and `major` is `i64`, so the product fits in `i128`.
+        let factor = crate::math::pow10::pow10_i128(u32::from(SCALE))
+            .expect("SCALE is at most MAX_CURRENCY_SCALE");
+        Self::new_raw((major as i128) * factor)
     }
 
     /// Parses display text `CODE amount` (one ASCII space, case-sensitive code).

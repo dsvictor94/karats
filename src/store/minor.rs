@@ -904,13 +904,10 @@ impl<C: StaticCurrency> Money<C, Minor<i128>> {
     /// A legal currency scale (`0..=15`) times an `i64` major always fits in `i128`.
     /// Counts outside `i64` still use [`from_raw`](crate::Money::from_raw); this
     /// method takes an `i64` major, not an `i128` minor count.
-    ///
-    /// # Panics
-    ///
-    /// Panics when the currency scale is out of range for the internal power-of-ten table.
     #[must_use]
     pub fn from_major(major: i64) -> Self {
-        let factor = crate::math::pow10::pow10_i128(C::INFO.scale() as u32).unwrap();
+        let factor = crate::math::pow10::pow10_i128(C::INFO.scale() as u32)
+            .expect("currency scale is at most MAX_CURRENCY_SCALE");
         Self::new_raw((major as i128) * factor)
     }
 }
