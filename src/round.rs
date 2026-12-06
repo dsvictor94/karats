@@ -2,17 +2,17 @@
 //!
 //! Names follow `java.math.RoundingMode`, plus moneyphp's two tie directions.
 //! This module holds the [`Round`] policy and the small helpers that decide
-//! whether a truncated quotient must be incremented. It does not perform
-//! scalar or store arithmetic.
+//! whether a truncated quotient must be incremented. Scalar and store arithmetic
+//! live on [`Money`](crate::Money) and the store traits.
 
 use crate::error::MoneyError;
 
 /// Rounding mode for turning an exact rational into an integer.
 ///
-/// Passed into the operation that needs it. Not stored on the amount, and not
-/// a type parameter. The ten variants are the closed set. Names follow
-/// `java.math.RoundingMode`, plus moneyphp's two tie directions (`HalfCeiling`,
-/// `HalfFloor`). `HalfOdd` is not included.
+/// Passed into the operation that needs it. Amounts carry no rounding mode.
+/// The ten variants are the closed set. Names follow `java.math.RoundingMode`,
+/// plus moneyphp's two tie directions (`HalfCeiling`, `HalfFloor`). `HalfOdd`
+/// is omitted.
 ///
 /// Ties are the `.5` rows. The move is from the exact value onto an integer.
 ///
@@ -44,7 +44,7 @@ use crate::error::MoneyError;
 /// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfEven)?.raw(), 100);
 /// assert_eq!(Money::<Usd>::parse_amount("1.005", Round::HalfUp)?.raw(), 101);
 /// assert_eq!(Money::<Usd>::parse_amount("-1.005", Round::HalfUp)?.raw(), -101);
-/// // A trailing zero is not a discarded digit. A missing fraction is zeros.
+/// // A trailing zero stays exact. A missing fraction is zeros.
 /// assert_eq!(Money::<Usd>::parse_amount("1.990", Round::Unnecessary)?.raw(), 199);
 /// assert_eq!(Money::<Usd>::parse_amount("1", Round::HalfEven)?.raw(), 100);
 /// assert_eq!(

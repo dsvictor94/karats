@@ -3,7 +3,8 @@
 //! Arithmetic, casts, and splitting are inherent methods delegated to store capabilities.
 //!
 //! [`Display`](core::fmt::Display) for a static amount is `CODE amount` (`USD 19.99`).
-//! [`Debug`](core::fmt::Debug) names the marker type and is not a stable format.
+//! [`Debug`](core::fmt::Debug) prints the marker type name. Parse [`Display`] or serde
+//! for a stable form.
 
 #![allow(clippy::double_must_use, private_bounds)]
 
@@ -28,13 +29,14 @@ use crate::store::{Minor, Store};
 ///
 /// `#[repr(transparent)]` and a zero-sized phantom make this the same size and
 /// ABI as [`R::Raw`](crate::Store::Raw). The phantom is invariant in `C`, so two
-/// [`BrandedCurrency`](crate::BrandedCurrency) lifetimes do not unify.
+/// [`BrandedCurrency`](crate::BrandedCurrency) brands are distinct per lifetime.
 ///
 /// The default store is [`Minor<i64>`](crate::Minor): `Money<Usd>` counts USD minor units.
 /// Ledger totals should use [`Minor<i128>`](crate::Minor). Values are [`Copy`](Copy).
 /// `+` and `-` panic on overflow in every profile. Scalar `*` is right-hand only
 /// (`price * 3`) and only when [`ExactScaleBy`](crate::ExactScaleBy) holds.
-/// Two amounts do not multiply or divide.
+/// Product and quotient take a scalar ([`checked_mul`](Self::checked_mul),
+/// [`checked_div`](Self::checked_div)).
 #[repr(transparent)]
 pub struct Money<C: CurrencyKind, R: Store = Minor<i64>> {
     pub(crate) raw: R::Raw,
@@ -63,7 +65,7 @@ impl<C: CurrencyKind, R: Store> Money<C, R> {
 impl<C: StaticCurrency, R: Store> Money<C, R> {
     /// Creates a value from the store's raw representation.
     ///
-    /// Does not scale `raw`. [`Minor<i128>`](crate::Minor) values outside `i64`
+    /// Stores `raw` as given (no scaling). [`Minor<i128>`](crate::Minor) values outside `i64`
     /// use this instead of [`from_minor`](Self::from_minor). Branded amounts use
     /// [`CurrencyGuard::from_raw`](crate::CurrencyGuard::from_raw). A
     /// [`Fixed`](crate::Fixed) scale above [`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)
@@ -164,8 +166,8 @@ where
 {
     /// The marker's [`StaticCurrency::INFO`].
     ///
-    /// The amount is not consulted. A brand has no `INFO`; read
-    /// [`CurrencyGuard::currency`](crate::CurrencyGuard::currency) instead.
+    /// Reads `C::INFO` only. For [`BrandedCurrency`](crate::BrandedCurrency), use
+    /// [`CurrencyGuard::currency`](crate::CurrencyGuard::currency) for code and scale.
     pub fn currency(self) -> &'static Currency<'static> {
         let _ = self;
         C::INFO
@@ -230,8 +232,8 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when the negation does not fit.
-    /// `i64::MIN` and `i128::MIN` do not.
+    /// Returns [`MoneyError::Overflow`] when the negation does not fit, including
+    /// for `i64::MIN` and `i128::MIN`.
     ///
     /// # Examples
     ///
@@ -250,9 +252,8 @@ where
     #[must_use]
     /// Remainder of this amount divided by `rhs`.
     ///
-    /// The sign matches `self`, as with Rust `%`. `i64::MIN` divided by `-1`
-    /// is `Ok(0)` on integer stores: the remainder is zero, and the overflowing
-    /// quotient is not produced. On `Dec` the remainder can also
+    /// The sign matches `self`, as with Rust `%`. On integer stores, `i64::MIN`
+    /// divided by `-1` is `Ok(0)`. On `Dec` the remainder can also
     /// overflow the decimal coefficient.
     ///
     /// # Errors
@@ -311,11 +312,11 @@ where
         S::checked_abs_raw(self.raw).map(Self::new_raw)
     }
     #[must_use]
-    /// Multiplies by `scalar`, using the rounding mode when the product is not exact.
+    /// Multiplies by `scalar`, using the rounding mode when the exact product needs rounding.
     ///
     /// Requires [`ScaleBy<Scl>`](crate::ScaleBy). An `i64` product on [`Minor`](crate::Minor)
-    /// or [`Fixed`](crate::Fixed) is exact: `round` is accepted and does not change
-    /// a product that fits. On `Dec`, and for a `Decimal` scalar, one
+    /// or [`Fixed`](crate::Fixed) is exact when it fits: `round` is ignored in that case.
+    /// On `Dec`, and for a `Decimal` scalar, one
     /// rounding is applied when the exact coefficient or scale does not fit.
     ///
     /// # Errors

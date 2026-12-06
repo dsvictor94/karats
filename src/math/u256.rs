@@ -64,7 +64,7 @@ impl U256 {
     ///
     /// `hi * rhs` occupies bits `[128, 384)`. The product fits in 256 bits
     /// only when that product's top 128 bits are zero and adding `lo * rhs`
-    /// does not spill past bit 256.
+    /// stays within 256 bits.
     pub(crate) fn mul_u128(self, rhs: u128) -> Result<Self, MoneyError> {
         if rhs == 0 || (self.hi == 0 && self.lo == 0) {
             return Ok(Self::ZERO);

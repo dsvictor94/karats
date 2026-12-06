@@ -6,8 +6,9 @@
 //! once, before any lookup, to install a custom registry instead.
 //!
 //! While `set_registry` or `set_registry_unchecked` runs on a thread (between `WRITING` and
-//! `READY` on atomic targets), [`Currency::find`] is not async-signal-safe on that thread:
-//! a signal handler must not call `find` during install.
+//! `READY` on atomic targets), [`Currency::find`] from other threads waits until `READY`.
+//! On the installing thread, call `find` from ordinary code; a signal handler on that thread
+//! races with the install.
 
 use core::cell::UnsafeCell;
 
@@ -167,7 +168,7 @@ pub fn set_registry(table: Table) {
 /// Panics with `"duplicate currency code in registry"` if two entries share a code.
 ///
 /// On targets **with** pointer atomics, panics with `"karats registry already set"` if the
-/// registry is not still `UNSET` (already installed or locked by a lookup).
+/// registry slot is no longer `UNSET` (already installed or locked by a lookup).
 ///
 /// # Safety
 ///
@@ -177,8 +178,9 @@ pub fn set_registry(table: Table) {
 /// slot or install path. On non-atomic targets the plain write has no install panic; violating
 /// this contract is undefined behavior.
 ///
-/// While this function runs on a thread, do not call [`Currency::find`] from a signal handler
-/// on that thread (install is not async-signal-safe).
+/// During install, [`Currency::find`] from other threads waits until `READY`. On the
+/// installing thread, call `find` from ordinary code; a signal handler on that thread
+/// races with the install (install is not async-signal-safe).
 pub unsafe fn set_registry_unchecked(table: Table) {
     #[cfg(target_has_atomic = "ptr")]
     {

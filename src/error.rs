@@ -1,13 +1,13 @@
 //! Failures from arithmetic, parsing, lookup, and allocation.
 //!
-//! [`MoneyError`] is `Copy` and does not allocate. It does not embed a currency
-//! code; the caller already has the marker or the [`crate::Currency`].
+//! [`MoneyError`] is [`Copy`](Copy) without heap allocation; variants carry no
+//! currency code (the caller already has the marker or [`crate::Currency`]).
 
 use core::fmt;
 
 /// A recoverable money operation failed.
 ///
-/// Is [`Copy`](Copy) and does not embed a currency code. Operators panic
+/// Is [`Copy`](Copy); variants carry no currency code. Operators panic
 /// instead of returning [`Overflow`](Self::Overflow). The set of variants is
 /// [`non_exhaustive`](https://doc.rust-lang.org/reference/attributes/type_system.html#the-non_exhaustive-attribute).
 /// Match with a wildcard.
@@ -28,7 +28,7 @@ pub enum MoneyError {
     ///
     /// Also returned by casts and by `parse` / `parse_amount` when the text
     /// continues past the destination scale with a nonzero digit. A trailing
-    /// zero does not count.
+    /// zero still satisfies [`Round::Unnecessary`](crate::Round::Unnecessary).
     Inexact,
     /// The amount text is malformed, or the display tag is not `CODE amount`.
     ///
@@ -45,7 +45,7 @@ pub enum MoneyError {
     EmptyAllocation,
     /// Every allocation weight was zero.
     ZeroWeightSum,
-    /// [`crate::Currency::find`] does not know the code (or the code string is empty), or
+    /// [`crate::Currency::find`] returned no row (empty or unknown code), or
     /// [`crate::Currency::try_new`] rejected the code or scale.
     ///
     /// Codes are 1 to 16 ASCII letters or digits. Scales are

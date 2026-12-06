@@ -316,8 +316,8 @@ impl fmt::Write for StackWrite<'_> {
 /// Writes scaled major-unit digits for [`AmountDisplay`](crate::AmountDisplay).
 ///
 /// Signs, `+`, width, fill, and `0` (zero-fill after the sign) are handled by
-/// [`Formatter::pad_integral`](fmt::Formatter::pad_integral). Precision does not
-/// alter the digit string.
+/// [`Formatter::pad_integral`](fmt::Formatter::pad_integral). Precision leaves the
+/// digit string unchanged.
 pub(crate) fn display_amount_scaled(
     raw: i128,
     scale: u32,
