@@ -9,8 +9,7 @@
 //! whitespace.
 //!
 //! Digits accumulate in `u64` for an `i64` result and in `u128` for an `i128`
-//! result. Both magnitudes fit in that unsigned width, so the scan never needs
-//! a 256-bit limb.
+//! result. Both magnitudes fit in that unsigned width (`u64` / `u128` accumulators).
 
 use core::fmt;
 
@@ -316,8 +315,8 @@ impl fmt::Write for StackWrite<'_> {
 /// Writes scaled major-unit digits for [`AmountDisplay`](crate::AmountDisplay).
 ///
 /// Signs, `+`, width, fill, and `0` (zero-fill after the sign) are handled by
-/// [`Formatter::pad_integral`](fmt::Formatter::pad_integral). Precision does not
-/// alter the digit string.
+/// [`Formatter::pad_integral`](fmt::Formatter::pad_integral). Precision leaves the
+/// digit string unchanged.
 pub(crate) fn display_amount_scaled(
     raw: i128,
     scale: u32,

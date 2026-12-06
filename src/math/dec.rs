@@ -425,10 +425,11 @@ fn mul_div_rem(rem: u128, pow: u128, den: u128) -> Option<(u128, u128)> {
 
 /// `Dec` division.
 ///
-/// There is no target scale. The exact quotient starts at `s_a - s_b`
+/// The exact quotient starts at `s_a - s_b` (no fixed output scale).
 /// (`s_b = 0` for an `i64`) and grows only until the reduced fraction
 /// terminates: `10.00 / 4 = 2.50`, `10.00 / 4.0 = 2.5`, `1.50 / 0.50 = 3`,
-/// `1 / 8 = 0.125`. It is not padded to 28. A zero dividend is exact at
+/// `1 / 8 = 0.125`. Exact quotients keep their natural scale (no padding to 28).
+/// A zero dividend is exact at
 /// scale 0, so it keeps `max(s_a - s_b, 0)` (`0.00 / 4 = 0.00`,
 /// `0.00 / 1.500 = 0`). If that coefficient does not fit in 96 bits, the
 /// scale is lowered only while the value stays exact. Otherwise the result

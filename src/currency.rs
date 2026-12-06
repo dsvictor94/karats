@@ -1,5 +1,5 @@
-//! Alphabetic code and scale. A static marker stores this as [`StaticCurrency::INFO`]
-//! and [`Money`](crate::Money) does not.
+//! Alphabetic code and scale. A static marker holds this as [`StaticCurrency::INFO`];
+//! [`Money`](crate::Money) stores only the raw amount.
 
 use crate::error::MoneyError;
 use crate::round::Round;
@@ -12,8 +12,8 @@ pub const MAX_CURRENCY_SCALE: u8 = 15;
 ///
 /// No numeric ISO code and no symbol. The code is borrowed, so a static marker
 /// holds `Currency<'static>` and a runtime code borrows the input. [`Money`](crate::Money)
-/// does not store a [`Currency`]. [`AnyMoney`](crate::AnyMoney) and
-/// [`CurrencyGuard`](crate::CurrencyGuard) do.
+/// is only the raw value; [`AnyMoney`](crate::AnyMoney) and [`CurrencyGuard`](crate::CurrencyGuard)
+/// carry a [`Currency`].
 ///
 /// # Examples
 ///
@@ -229,7 +229,7 @@ pub(crate) mod sealed {
 ///
 /// Sealed. A currency kind is either a [`StaticCurrency`] marker (including manual
 /// implementors) or [`BrandedCurrency`](crate::BrandedCurrency). Downstream crates
-/// cannot add a third kind.
+/// The sealed implementors are [`StaticCurrency`] markers and [`BrandedCurrency`](crate::BrandedCurrency).
 pub trait CurrencyKind: sealed::Sealed {}
 
 /// Currency description for a zero-sized marker type.
@@ -237,7 +237,7 @@ pub trait CurrencyKind: sealed::Sealed {}
 /// You may implement this by hand for a custom marker (not only via
 /// [`define_currency!`](crate::define_currency)). Implementors automatically become [`CurrencyKind`]
 /// markers usable with [`Money`](crate::Money). [`BrandedCurrency`](crate::BrandedCurrency)
-/// is [`CurrencyKind`] only and does not implement [`StaticCurrency`].
+/// implements [`CurrencyKind`] for guard-minted amounts; use [`StaticCurrency`] for fixed markers.
 ///
 /// # Examples
 ///
@@ -272,8 +272,8 @@ impl<T: StaticCurrency> CurrencyKind for T {}
 /// feature (on by default), the registry starts as the built-in ISO 4217 table `iso::ALL`, and you
 /// can splice it in with `set_registry!(..iso::ALL, MyCoin)`.
 ///
-/// A scale above [`MAX_CURRENCY_SCALE`], an empty code, or a code that is not 1 to 16 ASCII letters
-/// or digits fails to compile.
+/// The code must be 1 to 16 ASCII letters or digits and the scale must be
+/// `0..=`[`MAX_CURRENCY_SCALE`], or the macro fails to compile.
 ///
 /// ```
 /// use karats::{define_currency, StaticCurrency};

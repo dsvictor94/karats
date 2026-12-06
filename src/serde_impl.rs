@@ -3,8 +3,9 @@
 //! Requires the `serde` feature (`alloc` is enabled).
 //!
 //! The amount string keeps the store's scale, including trailing zeros.
-//! Deserialization does not round: the fractional length must already match.
-//! [`crate::BrandedCurrency`] is not a serde type.
+//! Deserialization keeps an exact fraction: the fractional length must already
+//! match the store scale. Serialize [`crate::BrandedCurrency`] amounts via
+//! [`Money`](crate::Money) or [`AnyMoney`](crate::AnyMoney).
 //!
 //! [`Money`] deserialization matches the `currency` field to [`StaticCurrency::INFO`]
 //! (code only; no global lookup). [`AnyMoney`] deserialization resolves the

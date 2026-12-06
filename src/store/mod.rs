@@ -1,4 +1,4 @@
-//! Storage formats. Users do not implement [`Store`].
+//! Storage formats. [`Store`] is sealed.
 //!
 //! [`ScaleBy`], [`ExactScaleBy`], [`CoreArithmetic`], and [`SplitAllocate`] are
 //! sealed. Inherent methods on [`Money`](crate::Money), [`AnyMoney`](crate::AnyMoney),
@@ -78,7 +78,7 @@ pub trait SplitAllocate: CoreArithmetic {
 ///   `SCALE` in `0..=`[`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)
 /// - `Dec`, feature `decimal`
 ///
-/// Downstream crates cannot add a store.
+/// Sealed; implementors are listed above.
 pub trait Store: Copy + sealed::Sealed {
     /// The only word stored in [`Money`](crate::Money) and [`AnyMoney`](crate::AnyMoney).
     ///

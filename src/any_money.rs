@@ -161,7 +161,8 @@ where
     }
     /// Adds `rhs` when both values share a code and a scale.
     ///
-    /// The result keeps `self`'s currency. Different stores do not compile.
+    /// The result keeps `self`'s currency. [`checked_add`](Self::checked_add) requires both operands
+    /// to use the same store.
     ///
     /// # Errors
     ///

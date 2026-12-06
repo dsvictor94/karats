@@ -51,7 +51,8 @@ impl CurrencyKind for BrandedCurrency<'_> {}
 /// [`bind`](Self::bind) consumes a [`generativity::Guard`](crate::generativity::Guard)
 /// and starts on [`Minor<i64>`](crate::Minor). [`with_store`](Self::with_store)
 /// keeps the brand and switches the store. Amounts are
-/// `Money<BrandedCurrency<'id>, R>`. Arithmetic does not consult the guard.
+/// `Money<BrandedCurrency<'id>, R>`. Arithmetic uses the brand type; the guard
+/// holds code and scale.
 /// Two amounts of the same `'id` share a code and a scale.
 ///
 /// # Examples

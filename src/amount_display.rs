@@ -11,8 +11,8 @@
 ///
 /// Output is an optional minus, digits, and a fractional part when the scale is
 /// nonzero (no thousands separator). At scale 2, `-199` minor units becomes
-/// `-1.99`. [`Display`](core::fmt::Display) does not allocate; building a `String` needs
-/// the `alloc` feature.
+/// `-1.99`. [`Display`](core::fmt::Display) writes into the formatter; building a
+/// `String` needs the `alloc` feature.
 pub struct AmountDisplay<T>(pub(crate) T);
 
 impl<T> Copy for AmountDisplay<T> where T: Copy {}

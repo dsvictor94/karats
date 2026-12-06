@@ -28,8 +28,8 @@
 //! ```
 //!
 //! `price * 3` is right-hand scalar multiplication. An unsuffixed `3` infers as
-//! `i64` because that is the only integer scalar. The product is exact: it does
-//! not take a [`Round`], and it panics when the exact product does not fit.
+//! `i64` because that is the only integer scalar. The product is exact: it omits
+//! a [`Round`] argument and panics when the exact product does not fit.
 //!
 //! # Flavors
 //!
@@ -38,9 +38,9 @@
 //!
 //! ## [`Money<C, R>`](Money)
 //!
-//! `C: `[`StaticCurrency`] is a marker from [`define_currency`]. The currency
-//! is not stored. Adding `Money<Usd>` to `Money<Eur>` does not compile, and
-//! neither does adding two different stores. This is the default for a known
+//! `C: `[`StaticCurrency`] is a marker from [`define_currency`]. Only
+//! [`R::Raw`](Store::Raw) is stored. `+` and `-` require the same marker and the same store (see
+//! `compile_fail` examples below). This is the default for a known
 //! currency. `Money<Usd>` means `Money<Usd, Minor<i64>>`.
 //!
 //! ## [`AnyMoney<R>`](AnyMoney)
@@ -58,13 +58,13 @@
 //! ties them together. Amounts are `Money<BrandedCurrency<'id>, R>`. Two
 //! `make_guard!` calls are two types, even for the same code.
 //! [`CurrencyGuard::try_adopt`] compares code and scale once. After `Ok`, `+`
-//! is a type check. A branded amount is not a serde type; persist it with
-//! [`CurrencyGuard::to_any`] or [`CurrencyGuard::try_into_static`].
+//! is a type check. Persist branded amounts with
+//! [`CurrencyGuard::to_any`] or [`CurrencyGuard::try_into_static`] for serde.
 //!
 //! # Stores
 //!
-//! `R` chooses the representation. Stores do not convert inside `+`. Cast with
-//! `to_*`, or change a [`Fixed`] scale with [`Money::rescale`].
+//! `R` chooses the representation. `+` and `-` keep `R`; cast with `to_*`, or
+//! change a [`Fixed`] scale with [`Money::rescale`].
 //!
 //! | Store | Raw value | Scale | Use |
 //! |---|---|---|---|
@@ -74,7 +74,8 @@
 //! | `Dec` | `rust_decimal::Decimal` | inside the decimal (storage, not currency) | Callers who already speak `rust_decimal`. Feature `decimal`. |
 //!
 //! [`Minor`] and [`Fixed`] are different types even when `SCALE` equals the
-//! currency scale. `Dec` is not a scalar. `f64` is not a scalar.
+//! currency scale. Scalar multiply uses [`ExactScaleBy`] (`i64` on every store;
+//! `rust_decimal::Decimal` on `Dec` with feature `decimal`).
 //!
 //! # Defining a currency
 //!
@@ -99,19 +100,17 @@
 //!
 //! # Rounding
 //!
-//! [`Round`] is an argument of the operation that needs it. It is not stored
-//! and it is not a type parameter. Names follow `java.math.RoundingMode`, plus
-//! two tie directions from moneyphp. [`Round::Unnecessary`] is
-//! [`MoneyError::Inexact`] when a discarded digit is nonzero. A trailing zero
-//! is not a discarded digit.
+//! [`Round`] is an argument of the operation that needs it; amounts carry no
+//! rounding mode. Names follow `java.math.RoundingMode`, plus two tie
+//! directions from moneyphp. [`Round::Unnecessary`] is [`MoneyError::Inexact`]
+//! when a discarded digit is nonzero. A trailing zero counts as exact.
 //!
-//! [`Display`](core::fmt::Display) writes the stored scale. It does not round
-//! and it does not change the value.
+//! [`Display`](core::fmt::Display) prints the stored digits at the stored scale.
 //!
 //! # Checked operations and operators
 //!
 //! Checked methods return [`MoneyError`]. Operators panic on overflow in every
-//! profile, including release. They do not wrap.
+//! profile, including release.
 //!
 //! | Operation | Checked | Operator |
 //! |---|---|---|
@@ -127,7 +126,8 @@
 //! on [`Minor`] or [`Fixed`] is only [`ScaleBy`]: call `checked_mul` with a
 //! [`Round`].
 //!
-//! Two amounts do not multiply or divide. Splitting uses [`Money::split_array`]
+//! Product and quotient take a scalar ([`Money::checked_mul`],
+//! [`Money::checked_div`]). Splitting uses [`Money::split_array`]
 //! and friends. Parts sum to the original amount. On a tie, the lower index
 //! receives the leftover unit.
 //!
@@ -143,13 +143,14 @@
 //! for [`Money`] is `parse` with [`Round::Unnecessary`]. [`AnyMoney`]'s
 //! [`FromStr`](core::str::FromStr) on [`AnyMoney`] is
 //! `AnyMoney::parse_registered`: the code is resolved with `Currency::find`.
-//! A tag that does not match the expected currency is [`MoneyError::CurrencyMismatch`].
+//! A display tag whose currency differs from the expected marker returns
+//! [`MoneyError::CurrencyMismatch`].
 //! A missing tag or a bad number is [`MoneyError::InvalidAmount`].
 //!
 //! # Features
 //!
-//! The crate is `no_std`. `Display` formatting does not allocate. `ToString`,
-//! `split_vec`, and `allocate_vec` need `alloc`.
+//! The crate is `no_std`. [`Display`](core::fmt::Display) writes into the
+//! formatter; `ToString`, `split_vec`, and `allocate_vec` need `alloc`.
 //!
 //! | Feature | Default | Effect |
 //! |---|---|---|
@@ -163,20 +164,19 @@
 //!
 //! With `serde`, the amount is a string so trailing zeros survive. Integer
 //! stores accept the string only when the fractional length is exactly the
-//! destination scale (`"123.5"` does not decode into scale 2). On `Dec`, the
+//! destination scale (a string like `"123.5"` decodes only when its fractional
+//! length equals the scale). On `Dec`, the
 //! amount string keeps its scale only while it fits in `rust_decimal`'s limits
 //! (scale at most 28 and a 96-bit coefficient). Past that, exact trailing zeros
 //! may be dropped so the coefficient fits; a nonzero digit beyond that limit is
-//! [`MoneyError::Inexact`] on strict parse paths (serde does not round). Typed [`Money`] rejects a `currency`
-//! field that does not match `C::INFO` with [`MoneyError::CurrencyMismatch`].
-//! [`AnyMoney`] decode resolves the code with `Currency::find`;
-//! an unknown code is [`MoneyError::InvalidCurrency`]. [`BrandedCurrency`] does not
-//! implement serde.
+//! [`MoneyError::Inexact`] on strict parse paths when rounding would be required.
+//! Typed [`Money`] serde keeps an exact fraction or returns [`MoneyError::Inexact`];
+//! a `currency` field must match `C::INFO` or deserialization returns
+//! [`MoneyError::CurrencyMismatch`]. [`AnyMoney`] decode resolves the code with
+//! `Currency::find`; an unknown code is [`MoneyError::InvalidCurrency`]. Serde
+//! implementations are on [`Money`] and [`AnyMoney`].
 //!
-//! # What does not compile
-//!
-//! Two amounts do not multiply or divide. Scalar division is
-//! [`Money::checked_div`]. Multiplication is right-hand only.
+//! # compile_fail examples
 //!
 //! ```compile_fail
 //! use karats::{Money, define_currency};
@@ -215,16 +215,12 @@
 //! let _ = 3 * price;
 //! ```
 //!
-//! Different markers do not add.
-//!
 //! ```compile_fail
 //! use karats::{define_currency, Money};
 //! define_currency!(Usd, "USD", 2);
 //! define_currency!(Eur, "EUR", 2);
 //! let _ = Money::<Usd>::from_minor(1) + Money::<Eur>::from_minor(1);
 //! ```
-//!
-//! Different stores do not add. Cast first.
 //!
 //! ```compile_fail
 //! use karats::{define_currency, Minor, Money};
@@ -303,7 +299,7 @@ pub mod generativity {
     /// Lifetime token consumed by [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).
     ///
     /// Produce one with [`make_guard`].
-    /// `Guard::new` forges a brand outside that macro and is not the supported path.
+    /// Supported entry point: [`make_guard`] only.
     pub use ::generativity::Guard;
     /// Mints a unique [`Guard`] for
     /// [`CurrencyGuard::bind`](crate::CurrencyGuard::bind).
