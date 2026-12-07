@@ -11,10 +11,10 @@ Money where the currency lives in the type, even when it's only known at runtime
 
 - **Zero-sized markers.** A currency mismatch is a type error. `Money<Usd>` is 8 bytes, the same size as its `i64` count of minor units, and the `Usd` marker is 0 bytes.
 - **Runtime currencies stay apart.** `CurrencyGuard` brands a currency known only at runtime. Two brands stay distinct, and moving an amount across them checks the currency code and the scale once.
-- **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and an integer `*` panic on that overflow.
-- **Overflow only when the result doesn't fit.** An `i64` times an integer overflows when that product does not fit `i64`. A `Decimal` factor is multiplied in a wider integer, so that call overflows when the final value does not fit.
+- **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and `*` panic on that overflow. `*` also panics when the exact product would drop a nonzero digit.
+- **Overflow only when the result doesn't fit.** An `i64` or `i128` store times an `i64` overflows when that product does not fit the store. A `Decimal` factor, and any factor on `Dec`, is multiplied in a wider integer, so the call overflows when the rounded result does not fit. `Round::Unnecessary` returns `MoneyError::Inexact` when a nonzero digit would be discarded.
 - **You pick the rounding mode.** `Round` is an argument of the operation that can lose precision.
-- **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) keeps a floating decimal scale. An exact fraction store is planned.
+- **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) stores a `rust_decimal::Decimal` and keeps that decimal's scale.
 
 ## Install
 
@@ -23,7 +23,7 @@ Money where the currency lives in the type, even when it's only known at runtime
 karats = "0.1"
 ```
 
-The examples below use the default features, `std` and `iso`, except the `Dec` snippet, which needs `decimal`.
+The examples below use the default features, `std` and `iso`. The `Dec` snippet needs feature `decimal` and a direct `rust_decimal` dependency.
 
 ## A price
 
@@ -73,7 +73,9 @@ A $50.00 dinner comes out as `USD 16.67`, `USD 16.67`, and `USD 16.66`.
 
 ## Buyer and seller
 
-A marketplace reads two currency codes at runtime. Each code is branded with its own `CurrencyGuard`, so the buyer's quote and the seller's payout are different types. `+` requires the same brand. EUR and USD both have scale 2, so a rate of 1.08 scales the euro minor-unit count, and `buyer.from_minor` mints the dollars. `try_adopt` is the check that the currency code and the scale already match; it returns `MoneyError::CurrencyMismatch` here.
+A marketplace reads two currency codes at runtime. Each code is branded with its own `CurrencyGuard`, so the buyer's quote and the seller's payout are different types. `try_adopt` compares the currency code and the scale once and returns `MoneyError::CurrencyMismatch` here. `settled` and `payout` are different brand types.
+
+The conversion applies a major-unit rate of 1.08 (`108/100`) and shifts the minor-unit count by `10` to the power of the buyer's scale minus the seller's scale. EUR and USD are both scale 2, so that power is 1: `9200 * 108 / 100 = 9936`. `buyer.from_minor` reads `9936` as US cents. One hundred yen (scale 0) at the same rate is `100 * 108 / 100 * 10^(2-0) = 10800` cents (`USD 108.00`). `from_minor` of the unshifted count is `USD 1.08`.
 
 ```rust
 use karats::{Currency, CurrencyGuard, MoneyError, Round};
@@ -90,6 +92,7 @@ let payout = seller.from_minor(9_200);
 let converted = payout
     .checked_mul(108, Round::Unnecessary)?
     .checked_div(100, Round::HalfEven)?;
+// Both scales are 2, so `converted.raw()` is already a count of US cents.
 let settled = buyer.from_minor(converted.raw());
 assert_eq!(
     buyer.try_adopt(&seller, payout),
@@ -97,11 +100,7 @@ assert_eq!(
 );
 ```
 
-`seller.to_any(payout)` prints `EUR 92.00`. `buyer.to_any(settled)` prints `USD 99.36`. Adding those two amounts fails to compile:
-
-```rust
-// let _ = settled + payout;
-```
+`seller.to_any(payout)` prints `EUR 92.00`. `buyer.to_any(settled)` prints `USD 99.36`.
 
 `Currency::find` reads the registry. With `iso`, that table starts as the ISO 4217 codes. An unknown code returns `MoneyError::InvalidCurrency`. `AnyMoney` carries that `Currency` beside the amount once the value has left the guard.
 
@@ -119,7 +118,13 @@ let charge = fill.to_minor_i64(Round::HalfEven)?;
 
 `fill` is `USD 10.365`. `charge` is `USD 10.36`. `Round::HalfUp` charges `USD 10.37`.
 
-`Dec` (feature `decimal`) keeps a floating decimal scale through several steps. A $1.25 item with two 10% markups is `1.25 × 1.1 × 1.1`.
+`Dec` (feature `decimal`) stores a `rust_decimal::Decimal` and keeps that decimal's scale through several steps. A $1.25 item with two 10% markups is `1.25 × 1.1 × 1.1`.
+
+```toml
+[dependencies]
+karats = { version = "0.1", features = ["decimal"] }
+rust_decimal = "1"
+```
 
 ```rust
 use karats::{Dec, Money, Round, Usd};
@@ -133,18 +138,19 @@ let exact = price
 let charge = exact.to_minor_i64(Round::HalfEven)?;
 ```
 
-`exact` is `USD 1.5125`, and `charge` is `USD 1.51`. Rounding to cents after the first markup (`USD 1.38`) and then applying the second 10% charges `USD 1.52`.
+`exact` is `USD 1.5125`, and `charge` is `USD 1.51`. Rounding to cents with `HalfEven` after the first markup (`USD 1.38`) and then applying the second 10% charges `USD 1.52`.
 
 ## Features
 
 | Feature | Default | Effect |
 |---|---|---|
 | `std` | yes | Enables `alloc` |
+| `alloc` | via `std` | `String`, `split_vec`, `allocate_vec` |
 | `iso` | yes | ISO 4217 markers and the default registry |
 | `decimal` | no | The `Dec` store and `Decimal` factors |
 | `serde` | no | `{ "currency", "amount" }` for `Money` and `AnyMoney` |
 
-Build with `default-features = false` for `no_std`. MSRV is 1.85.
+`no_std` is `default-features = false`. For the ISO markers and `String` without `std`: `default-features = false, features = ["alloc", "iso"]`. MSRV is 1.85.
 
 ## License
 

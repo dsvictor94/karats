@@ -323,7 +323,8 @@ where
     ///
     /// Returns [`MoneyError::Overflow`] when the product does not fit, and
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
-    /// digit would be discarded.
+    /// digit would be discarded. When the exact product is not an integer and does not fit,
+    /// [`Round::Unnecessary`] returns [`MoneyError::Inexact`].
     ///
     /// # Examples
     ///

@@ -63,9 +63,11 @@ pub trait CoreArithmetic: Store + sealed::Sealed {
 pub trait SplitAllocate: CoreArithmetic {
     /// Computes truncating `(raw * num) / den` (toward zero) and the non-negative
     /// remainder magnitude `(|raw| * num) % den` (strictly less than `den`).
+    #[doc(hidden)]
     fn mul_div_rem(raw: Self::Raw, num: u32, den: u128) -> Result<(Self::Raw, u128), MoneyError>;
 
     /// One raw unit (used to step parts away from zero when distributing leftover units).
+    #[doc(hidden)]
     fn one_raw() -> Self::Raw;
 }
 

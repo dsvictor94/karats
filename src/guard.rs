@@ -180,8 +180,8 @@ impl<'id, 'a, R: Store> CurrencyGuard<'id, 'a, R> {
 impl<'id, 'a> CurrencyGuard<'id, 'a, Minor<i64>> {
     /// Consumes the unique guard. The currency is code and scale only.
     ///
-    /// Only [`generativity::Guard::new`](generativity::Guard::new) forges a
-    /// brand without the guarantees of [`generativity::make_guard!`].
+    /// Only [`generativity::Guard::new`](generativity::Guard::new) is `unsafe` and
+    /// forges a brand outside the guarantees of [`generativity::make_guard!`].
     #[must_use]
     pub fn bind(guard: generativity::Guard<'id>, currency: Currency<'a>) -> Self {
         Self {

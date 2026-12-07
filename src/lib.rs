@@ -8,10 +8,11 @@
 //!
 //! Minimum supported Rust version: **1.85** (edition 2024).
 //!
-//! For `wasm32-unknown-unknown`, depend with `default-features = false` if you want
-//! a minimal build; default features include `std` and `iso`. Call `set_registry`
-//! or `set_registry!` once before any [`Currency::find`], or use the default
-//! `iso::ALL` (with the `iso` feature) after the first lookup locks it in.
+//! Default features are `std` and `iso`. For `no_std`, including
+//! `wasm32-unknown-unknown`, depend with `default-features = false`. With `iso`,
+//! [`Currency::find`] uses `iso::ALL` until `set_registry` or `set_registry!`
+//! installs another table. Install that table before the first lookup. The first
+//! lookup locks the table that is installed.
 //!
 //! # Quick start
 //!
@@ -48,7 +49,7 @@
 //! The amount plus a borrowed [`Currency`] (code and scale). Use it for a row
 //! that has left a guard, or that has not entered one.
 //! [`AnyMoney::checked_add`] returns [`MoneyError::CurrencyMismatch`] when code
-//! or scale differs. [`PartialOrd`] is `None` on a mismatch.
+//! or scale differs. `partial_cmp` returns `None` when the code or the scale differs.
 //!
 //! ## [`CurrencyGuard`]
 //!
@@ -68,7 +69,7 @@
 //!
 //! | Store | Raw value | Scale | Use |
 //! |---|---|---|---|
-//! | [`Minor<i64>`](Minor) | minor-unit count | [`Currency`] scale | Prices. About 92 quadrillion USD dollars before overflow. |
+//! | [`Minor<i64>`](Minor) | minor-unit count | [`Currency`] scale | Prices. About 92 quadrillion US dollars before overflow. |
 //! | [`Minor<i128>`](Minor) | minor-unit count | [`Currency`] scale | Ledger sums. `from_minor` still takes `i64`; wider counts use [`Money::from_raw`]. |
 //! | [`Fixed<i64, SCALE>`](Fixed) or [`Fixed<i128, SCALE>`](Fixed) | integer at `SCALE` | const generic, `0..=15`, independent of the currency | Fuel prices, FX intermediates, tax bases finer or coarser than the cash unit. |
 //! | `Dec` | `rust_decimal::Decimal` | inside the decimal (storage, not currency) | Callers who already speak `rust_decimal`. Feature `decimal`. |
@@ -142,9 +143,9 @@
 //!
 //! [`Money::parse`] reads that display text and takes a [`Round`].
 //! [`Money::parse_amount`] reads the number only. [`FromStr`](core::str::FromStr)
-//! for [`Money`] is `parse` with [`Round::Unnecessary`]. [`AnyMoney`]'s
-//! [`FromStr`](core::str::FromStr) on [`AnyMoney`] is
-//! `AnyMoney::parse_registered`: the code is resolved with `Currency::find`.
+//! for [`Money`] is `parse` with [`Round::Unnecessary`]. [`FromStr`](core::str::FromStr)
+//! for [`AnyMoney`] is `AnyMoney::parse_registered`: the code is resolved with
+//! `Currency::find`.
 //! A display tag whose currency differs from the expected marker returns
 //! [`MoneyError::CurrencyMismatch`].
 //! A missing tag or a bad number is [`MoneyError::InvalidAmount`].
@@ -172,9 +173,7 @@
 //! (scale at most 28 and a 96-bit coefficient). Past that, exact trailing zeros
 //! may be dropped so the coefficient fits; a nonzero digit beyond that limit is
 //! [`MoneyError::Inexact`] on strict parse paths when rounding would be required.
-//! Integer [`Money`] serde accepts an exact fraction length or returns
-//! [`MoneyError::InvalidAmount`]. `Dec` returns [`MoneyError::Inexact`] when a
-//! nonzero digit would be dropped. A `currency` field must match `C::INFO` or deserialization returns
+//! A `currency` field must match `C::INFO` or deserialization returns
 //! [`MoneyError::CurrencyMismatch`]. [`AnyMoney`] decode resolves the code with
 //! `Currency::find`; an unknown code is [`MoneyError::InvalidCurrency`]. Serde
 //! implementations are on [`Money`] and [`AnyMoney`].

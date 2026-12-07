@@ -1,4 +1,4 @@
-//! Behavioral tests for the public API in DESIGN.md.
+//! Behavioral tests for the public API.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hash;

@@ -29,7 +29,7 @@ fn expect_money<T>(result: Result<T, MoneyError>) -> T {
     }
 }
 
-/// Stores a scaled integer at `SCALE` minor-unit decimal places,
+/// Stores an integer at scale `SCALE` (decimal places of the major unit),
 /// independent of the currency scale.
 ///
 /// `SCALE` must be in `0..=15` ([`MAX_CURRENCY_SCALE`](crate::MAX_CURRENCY_SCALE)).

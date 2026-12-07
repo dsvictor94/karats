@@ -1,4 +1,4 @@
-//! Alphabetic code and scale. A static marker holds this as [`StaticCurrency::INFO`];
+//! Currency code and scale. A static marker holds this as [`StaticCurrency::INFO`];
 //! [`Money`](crate::Money) stores only the raw amount.
 
 use crate::error::MoneyError;
@@ -8,7 +8,7 @@ use crate::text as format;
 /// Largest supported currency scale. Scales fit in four bits (`0..=15`).
 pub const MAX_CURRENCY_SCALE: u8 = 15;
 
-/// Alphabetic code and scale. Nothing else.
+/// Currency code and scale. Nothing else.
 ///
 /// No numeric ISO code and no symbol. The code is borrowed, so a static marker
 /// holds `Currency<'static>` and a runtime code borrows the input. [`Money`](crate::Money)
@@ -83,7 +83,7 @@ impl<'a> Currency<'a> {
         Ok(Self { code, scale })
     }
 
-    /// Returns the alphabetic currency code, borrowed from the input that built this value.
+    /// Returns the currency code, borrowed from the input that built this value.
     #[must_use]
     pub const fn code(self) -> &'a str {
         self.code
