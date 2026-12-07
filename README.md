@@ -23,7 +23,7 @@ Money where the currency lives in the type, even when it's only known at runtime
 karats = "0.1"
 ```
 
-The examples below use the default features, `std` and `iso`.
+The examples below use the default features, `std` and `iso`, except the `Dec` snippet, which needs `decimal`.
 
 ## A price
 
@@ -102,7 +102,37 @@ assert_eq!(
 // let _settled = quote + payout;
 ```
 
-`Currency::find` reads the registry. With `iso`, that table starts as the ISO 4217 codes. An unknown code returns `MoneyError::InvalidCurrency`. `AnyMoney` is the same amount with the `Currency` carried beside it, for a value that has left the guard. The default store is `Minor<i64>`. `Fixed` stores an integer at its own scale. `Dec`, behind `decimal`, stores a `rust_decimal::Decimal`.
+`Currency::find` reads the registry. With `iso`, that table starts as the ISO 4217 codes. An unknown code returns `MoneyError::InvalidCurrency`. `AnyMoney` carries that `Currency` beside the amount once the value has left the guard.
+
+## Choosing a store
+
+`Money<Usd>` uses `Minor<i64>`: one minor unit per cent. `Fixed` keeps a scale of your choice, finer or coarser than that. Three gallons at $3.455 stay exact at scale 3, and the charge rounds to cents once.
+
+```rust
+use karats::{Fixed, Money, Round, Usd};
+
+let per_gallon = Money::<Usd, Fixed<i64, 3>>::parse_amount("3.455", Round::Unnecessary)?;
+let fill = per_gallon * 3;
+let charge = fill.to_minor_i64(Round::HalfEven)?;
+```
+
+`fill` is `USD 10.365`. `charge` is `USD 10.36`. `Round::HalfUp` charges `USD 10.37`.
+
+`Dec` (feature `decimal`) keeps a floating decimal scale through several steps. A $1.25 item with two 10% markups is `1.25 × 1.1 × 1.1`.
+
+```rust
+use karats::{Dec, Money, Round, Usd};
+use rust_decimal::Decimal;
+
+let price = Money::<Usd, Dec>::parse_amount("1.25", Round::Unnecessary)?;
+let rate = Decimal::new(11, 1);
+let exact = price
+    .checked_mul(rate, Round::Unnecessary)?
+    .checked_mul(rate, Round::Unnecessary)?;
+let charge = exact.to_minor_i64(Round::HalfEven)?;
+```
+
+`exact` is `USD 1.5125`, and `charge` is `USD 1.51`. Rounding to cents after the first markup (`USD 1.38`) and then applying the second 10% charges `USD 1.52`.
 
 ## Features
 
