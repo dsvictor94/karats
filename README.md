@@ -12,7 +12,7 @@ Money where the currency lives in the type, even when it's only known at runtime
 - **Zero-sized markers.** A currency mismatch is a type error. `Money<Usd>` is 8 bytes, the same size as its `i64` count of minor units, and the `Usd` marker is 0 bytes.
 - **Runtime currencies stay apart.** `CurrencyGuard` brands a currency known only at runtime. Two brands stay distinct, and moving an amount across them checks the currency code and the scale once.
 - **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and an integer `*` panic on that overflow.
-- **Overflow is the real result.** An `i64` product overflows when that product does not fit `i64`. A `Decimal` factor is computed in a wider integer, so a large minor-unit count times `1.5` succeeds when the final count fits.
+- **Overflow only when the result doesn't fit.** An `i64` times an integer overflows when that product does not fit `i64`. A `Decimal` factor is multiplied in a wider integer, so that call overflows when the final value does not fit.
 - **You pick the rounding mode.** `Round` is an argument of the operation that can lose precision.
 - **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) keeps a floating decimal scale. An exact fraction store is planned.
 
@@ -73,33 +73,34 @@ A $50.00 dinner comes out as `USD 16.67`, `USD 16.67`, and `USD 16.66`.
 
 ## Buyer and seller
 
-A marketplace reads two currency codes at runtime. Each code is branded with its own `CurrencyGuard`, so the buyer's quote and the seller's payout are different types. `+` requires the same brand. `try_adopt` is the explicit conversion: it compares the currency code and the scale once, and returns `MoneyError::CurrencyMismatch` when they differ.
+A marketplace reads two currency codes at runtime. Each code is branded with its own `CurrencyGuard`, so the buyer's quote and the seller's payout are different types. `+` requires the same brand. EUR and USD both have scale 2, so a rate of 1.08 scales the euro minor-unit count, and `buyer.from_minor` mints the dollars. `try_adopt` is the check that the currency code and the scale already match; it returns `MoneyError::CurrencyMismatch` here.
 
 ```rust
-use karats::{Currency, CurrencyGuard, MoneyError};
+use karats::{Currency, CurrencyGuard, MoneyError, Round};
 
-let buyer_code = "USD";
-let seller_code = "EUR";
-let buyer_currency = *Currency::find(buyer_code)?;
-let seller_currency = *Currency::find(seller_code)?;
+let buyer_currency = *Currency::find("USD")?;
+let seller_currency = *Currency::find("EUR")?;
 
 karats::generativity::make_guard!(buyer_brand);
 karats::generativity::make_guard!(seller_brand);
 let buyer = CurrencyGuard::bind(buyer_brand, buyer_currency);
 let seller = CurrencyGuard::bind(seller_brand, seller_currency);
 
-let quote = buyer.from_minor(10_000);
 let payout = seller.from_minor(9_200);
+let converted = payout
+    .checked_mul(108, Round::Unnecessary)?
+    .checked_div(100, Round::HalfEven)?;
+let settled = buyer.from_minor(converted.raw());
 assert_eq!(
     buyer.try_adopt(&seller, payout),
     Err(MoneyError::CurrencyMismatch)
 );
 ```
 
-`buyer.to_any(quote)` prints `USD 100.00`, and `seller.to_any(payout)` prints `EUR 92.00`. Adding the two amounts fails to compile: each `make_guard!` brand is its own type.
+`seller.to_any(payout)` prints `EUR 92.00`. `buyer.to_any(settled)` prints `USD 99.36`. Adding those two amounts fails to compile:
 
 ```rust
-// let _settled = quote + payout;
+// let _ = settled + payout;
 ```
 
 `Currency::find` reads the registry. With `iso`, that table starts as the ISO 4217 codes. An unknown code returns `MoneyError::InvalidCurrency`. `AnyMoney` carries that `Currency` beside the amount once the value has left the guard.
