@@ -7,6 +7,15 @@ Money where the currency lives in the type, even when it's only known at runtime
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-blue.svg)](https://github.com/dsvictor94/karats)
 
+## Why karats
+
+- **Zero-sized markers.** A currency mismatch is a type error. `Money<Usd>` is 8 bytes, the same size as its `i64` count of minor units, and the `Usd` marker is 0 bytes.
+- **Runtime currencies stay apart.** `CurrencyGuard` brands a currency known only at runtime. Two brands stay distinct, and moving an amount across them checks the currency code and the scale once.
+- **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and an integer `*` panic on that overflow.
+- **Overflow is the real result.** An `i64` product overflows when that product does not fit `i64`. A `Decimal` factor is computed in a wider integer, so a large minor-unit count times `1.5` succeeds when the final count fits.
+- **You pick the rounding mode.** `Round` is an argument of the operation that can lose precision.
+- **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) keeps a floating decimal scale. An exact fraction store is planned.
+
 ## Install
 
 ```toml
@@ -18,7 +27,7 @@ The examples below use the default features, `std` and `iso`.
 
 ## A price
 
-`Money<Usd>` is an amount of US dollars. `Usd` is a static marker from the ISO 4217 table: the currency code and the scale live on the marker, and the value is a count of minor units (cents). Two amounts add when they share that marker.
+`Money<Usd>` is an amount of US dollars. `Usd` is a static marker from the ISO 4217 table: the currency code and the scale live on the marker, and the value is a count of minor units. Two amounts add when they share that marker.
 
 ```rust
 use karats::{Eur, Money, Usd};
@@ -37,7 +46,7 @@ let euro = Money::<Eur>::from_minor(1_850);
 
 ## Rounding
 
-A 5% discount on an $11.10 book is 55.5 cents. Pass a rounding mode when the result can fall between minor units. `HalfEven` moves a tie to the even minor unit. `HalfDown` moves it toward zero.
+A 5% discount on an $11.10 book is 55.5 cents. The caller passes the rounding mode. `HalfEven` moves a tie to the even minor unit. `HalfDown` moves it toward zero.
 
 ```rust
 use karats::{Money, Round, Usd};
@@ -62,36 +71,38 @@ let shares = bill.split_array::<3>()?;
 
 A $50.00 dinner comes out as `USD 16.67`, `USD 16.67`, and `USD 16.66`.
 
-## A currency code from config
+## Buyer and seller
 
-`AnyMoney` keeps the amount next to a `Currency` borrowed from the currency code you read at runtime. `Currency::find` looks that code up in the registry. With `iso`, the registry starts as the ISO 4217 table. An unknown code returns `MoneyError::InvalidCurrency`.
-
-```rust
-use karats::{AnyMoney, Currency, Minor};
-
-let code = "EUR";
-let currency = *Currency::find(code)?;
-let fare = AnyMoney::<Minor<i64>>::from_minor(currency, 2_450);
-```
-
-`fare` prints `EUR 24.50`. The default store is `Minor<i64>`, a minor-unit count at the currency's scale. `Fixed` stores an integer at its own scale. `Dec`, behind the `decimal` feature, stores a `rust_decimal::Decimal`.
-
-## Checked at compile time again
-
-`CurrencyGuard` binds that runtime `Currency` to a fresh marker from `make_guard!`. Amounts from the same guard add with `+`, the same way static `Money` does.
+A marketplace reads two currency codes at runtime. Each code is branded with its own `CurrencyGuard`, so the buyer's quote and the seller's payout are different types. `+` requires the same brand. `try_adopt` is the explicit conversion: it compares the currency code and the scale once, and returns `MoneyError::CurrencyMismatch` when they differ.
 
 ```rust
-use karats::{Currency, CurrencyGuard};
+use karats::{Currency, CurrencyGuard, MoneyError};
 
-let currency = *Currency::find("USD")?;
-karats::generativity::make_guard!(brand);
-let guard = CurrencyGuard::bind(brand, currency);
-let coffee = guard.from_minor(350);
-let pastry = guard.from_minor(275);
-let tab = coffee + pastry;
+let buyer_code = "USD";
+let seller_code = "EUR";
+let buyer_currency = *Currency::find(buyer_code)?;
+let seller_currency = *Currency::find(seller_code)?;
+
+karats::generativity::make_guard!(buyer_brand);
+karats::generativity::make_guard!(seller_brand);
+let buyer = CurrencyGuard::bind(buyer_brand, buyer_currency);
+let seller = CurrencyGuard::bind(seller_brand, seller_currency);
+
+let quote = buyer.from_minor(10_000);
+let payout = seller.from_minor(9_200);
+assert_eq!(
+    buyer.try_adopt(&seller, payout),
+    Err(MoneyError::CurrencyMismatch)
+);
 ```
 
-`guard.to_any(tab)` prints `USD 6.25`.
+`buyer.to_any(quote)` prints `USD 100.00`, and `seller.to_any(payout)` prints `EUR 92.00`. Adding the two amounts fails to compile: each `make_guard!` brand is its own type.
+
+```rust
+// let _settled = quote + payout;
+```
+
+`Currency::find` reads the registry. With `iso`, that table starts as the ISO 4217 codes. An unknown code returns `MoneyError::InvalidCurrency`. `AnyMoney` is the same amount with the `Currency` carried beside it, for a value that has left the guard. The default store is `Minor<i64>`. `Fixed` stores an integer at its own scale. `Dec`, behind `decimal`, stores a `rust_decimal::Decimal`.
 
 ## Features
 
@@ -99,7 +110,7 @@ let tab = coffee + pastry;
 |---|---|---|
 | `std` | yes | Enables `alloc` |
 | `iso` | yes | ISO 4217 markers and the default registry |
-| `decimal` | no | The `Dec` store |
+| `decimal` | no | The `Dec` store and `Decimal` factors |
 | `serde` | no | `{ "currency", "amount" }` for `Money` and `AnyMoney` |
 
 Build with `default-features = false` for `no_std`. MSRV is 1.85.
