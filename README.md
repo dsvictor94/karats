@@ -11,10 +11,9 @@ Money where the currency lives in the type, even when it's only known at runtime
 
 - **Zero-sized markers.** A currency mismatch is a type error. `Money<Usd>` is 8 bytes, the same size as its `i64` count of minor units, and the `Usd` marker is 0 bytes.
 - **Runtime currencies stay apart.** `CurrencyGuard` brands a currency known only at runtime. Two brands stay distinct, and moving an amount across them checks the currency code and the scale once.
-- **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and `*` panic on that overflow. `*` also panics when the exact product would drop a nonzero digit.
-- **Overflow only when the result doesn't fit.** An `i64` or `i128` store times an `i64` overflows when that product does not fit the store. A `Decimal` factor, and any factor on `Dec`, is multiplied in a wider integer, so the call overflows when the rounded result does not fit. `Round::Unnecessary` returns `MoneyError::Inexact` when a nonzero digit would be discarded.
+- **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and `*` panic on that overflow.
 - **You pick the rounding mode.** `Round` is an argument of the operation that can lose precision.
-- **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) stores a `rust_decimal::Decimal` and keeps that decimal's scale.
+- **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) stores a `rust_decimal::Decimal` whose scale follows the value.
 
 ## Install
 
@@ -73,12 +72,10 @@ A $50.00 dinner comes out as `USD 16.67`, `USD 16.67`, and `USD 16.66`.
 
 ## Buyer and seller
 
-A marketplace reads two currency codes at runtime. Each code is branded with its own `CurrencyGuard`, so the buyer's quote and the seller's payout are different types. `try_adopt` compares the currency code and the scale once and returns `MoneyError::CurrencyMismatch` here. `settled` and `payout` are different brand types.
-
-The conversion applies a major-unit rate of 1.08 (`108/100`) and shifts the minor-unit count by `10` to the power of the buyer's scale minus the seller's scale. EUR and USD are both scale 2, so that power is 1: `9200 * 108 / 100 = 9936`. `buyer.from_minor` reads `9936` as US cents. One hundred yen (scale 0) at the same rate is `100 * 108 / 100 * 10^(2-0) = 10800` cents (`USD 108.00`). `from_minor` of the unshifted count is `USD 1.08`.
+A marketplace reads two currency codes at runtime and brands each one. The buyer's quote and the seller's payout stay different types, so they are not added together. `try_adopt` compares the currency code and the scale once and returns `MoneyError::CurrencyMismatch` here. `quote + payout` fails to compile.
 
 ```rust
-use karats::{Currency, CurrencyGuard, MoneyError, Round};
+use karats::{Currency, CurrencyGuard, MoneyError};
 
 let buyer_currency = *Currency::find("USD")?;
 let seller_currency = *Currency::find("EUR")?;
@@ -88,25 +85,19 @@ karats::generativity::make_guard!(seller_brand);
 let buyer = CurrencyGuard::bind(buyer_brand, buyer_currency);
 let seller = CurrencyGuard::bind(seller_brand, seller_currency);
 
+let quote = buyer.from_minor(10_000);
 let payout = seller.from_minor(9_200);
-let converted = payout
-    .checked_mul(108, Round::Unnecessary)?
-    .checked_div(100, Round::HalfEven)?;
-// Both scales are 2, so `converted.raw()` is already a count of US cents.
-let settled = buyer.from_minor(converted.raw());
 assert_eq!(
     buyer.try_adopt(&seller, payout),
     Err(MoneyError::CurrencyMismatch)
 );
 ```
 
-`seller.to_any(payout)` prints `EUR 92.00`. `buyer.to_any(settled)` prints `USD 99.36`.
-
-`Currency::find` reads the registry. With `iso`, that table starts as the ISO 4217 codes. An unknown code returns `MoneyError::InvalidCurrency`. `AnyMoney` carries that `Currency` beside the amount once the value has left the guard.
+`buyer.to_any(quote)` prints `USD 100.00`. `seller.to_any(payout)` prints `EUR 92.00`.
 
 ## Choosing a store
 
-`Money<Usd>` uses `Minor<i64>`: one minor unit per cent. `Fixed` keeps a scale of your choice, finer or coarser than that. Three gallons at $3.455 stay exact at scale 3, and the charge rounds to cents once.
+`Money<Usd>` uses `Minor<i64>`: one minor unit per cent. `Fixed` keeps a scale you choose. Three gallons at $3.455 stay exact at scale 3, and the charge rounds to cents once.
 
 ```rust
 use karats::{Fixed, Money, Round, Usd};
@@ -118,7 +109,7 @@ let charge = fill.to_minor_i64(Round::HalfEven)?;
 
 `fill` is `USD 10.365`. `charge` is `USD 10.36`. `Round::HalfUp` charges `USD 10.37`.
 
-`Dec` (feature `decimal`) stores a `rust_decimal::Decimal` and keeps that decimal's scale through several steps. A $1.25 item with two 10% markups is `1.25 × 1.1 × 1.1`.
+`Dec` (feature `decimal`) stores a `rust_decimal::Decimal` whose scale follows the value, so a multi-step product keeps the digits it needs. A $1.25 item with two 10% markups is `1.25 × 1.1 × 1.1`.
 
 ```toml
 [dependencies]
