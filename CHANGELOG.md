@@ -13,8 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Money` with static currency markers.
 - `AnyMoney` for runtime currencies.
 - Branded currencies via `CurrencyGuard`.
-- Exact arithmetic with explicit rounding modes.
-- Splitting and allocation.
+- Stores: `Fixed`, `Minor`, `Dec` (`decimal`).
+- `checked_add`, `checked_sub`, `checked_neg`, `checked_abs`, `checked_mul`, `checked_div`, `checked_rem`, `try_sum`, `sum`; `+`, `-`, `+=`, `-=`, `*`, `*=`.
+- `rescale`; `Round`: `HalfEven`, `HalfUp`, `HalfDown`, `HalfCeiling`, `HalfFloor`, `Up`, `Down`, `Ceiling`, `Floor`, `Unnecessary`.
+- `split_array`, `split_into`, `split_vec`, `allocate_into`, `allocate_vec`.
 - ISO 4217 table behind `iso`.
 - `decimal` and `serde` features; `no_std`, MSRV 1.85.
 
