@@ -1,2 +1,4 @@
 /target
 /tests/ui/*.stderr
+**/*.rs.bk
+.DS_Store

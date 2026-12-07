@@ -7,15 +7,21 @@ name = "karats"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Typed money: the currency is a zero-sized type and the value is only the amount"
+description = "Money where the currency lives in the type, even when it's only known at runtime"
 authors = ["Victor Duarte da Silva"]
-license = "MIT OR Apache-2.0"
+license = "MIT"
 readme = "README.md"
 documentation = "https://docs.rs/karats"
-homepage = "https://github.com/victor-duarte-da-silva/karats"
-repository = "https://github.com/victor-duarte-da-silva/karats"
-keywords = ["money", "currency", "finance", "decimal"]
-categories = ["finance", "data-structures", "no-std"]
+homepage = "https://github.com/dsvictor94/karats"
+repository = "https://github.com/dsvictor94/karats"
+keywords = ["money", "currency", "finance", "iso-4217", "no-std"]
+categories = ["finance", "no-std", "mathematics"]
+include = [
+    "/src",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+]
 
 [package.metadata.docs.rs]
 all-features = true
