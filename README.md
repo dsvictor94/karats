@@ -12,7 +12,7 @@ Money where the currency lives in the type, even when it's only known at runtime
 - **Zero-sized markers.** A currency mismatch is a type error. `Money<Usd>` is 8 bytes, the same size as its `i64` count of minor units, and the `Usd` marker is 0 bytes.
 - **Runtime currencies stay apart.** `CurrencyGuard` brands a currency known only at runtime. Two brands stay distinct, and moving an amount across them checks the currency code and the scale once.
 - **Exact arithmetic.** Checked methods return `MoneyError::Overflow` when the result does not fit the store. `+`, `-`, and `*` panic on that overflow.
-- **You pick the rounding mode.** `Round` is an argument of the operation that can lose precision.
+- **You pick the rounding mode.** `Round` is an argument of each operation that can lose precision.
 - **The store is the precision.** `Minor` counts the currency's minor units, `Fixed` uses a scale you choose, and `Dec` (feature `decimal`) stores a `rust_decimal::Decimal` whose scale follows the value.
 
 ## Install
@@ -22,7 +22,7 @@ Money where the currency lives in the type, even when it's only known at runtime
 karats = "0.1"
 ```
 
-The examples below use the default features, `std` and `iso`. The `Dec` snippet needs feature `decimal` and a direct `rust_decimal` dependency.
+The examples below use the default features, `std` and `iso`. The `Dec` snippet needs feature `decimal` and a direct `rust_decimal` dependency. Snippets that use `?` belong in a function that returns `Result<(), karats::MoneyError>`.
 
 ## A price
 
@@ -72,7 +72,7 @@ A $50.00 dinner comes out as `USD 16.67`, `USD 16.67`, and `USD 16.66`.
 
 ## Buyer and seller
 
-A marketplace reads two currency codes at runtime and brands each one. The buyer's quote and the seller's payout stay different types, so they are not added together. `try_adopt` compares the currency code and the scale once and returns `MoneyError::CurrencyMismatch` here. `quote + payout` fails to compile.
+A marketplace reads two currency codes at runtime and brands each one. The buyer's quote and the seller's payout stay different types. `try_adopt` compares the currency code and the scale once and returns `MoneyError::CurrencyMismatch` here. `quote + payout` fails to compile.
 
 ```rust
 use karats::{Currency, CurrencyGuard, MoneyError};
@@ -129,7 +129,7 @@ let exact = price
 let charge = exact.to_minor_i64(Round::HalfEven)?;
 ```
 
-`exact` is `USD 1.5125`, and `charge` is `USD 1.51`. Rounding to cents with `HalfEven` after the first markup (`USD 1.38`) and then applying the second 10% charges `USD 1.52`.
+`exact` is `USD 1.5125`, and `charge` is `USD 1.51`. Round to cents with `HalfEven` after the first markup (`USD 1.38`), apply the second 10%, and round to cents again: `USD 1.52`.
 
 ## Features
 
@@ -138,7 +138,7 @@ let charge = exact.to_minor_i64(Round::HalfEven)?;
 | `std` | yes | Enables `alloc` |
 | `alloc` | via `std` | `String`, `split_vec`, `allocate_vec` |
 | `iso` | yes | ISO 4217 markers and the default registry |
-| `decimal` | no | The `Dec` store and `Decimal` factors |
+| `decimal` | no | The `Dec` store and `Decimal` scalars |
 | `serde` | no | `{ "currency", "amount" }` for `Money` and `AnyMoney` |
 
 `no_std` is `default-features = false`. For the ISO markers and `String` without `std`: `default-features = false, features = ["alloc", "iso"]`. MSRV is 1.85.

@@ -32,7 +32,7 @@
 //! `i64` because that is the only integer scalar. The `*` operator takes no [`Round`]
 //! and panics when the exact product does not fit.
 //!
-//! # Flavors
+//! # The three amount types
 //!
 //! The three flavors share checked arithmetic, sign helpers, and (on integer
 //! stores) split and allocate. They differ in where the currency lives.

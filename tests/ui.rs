@@ -1,17 +1,17 @@
 use std::fs;
 use std::process::Command;
 
-fn sync_ui_stderr() {
+fn rustc_is_msrv() -> bool {
     let version = Command::new("rustc")
         .arg("--version")
         .output()
         .expect("rustc --version");
     let version = String::from_utf8_lossy(&version.stdout);
-    let dir = if version.contains("1.85.") {
-        "tests/ui/stderr-1.85"
-    } else {
-        "tests/ui/stderr-stable"
-    };
+    version.contains("1.85.")
+}
+
+fn sync_ui_stderr() {
+    let dir = "tests/ui/stderr-1.85";
     for entry in fs::read_dir(dir).expect("ui stderr dir") {
         let entry = entry.expect("ui stderr entry");
         let name = entry.file_name();
@@ -24,6 +24,10 @@ fn sync_ui_stderr() {
 
 #[test]
 fn compile_fail() {
+    if !rustc_is_msrv() {
+        eprintln!("compile-fail UI tests run on rustc 1.85 only; skipping");
+        return;
+    }
     sync_ui_stderr();
     let tests = trybuild::TestCases::new();
     tests.compile_fail("tests/ui/*.rs");

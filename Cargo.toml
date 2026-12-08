@@ -1,6 +1,5 @@
 [workspace]
 members = ["."]
-resolver = "2"
 
 [package]
 name = "karats"
@@ -12,10 +11,9 @@ authors = ["Victor Duarte da Silva"]
 license = "MIT"
 readme = "README.md"
 documentation = "https://docs.rs/karats"
-homepage = "https://github.com/dsvictor94/karats"
 repository = "https://github.com/dsvictor94/karats"
 keywords = ["money", "currency", "finance", "iso-4217", "no-std"]
-categories = ["finance", "no-std", "mathematics"]
+categories = ["finance", "no-std", "no-std::no-alloc", "mathematics"]
 include = [
     "/src",
     "/README.md",
