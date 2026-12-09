@@ -1,0 +1,146 @@
+[workspace]
+members = ["."]
+
+[package]
+name = "karats"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Money where the currency lives in the type, even when it's only known at runtime"
+authors = ["Victor Duarte da Silva"]
+license = "MIT"
+readme = "README.md"
+documentation = "https://docs.rs/karats"
+repository = "https://github.com/dsvictor94/karats"
+keywords = ["money", "currency", "finance", "iso-4217", "no-std"]
+categories = ["finance", "no-std", "no-std::no-alloc", "mathematics"]
+include = [
+    "/src",
+    "/README.md",
+    "/LICENSE",
+    "/CHANGELOG.md",
+]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[dependencies]
+generativity = "1.2"
+
+[dependencies.rust_decimal]
+version = "1"
+optional = true
+default-features = false
+
+[dependencies.serde]
+version = "1"
+optional = true
+default-features = false
+features = ["derive"]
+
+[features]
+default = ["std", "iso"]
+std = ["alloc", "serde?/std", "rust_decimal?/std"]
+alloc = ["serde?/alloc"]
+iso = []
+decimal = ["dep:rust_decimal"]
+serde = ["dep:serde", "alloc"]
+
+[dev-dependencies]
+num-bigint = "0.4"
+num-integer = "0.1"
+num-traits = "0.2"
+proptest = "1"
+serde_json = "1"
+trybuild = "1"
+
+[[bench]]
+name = "scalar_round"
+harness = false
+required-features = ["decimal"]
+
+[[bench]]
+name = "dec_vs_decimal"
+harness = false
+required-features = ["decimal"]
+
+[[test]]
+name = "api"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_lookup_case_sensitive"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_macro_syntax"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_empty_before_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_valid_then_empty_locks"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_unchecked_concurrent"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "oracle"
+required-features = ["std", "iso", "decimal"]
+
+[[test]]
+name = "prop"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "ui"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "manual_static_currency"
+required-features = ["std"]
+
+[[test]]
+name = "registry_iso_default"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_set_twice"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_then_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_user_table"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_find_after_set"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_serde_custom"
+required-features = ["std", "iso", "serde"]
+
+[[test]]
+name = "registry_unchecked"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_concurrent"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_install_reject_duplicate"
+required-features = ["std", "iso"]
+
+[[test]]
+name = "registry_install_reject_conflict"
+required-features = ["std", "iso"]
