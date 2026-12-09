@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Rounding:** `HalfEven`, `HalfUp`, `HalfDown`, `HalfCeiling`, `HalfFloor`, `Up`, `Down`, `Ceiling`, `Floor`, and `Unnecessary`, applied wherever a result can lose precision.
 - **Conversions:** between stores and scales, and between static and runtime currencies.
 - **Splitting and allocation:** split an amount evenly or allocate it by ratios, with the parts summing to the original.
-- **Features:** `iso` (ISO 4217 table), `decimal`, and `serde`.
+- **Features:** `std`, `alloc`, `iso` (ISO 4217 table), `decimal`, and `serde`.
 - **Platform:** `no_std`, MSRV 1.85.
 
 [0.1.0]: https://github.com/dsvictor94/karats/releases/tag/v0.1.0

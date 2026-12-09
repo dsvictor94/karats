@@ -8,10 +8,10 @@
 //! Included: every current ISO 4217 **List One** national or regional currency
 //! (entries that are not flagged as funds, and not metals or special codes).
 //!
-//! Excluded: all fund codes (`IsFund`), complementary currencies (`CHE`, `CHW`),
-//! precious metals (`XAU`, `XAG`, `XPD`, `XPT`), special or testing codes
-//! (`XAD`, `XDR`, `XTS`, `XXX`, basket codes `XBA`–`XBD`, `XSU`, `XUA`), and
-//! withdrawn codes (`ANG`, `BGN`, `ZWL`). Use
+//! Excluded: all fund codes (`IsFund`, including `XAD`), complementary currencies
+//! (`CHE`, `CHW`), precious metals (`XAU`, `XAG`, `XPD`, `XPT`), special or
+//! testing codes (`XDR`, `XTS`, `XXX`, basket codes `XBA`–`XBD`, `XSU`, `XUA`),
+//! and withdrawn codes (`ANG`, `BGN`, `ZWL`). Use
 //! [`define_currency!`](crate::define_currency) and [`set_registry!`](crate::set_registry!)
 //! when an application needs a fund or another omitted code.
 //!

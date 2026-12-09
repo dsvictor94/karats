@@ -173,7 +173,7 @@
 //! (scale at most 28 and a 96-bit coefficient). Past that, exact trailing zeros
 //! may be dropped so the coefficient fits; a nonzero digit beyond that limit is
 //! [`MoneyError::Inexact`] on strict parse paths when rounding would be required.
-//! A `currency` field must match `C::INFO` or deserialization returns
+//! A `currency` field must match `C::INFO.code()` or deserialization returns
 //! [`MoneyError::CurrencyMismatch`]. [`AnyMoney`] decode resolves the code with
 //! `Currency::find`; an unknown code is [`MoneyError::InvalidCurrency`]. Serde
 //! implementations are on [`Money`] and [`AnyMoney`].

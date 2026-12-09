@@ -230,10 +230,6 @@ impl fmt::Display for AmountDisplay<&AnyMoney<'_, Dec>> {
 // fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
 // digit. Callers who want a rounded result use `checked_mul`.
 
-// `*` is the exact product. It panics when that product's coefficient does not
-// fit in 96 bits or its scale does not fit in 28 without dropping a nonzero
-// digit. Callers who want a rounded result use `checked_mul`.
-
 impl<C: StaticCurrency> Default for Money<C, Dec> {
     fn default() -> Self {
         Self::zero()
