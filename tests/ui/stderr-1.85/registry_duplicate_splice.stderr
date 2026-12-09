@@ -1,0 +1,17 @@
+error[E0080]: evaluation of constant value failed
+ --> src/registry.rs
+  |
+  |                 panic!("duplicate currency code in registry");
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the evaluated program panicked at 'duplicate currency code in registry', $DIR/src/registry.rs:245:17
+  |
+note: inside `assert_table_unique`
+ --> src/registry.rs
+  |
+  |                 panic!("duplicate currency code in registry");
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: inside `__TABLE`
+ --> tests/ui/registry_duplicate_splice.rs:6:13
+  |
+6 |     let _ = set_registry!(..iso::ALL, DupExtra);
+  |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  = note: this error originates in the macro `$crate::panic::panic_2021` which comes from the expansion of the macro `set_registry` (in Nightly builds, run with -Z macro-backtrace for more info)

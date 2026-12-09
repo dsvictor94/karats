@@ -1,0 +1,17 @@
+error[E0277]: cannot multiply `{integer}` by `AnyMoney<'_>`
+ --> tests/ui/scalar_left_mul_any.rs:5:15
+  |
+5 |     let _ = 3 * price;
+  |               ^ no implementation for `{integer} * AnyMoney<'_>`
+  |
+  = help: the trait `Mul<AnyMoney<'_>>` is not implemented for `{integer}`
+  = help: the following other types implement trait `Mul<Rhs>`:
+            `&f128` implements `Mul<f128>`
+            `&f128` implements `Mul`
+            `&f16` implements `Mul<f16>`
+            `&f16` implements `Mul`
+            `&f32` implements `Mul<f32>`
+            `&f32` implements `Mul`
+            `&f64` implements `Mul<f64>`
+            `&f64` implements `Mul`
+          and $N others

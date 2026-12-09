@@ -1,0 +1,353 @@
+//! 256-bit helpers for multiply-then-divide. Not part of the public API.
+
+use crate::error::MoneyError;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(crate) struct U256 {
+    hi: u128,
+    lo: u128,
+}
+
+impl U256 {
+    pub(crate) const ZERO: Self = Self { hi: 0, lo: 0 };
+
+    pub(crate) const fn from_u128(lo: u128) -> Self {
+        Self { hi: 0, lo }
+    }
+
+    pub(crate) const fn hi(self) -> u128 {
+        self.hi
+    }
+
+    pub(crate) const fn lo(self) -> u128 {
+        self.lo
+    }
+
+    #[cfg(feature = "decimal")]
+    pub(crate) const fn is_zero(self) -> bool {
+        self.hi == 0 && self.lo == 0
+    }
+
+    #[cfg(feature = "decimal")]
+    pub(crate) const fn is_odd(self) -> bool {
+        self.lo & 1 == 1
+    }
+
+    const fn bit(self, i: u32) -> bool {
+        if i < 128 {
+            (self.lo >> i) & 1 == 1
+        } else {
+            (self.hi >> (i - 128)) & 1 == 1
+        }
+    }
+
+    fn set_bit(&mut self, i: u32) {
+        if i < 128 {
+            self.lo |= 1 << i;
+        } else {
+            self.hi |= 1 << (i - 128);
+        }
+    }
+
+    #[cfg(feature = "decimal")]
+    pub(crate) fn checked_add_u128(self, x: u128) -> Result<Self, MoneyError> {
+        let (lo, carry) = self.lo.overflowing_add(x);
+        let (hi, overflow) = self.hi.overflowing_add(u128::from(carry));
+        if overflow {
+            Err(MoneyError::Overflow)
+        } else {
+            Ok(Self { hi, lo })
+        }
+    }
+
+    /// `self * rhs` with `rhs` fitting in `u128`.
+    ///
+    /// `hi * rhs` occupies bits `[128, 384)`. The product fits in 256 bits
+    /// only when that product's top 128 bits are zero and adding `lo * rhs`
+    /// stays within 256 bits.
+    pub(crate) fn mul_u128(self, rhs: u128) -> Result<Self, MoneyError> {
+        if rhs == 0 || (self.hi == 0 && self.lo == 0) {
+            return Ok(Self::ZERO);
+        }
+        let lo_prod = mul_u128(self.lo, rhs);
+        if self.hi == 0 {
+            return Ok(lo_prod);
+        }
+        let hi_prod = mul_u128(self.hi, rhs);
+        if hi_prod.hi() != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        let hi = hi_prod
+            .lo()
+            .checked_add(lo_prod.hi())
+            .ok_or(MoneyError::Overflow)?;
+        Ok(Self {
+            hi,
+            lo: lo_prod.lo(),
+        })
+    }
+
+    pub(crate) fn div_rem_u128(self, d: u128) -> Result<(Self, u128), MoneyError> {
+        if d == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if self.hi == 0 {
+            return Ok((Self::from_u128(self.lo / d), self.lo % d));
+        }
+        // Only walk bits that can be set. Remainder stays `< d`; the candidate
+        // `2*r + bit` is at most `2d - 1`.
+        let msb = 255u32.saturating_sub(self.hi.leading_zeros());
+        let mut q = Self::ZERO;
+        let mut r: u128 = 0;
+        for i in (0..=msb).rev() {
+            let bit = u128::from(self.bit(i));
+            let (shifted, ov1) = r.overflowing_mul(2);
+            let (shifted, ov2) = shifted.overflowing_add(bit);
+            let overflow = ov1 || ov2;
+            if overflow || shifted >= d {
+                r = shifted.wrapping_sub(d);
+                q.set_bit(i);
+            } else {
+                r = shifted;
+            }
+        }
+        Ok((q, r))
+    }
+
+    #[cfg(feature = "decimal")]
+    fn bit_len(self) -> u32 {
+        if self.hi != 0 {
+            256 - self.hi.leading_zeros()
+        } else {
+            128 - self.lo.leading_zeros()
+        }
+    }
+
+    /// Shift left by one and set the low bit. `None` when the high bit was set.
+    #[cfg(feature = "decimal")]
+    pub(crate) fn shl1_add(self, bit: u128) -> Option<Self> {
+        if self.hi >> 127 != 0 {
+            return None;
+        }
+        Some(Self {
+            hi: (self.hi << 1) | (self.lo >> 127),
+            lo: (self.lo << 1) | bit,
+        })
+    }
+
+    /// `self - rhs`. `self` must be at least `rhs`.
+    #[cfg(feature = "decimal")]
+    pub(crate) fn sub(self, rhs: Self) -> Self {
+        let (lo, borrow) = self.lo.overflowing_sub(rhs.lo);
+        let (hi, b2) = self.hi.overflowing_sub(rhs.hi);
+        let (hi, b3) = hi.overflowing_sub(u128::from(borrow));
+        debug_assert!(!b2 && !b3, "U256 subtraction underflow");
+        Self { hi, lo }
+    }
+
+    /// Truncating division. The remainder is always `< d`.
+    #[cfg(feature = "decimal")]
+    pub(crate) fn div_rem(self, d: Self) -> Result<(Self, Self), MoneyError> {
+        if d.is_zero() {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if self < d {
+            return Ok((Self::ZERO, self));
+        }
+        if d.hi == 0 {
+            let (quot, rem) = self.div_rem_u128(d.lo)?;
+            return Ok((quot, Self::from_u128(rem)));
+        }
+        let mut q = Self::ZERO;
+        let mut r = Self::ZERO;
+        for i in (0..self.bit_len()).rev() {
+            // Remainder stays `< d`. Callers in this crate keep `d` under
+            // 2^200, so the shifted remainder fits in 256 bits.
+            r = r
+                .shl1_add(u128::from(self.bit(i)))
+                .ok_or(MoneyError::Overflow)?;
+            if r >= d {
+                r = r.sub(d);
+                q.set_bit(i);
+            }
+        }
+        Ok((q, r))
+    }
+}
+
+pub(crate) fn mul_u128(a: u128, b: u128) -> U256 {
+    const MASK: u128 = u64::MAX as u128;
+    let a0 = a & MASK;
+    let a1 = a >> 64;
+    let b0 = b & MASK;
+    let b1 = b >> 64;
+    let p00 = a0 * b0;
+    let p01 = a0 * b1;
+    let p10 = a1 * b0;
+    let p11 = a1 * b1;
+    let col1 = (p00 >> 64) + (p01 & MASK) + (p10 & MASK);
+    let lo = (p00 & MASK) | ((col1 & MASK) << 64);
+    let col2 = (col1 >> 64) + (p01 >> 64) + (p10 >> 64) + (p11 & MASK);
+    let hi = (((col2 >> 64) + (p11 >> 64)) << 64) | (col2 & MASK);
+    U256 { hi, lo }
+}
+
+#[inline]
+pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
+    if mag == 0 {
+        return Ok(0);
+    }
+    if neg {
+        if mag == 1u64 << 63 {
+            Ok(i64::MIN)
+        } else if mag > i64::MAX as u64 {
+            Err(MoneyError::Overflow)
+        } else {
+            Ok(-(mag as i64))
+        }
+    } else if mag > i64::MAX as u64 {
+        Err(MoneyError::Overflow)
+    } else {
+        Ok(mag as i64)
+    }
+}
+
+#[inline]
+pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
+    if mag == 0 {
+        return Ok(0);
+    }
+    if neg {
+        if mag == 1u128 << 127 {
+            Ok(i128::MIN)
+        } else if mag > i128::MAX as u128 {
+            Err(MoneyError::Overflow)
+        } else {
+            Ok(-(mag as i128))
+        }
+    } else {
+        i128::try_from(mag).map_err(|_| MoneyError::Overflow)
+    }
+}
+
+/// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`. Used when an `i64` magnitude
+/// times a `u128` factor may exceed 128 bits but not 192.
+#[cfg(feature = "decimal")]
+pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
+    let b_lo = b as u64;
+    let b_hi = (b >> 64) as u64;
+    let a = u128::from(a);
+    let p_lo = a * u128::from(b_lo);
+    let p_hi = a * u128::from(b_hi);
+    let lo = p_lo as u64;
+    let hi = p_hi + (p_lo >> 64);
+    (hi, lo)
+}
+
+/// Divide `hi * 2^64 + lo` by `den`. The dividend is at most 192 bits.
+/// `None` means the quotient does not fit in `u128`.
+#[cfg(feature = "decimal")]
+pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128) {
+    if hi == 0 {
+        let n = u128::from(lo);
+        return (Some(n / den), n % den);
+    }
+    if den <= u128::from(u64::MAX) {
+        let q_hi = hi / den;
+        let r_hi = hi % den;
+        let low = (r_hi << 64) | u128::from(lo);
+        let q_lo = low / den;
+        let rem = low % den;
+        if q_hi > u128::from(u64::MAX) {
+            return (None, rem);
+        }
+        return (Some((q_hi << 64) + q_lo), rem);
+    }
+    let r_hi = hi % den;
+    let (q_lo, rem) = div_mod_u128_lt(r_hi, lo, den);
+    if hi >= den {
+        (None, rem)
+    } else {
+        (Some(u128::from(q_lo)), rem)
+    }
+}
+
+/// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
+#[cfg(feature = "decimal")]
+fn div_mod_u128_lt(hi: u128, lo: u64, den: u128) -> (u64, u128) {
+    let mut low = 0u64;
+    let mut high = u64::MAX;
+    while low < high {
+        let mid = low + (u128::from(high) - u128::from(low)).div_ceil(2) as u64;
+        let (ph, pl) = mul_u64_u128(mid, den);
+        if ph < hi || (ph == hi && pl <= lo) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    let (ph, pl) = mul_u64_u128(low, den);
+    let (rh, rl) = if lo >= pl {
+        (hi - ph, lo - pl)
+    } else {
+        (hi - ph - 1, lo.wrapping_sub(pl))
+    };
+    let rem = (rh << 64) | u128::from(rl);
+    (low, rem)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mul_powers_of_two() {
+        let p = mul_u128(1 << 64, 1 << 64);
+        assert_eq!(p, U256 { hi: 1, lo: 0 });
+        let p = mul_u128(1 << 127, 2);
+        assert_eq!(p, U256 { hi: 1, lo: 0 });
+    }
+
+    #[test]
+    fn mul_small() {
+        assert_eq!(mul_u128(6, 7), U256::from_u128(42));
+        assert_eq!(mul_u128(u128::MAX, 1), U256::from_u128(u128::MAX));
+    }
+
+    #[test]
+    fn div_small() {
+        let (q, r) = U256::from_u128(100).div_rem_u128(7).unwrap();
+        assert_eq!(q, U256::from_u128(14));
+        assert_eq!(r, 2);
+    }
+
+    #[test]
+    fn div_roundtrip() {
+        let a = mul_u128(u64::MAX as u128, u64::MAX as u128);
+        let (q, r) = a.div_rem_u128(u64::MAX as u128).unwrap();
+        assert_eq!(q, U256::from_u128(u64::MAX as u128));
+        assert_eq!(r, 0);
+        let (q, r) = U256 { hi: 1, lo: 0 }.div_rem_u128(2).unwrap();
+        assert_eq!(q, U256::from_u128(1 << 127));
+        assert_eq!(r, 0);
+    }
+
+    #[cfg(feature = "decimal")]
+    #[test]
+    fn div_rem_wide_divisor() {
+        let n = mul_u128(10u128.pow(30), 10u128.pow(20));
+        let d = mul_u128(10u128.pow(30), 10u128.pow(10));
+        let (q, r) = n.div_rem(d).unwrap();
+        assert_eq!(q, U256::from_u128(10u128.pow(10)));
+        assert!(r.is_zero());
+
+        let n7 = n.checked_add_u128(7).unwrap();
+        let (q, r) = n7.div_rem(d).unwrap();
+        assert_eq!(q, U256::from_u128(10u128.pow(10)));
+        assert_eq!(r, U256::from_u128(7));
+
+        let (q, r) = n.div_rem(U256::from_u128(3)).unwrap();
+        assert!(r.hi() == 0 && r.lo() < 3);
+        assert_eq!(q.mul_u128(3).unwrap().checked_add_u128(r.lo()).unwrap(), n);
+    }
+}

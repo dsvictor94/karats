@@ -1,0 +1,13 @@
+error[E0599]: the function or associated item `from_raw` exists for struct `Money<BrandedCurrency<'static>>`, but its trait bounds were not satisfied
+ --> tests/ui/branded_from_raw.rs:4:60
+  |
+4 |     let _ = Money::<BrandedCurrency<'static>, Minor<i64>>::from_raw(1);
+  |                                                            ^^^^^^^^ function or associated item cannot be called on `Money<BrandedCurrency<'static>>` due to unsatisfied trait bounds
+  |
+ ::: src/guard.rs
+  |
+  | pub struct BrandedCurrency<'id> {
+  | ------------------------------- doesn't satisfy `BrandedCurrency<'static>: StaticCurrency`
+  |
+  = note: the following trait bounds were not satisfied:
+          `BrandedCurrency<'static>: StaticCurrency`
