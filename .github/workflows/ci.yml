@@ -13,19 +13,32 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Dwarnings
 
 jobs:
   lint:
-    name: fmt & clippy
+    name: fmt
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+          components: rustfmt
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --all-targets --all-features -- -D warnings
+
+  features:
+    name: features (powerset clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo hack clippy --feature-powerset --no-dev-deps --keep-going -- -D warnings
 
   test:
     name: test (${{ matrix.name }})
@@ -50,6 +63,8 @@ jobs:
           toolchain: ${{ matrix.toolchain }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo test ${{ matrix.flags }}
+        env:
+          RUSTFLAGS: ""
 
   msrv:
     name: MSRV (1.85)
@@ -57,9 +72,49 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.85
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
       - uses: Swatinem/rust-cache@v2
+      - run: cargo hack check --each-feature --keep-going
       - run: cargo test
+        env:
+          RUSTFLAGS: ""
       - run: cargo test --all-features
+        env:
+          RUSTFLAGS: ""
+
+  no-atomic:
+    name: no-atomic (thumbv6m-none-eabi)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: thumbv6m-none-eabi
+          components: llvm-tools-preview
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
+      - uses: Swatinem/rust-cache@v2
+      - name: Confirm target lacks pointer atomics
+        run: |
+          if rustc --print cfg --target thumbv6m-none-eabi | grep -q 'target_has_atomic="ptr"'; then
+            echo 'thumbv6m-none-eabi unexpectedly exposes target_has_atomic="ptr"'
+            exit 1
+          fi
+      - run: >-
+          cargo hack check --each-feature --target thumbv6m-none-eabi
+          --exclude-features std,decimal,serde,default --keep-going
+      - name: set_registry is cfg'd out (only set_registry_unchecked remains)
+        run: |
+          cargo rustc --lib --target thumbv6m-none-eabi --no-default-features --features iso --release
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          nm="$(rustc --print sysroot)/lib/rustlib/${host}/bin/llvm-nm"
+          if "$nm" target/thumbv6m-none-eabi/release/libkarats.rlib | grep set_registry | grep -qv unchecked; then
+            echo 'unexpected set_registry symbol on a target without pointer atomics'
+            exit 1
+          fi
 
   benches:
     name: benches (--no-run)
@@ -69,6 +124,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo bench --no-run --features decimal
+        env:
+          RUSTFLAGS: ""
 
   doc:
     name: rustdoc
