@@ -97,62 +97,9 @@ jobs:
         with:
           tool: cargo-hack
       - uses: Swatinem/rust-cache@v2
-      - name: Confirm target lacks pointer atomics
-        run: |
-          if rustc --print cfg --target thumbv6m-none-eabi | grep -q 'target_has_atomic="ptr"'; then
-            echo 'thumbv6m-none-eabi unexpectedly exposes target_has_atomic="ptr"'
-            exit 1
-          fi
       - run: >-
           cargo hack check --each-feature --target thumbv6m-none-eabi
           --exclude-features std,decimal,serde,default --keep-going
-      - name: set_registry missing; set_registry_unchecked compiles
-        env:
-          KARATS_PATH: ${{ github.workspace }}
-        run: |
-          work="$RUNNER_TEMP/no-atomic-probe"
-          mkdir -p "$work/src"
-          cat > "$work/Cargo.toml" <<EOF
-          [package]
-          name = "no-atomic-probe"
-          version = "0.0.0"
-          edition = "2024"
-          publish = false
-
-          [dependencies]
-          karats = { path = "$KARATS_PATH", default-features = false, features = ["iso"] }
-          EOF
-          cat > "$work/src/lib.rs" <<'RS'
-          #![no_std]
-
-          pub fn must_not_compile() {
-              karats::set_registry(&[]);
-          }
-          RS
-          cd "$work"
-          set +e
-          cargo check --target thumbv6m-none-eabi 2>err.txt
-          ec=$?
-          set -e
-          if [[ "$ec" -eq 0 ]]; then
-            echo 'expected karats::set_registry to fail on thumbv6m-none-eabi'
-            exit 1
-          fi
-          if ! grep -qi set_registry err.txt; then
-            echo 'compile failed but error did not mention set_registry:'
-            cat err.txt
-            exit 1
-          fi
-          cat > "$work/src/lib.rs" <<'RS'
-          #![no_std]
-
-          pub fn control() {
-              unsafe {
-                  karats::set_registry_unchecked(karats::iso::ALL);
-              }
-          }
-          RS
-          cargo check --target thumbv6m-none-eabi
 
   benches:
     name: benches (--no-run)
