@@ -39,6 +39,7 @@ jobs:
           tool: cargo-hack
       - uses: Swatinem/rust-cache@v2
       - run: cargo hack clippy --feature-powerset --no-dev-deps --keep-going -- -D warnings
+      - run: cargo clippy --tests --benches --all-features -- -D warnings
 
   test:
     name: test (${{ matrix.name }})
@@ -92,7 +93,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: thumbv6m-none-eabi
-          components: llvm-tools-preview
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-hack
@@ -106,15 +106,53 @@ jobs:
       - run: >-
           cargo hack check --each-feature --target thumbv6m-none-eabi
           --exclude-features std,decimal,serde,default --keep-going
-      - name: set_registry is cfg'd out (only set_registry_unchecked remains)
+      - name: set_registry missing; set_registry_unchecked compiles
+        env:
+          KARATS_PATH: ${{ github.workspace }}
         run: |
-          cargo rustc --lib --target thumbv6m-none-eabi --no-default-features --features iso --release
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          nm="$(rustc --print sysroot)/lib/rustlib/${host}/bin/llvm-nm"
-          if "$nm" target/thumbv6m-none-eabi/release/libkarats.rlib | grep set_registry | grep -qv unchecked; then
-            echo 'unexpected set_registry symbol on a target without pointer atomics'
+          work="$RUNNER_TEMP/no-atomic-probe"
+          mkdir -p "$work/src"
+          cat > "$work/Cargo.toml" <<EOF
+          [package]
+          name = "no-atomic-probe"
+          version = "0.0.0"
+          edition = "2024"
+          publish = false
+
+          [dependencies]
+          karats = { path = "$KARATS_PATH", default-features = false, features = ["iso"] }
+          EOF
+          cat > "$work/src/lib.rs" <<'RS'
+          #![no_std]
+
+          pub fn must_not_compile() {
+              karats::set_registry(&[]);
+          }
+          RS
+          cd "$work"
+          set +e
+          cargo check --target thumbv6m-none-eabi 2>err.txt
+          ec=$?
+          set -e
+          if [[ "$ec" -eq 0 ]]; then
+            echo 'expected karats::set_registry to fail on thumbv6m-none-eabi'
             exit 1
           fi
+          if ! grep -qi set_registry err.txt; then
+            echo 'compile failed but error did not mention set_registry:'
+            cat err.txt
+            exit 1
+          fi
+          cat > "$work/src/lib.rs" <<'RS'
+          #![no_std]
+
+          pub fn control() {
+              unsafe {
+                  karats::set_registry_unchecked(karats::iso::ALL);
+              }
+          }
+          RS
+          cargo check --target thumbv6m-none-eabi
 
   benches:
     name: benches (--no-run)
