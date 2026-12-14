@@ -45,7 +45,9 @@ jobs:
             flags: --all-features
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@${{ matrix.toolchain }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo test ${{ matrix.flags }}
 
