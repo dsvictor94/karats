@@ -98,8 +98,8 @@ jobs:
           tool: cargo-hack
       - uses: Swatinem/rust-cache@v2
       - run: >-
-          cargo hack check --each-feature --target thumbv6m-none-eabi
-          --exclude-features std,decimal,serde,default --keep-going
+          cargo hack check --feature-powerset --target thumbv6m-none-eabi
+          --exclude-features std,default --keep-going
 
   benches:
     name: benches (--no-run)
