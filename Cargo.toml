@@ -23,7 +23,7 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-generativity = "1.2"
+generativity = "1.0.0"
 
 [dependencies.rust_decimal]
 version = "1.14.3"
