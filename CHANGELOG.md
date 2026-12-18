@@ -7,10 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.1](https://github.com/dsvictor94/karats/compare/v0.1.0...v0.1.1) - 2026-12-18
 
-### Other
+### Fixed
 
-- *(deps)* Bump the cargo group across 1 directory with 2 updates ([#4](https://github.com/dsvictor94/karats/pull/4))
-- verify minimal direct dependency versions ([#5](https://github.com/dsvictor94/karats/pull/5))
+- Corrected minimum dependency versions in `Cargo.toml` to match the lowest versions that build: `rust_decimal` `1.14.3`, `serde` `1.0.113`, and `generativity` `1.0.0` ([#5](https://github.com/dsvictor94/karats/pull/5)).
 
 ## [0.1.0] - 2026-12-07
 
