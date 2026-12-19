@@ -287,7 +287,7 @@ where
         S::checked_rem_raw(self.raw, rhs.raw).map(Self::new_raw)
     }
     #[must_use]
-    /// Exact share of `rhs` represented by `self`: `self / rhs` as a [`Ratio`].
+    /// Exact share of `rhs` represented by `self`: `self / rhs` as a [`crate::Ratio`].
     ///
     /// Both operands must use the same store `S`. On [`Minor`](crate::Minor) and
     /// [`Fixed`](crate::Fixed) the currency scale is not consulted: the raw
@@ -300,7 +300,7 @@ where
     ///
     /// Returns [`MoneyError::DivisionByZero`] when `rhs` is zero and
     /// [`MoneyError::Overflow`] when the reduced quotient does not fit in
-    /// [`Ratio`].
+    /// [`crate::Ratio`].
     ///
     /// # Examples
     ///

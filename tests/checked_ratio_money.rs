@@ -3,8 +3,8 @@
 #![cfg(feature = "std")]
 
 use karats::{
-    AnyMoney, CoreArithmetic, Currency, Dec, Fixed, Minor, Money, MoneyError, Ratio, Round,
-    ScaleBy, StaticCurrency, Store, define_currency,
+    AnyMoney, CoreArithmetic, Currency, Fixed, Minor, Money, MoneyError, Ratio, Round, ScaleBy,
+    StaticCurrency, Store, define_currency,
 };
 
 define_currency!(CrUsd, "CRUSD", 2);
@@ -142,6 +142,7 @@ fn any_money_fixed() {
 #[cfg(feature = "decimal")]
 mod decimal {
     use super::*;
+    use karats::Dec;
     use rust_decimal::Decimal;
 
     fn dec(mant: i128, scale: u32) -> Decimal {
