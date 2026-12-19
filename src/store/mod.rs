@@ -25,6 +25,7 @@ pub(crate) mod sealed {
 }
 
 use crate::error::MoneyError;
+use crate::ratio::Ratio;
 use crate::round::Round;
 
 /// Checked arithmetic, sign queries, and the zero raw value for a store.
@@ -87,6 +88,10 @@ pub trait Store: Copy + sealed::Sealed {
     /// `i64` or `i128` for [`Minor`] and [`Fixed`]. With the `decimal` feature,
     /// `Dec` stores a `rust_decimal::Decimal`.
     type Raw: Copy;
+
+    /// Exact quotient of two raw amounts in this store as a [`Ratio`].
+    #[doc(hidden)]
+    fn checked_ratio_raw(lhs: Self::Raw, rhs: Self::Raw) -> Result<Ratio, MoneyError>;
 }
 
 /// Multiply or divide a store's raw amount by a scalar.
