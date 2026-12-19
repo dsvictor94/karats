@@ -91,10 +91,11 @@ pub trait Store: Copy + sealed::Sealed {
 
 /// Multiply or divide a store's raw amount by a scalar.
 ///
-/// Sealed, same implementors as [`Store`]. Approved scalars are [`i64`], [`Ratio`],
-/// and, with the `decimal` feature, `rust_decimal::Decimal`. Every store implements
-/// `ScaleBy<i64>` and `ScaleBy<Ratio>`. With `decimal`, every store also implements
-/// `ScaleBy<Decimal>`. [`Ratio`] is only [`ScaleBy`], not [`ExactScaleBy`].
+/// Sealed, same implementors as [`Store`]. Approved scalars are [`i64`],
+/// [`crate::Ratio`], and, with the `decimal` feature, `rust_decimal::Decimal`.
+/// Every store implements `ScaleBy<i64>` and `ScaleBy<Ratio>`. With `decimal`,
+/// every store also implements `ScaleBy<Decimal>`. [`crate::Ratio`] is only
+/// [`ScaleBy`], not [`ExactScaleBy`].
 ///
 /// Callers use [`Money::checked_mul`](crate::Money::checked_mul) and
 /// [`Money::checked_div`](crate::Money::checked_div). The raw methods exist so
