@@ -217,11 +217,15 @@ fn parse_ratio(text: &str) -> Result<Ratio, MoneyError> {
         if right.is_empty() {
             return Err(MoneyError::InvalidRatio);
         }
-        let (numer_neg, numer_mag) = parse_signed_mag_i128(left)?;
+        let (numer_neg, numer_mag) = parse_signed_mag_u128(left)?;
         let (denom_neg, denom_mag) = parse_signed_mag_u128(right)?;
-        let neg = numer_neg ^ denom_neg;
-        let numer = fit_i128_u128(neg, numer_mag)?;
-        Ratio::try_from_parts(numer, denom_mag)
+        if denom_mag == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if numer_mag == 0 {
+            return Ok(Ratio::ZERO);
+        }
+        Ratio::from_reduced_parts(numer_neg ^ denom_neg, numer_mag, denom_mag)
     } else {
         let (neg, mag) = parse_signed_mag_i128(text)?;
         let numer = fit_i128_u128(neg, mag)?;
@@ -457,6 +461,22 @@ mod tests {
         assert_eq!(Ratio::from_str("1/2/3"), Err(MoneyError::InvalidRatio));
         assert_eq!(Ratio::from_str("1/0"), Err(MoneyError::DivisionByZero));
         assert_eq!(Ratio::from_str("0/0"), Err(MoneyError::DivisionByZero));
+    }
+
+    #[test]
+    fn from_str_reduces_before_fit() {
+        assert_eq!(
+            Ratio::from_str("-170141183460469231731687303715884105728/-2"),
+            Ok(Ratio::try_from_parts(1i128 << 126, 1).unwrap())
+        );
+        assert_eq!(
+            Ratio::from_str("-170141183460469231731687303715884105728/-1"),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            Ratio::from_str("-170141183460469231731687303715884105728/-0"),
+            Err(MoneyError::DivisionByZero)
+        );
     }
 
     #[test]
