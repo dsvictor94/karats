@@ -23,7 +23,6 @@ impl U256 {
         self.lo
     }
 
-    #[cfg(feature = "decimal")]
     pub(crate) const fn is_zero(self) -> bool {
         self.hi == 0 && self.lo == 0
     }
@@ -49,15 +48,29 @@ impl U256 {
         }
     }
 
-    #[cfg(feature = "decimal")]
-    pub(crate) fn checked_add_u128(self, x: u128) -> Result<Self, MoneyError> {
-        let (lo, carry) = self.lo.overflowing_add(x);
-        let (hi, overflow) = self.hi.overflowing_add(u128::from(carry));
-        if overflow {
+    pub(crate) fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+        let (lo, carry) = self.lo.overflowing_add(rhs.lo);
+        let (hi, ov1) = self.hi.overflowing_add(rhs.hi);
+        let (hi, ov2) = hi.overflowing_add(u128::from(carry));
+        if ov1 || ov2 {
             Err(MoneyError::Overflow)
         } else {
             Ok(Self { hi, lo })
         }
+    }
+
+    /// `self - rhs`. `self` must be at least `rhs`.
+    pub(crate) fn sub(self, rhs: Self) -> Self {
+        let (lo, borrow) = self.lo.overflowing_sub(rhs.lo);
+        let (hi, b2) = self.hi.overflowing_sub(rhs.hi);
+        let (hi, b3) = hi.overflowing_sub(u128::from(borrow));
+        debug_assert!(!b2 && !b3, "U256 subtraction underflow");
+        Self { hi, lo }
+    }
+
+    #[cfg(feature = "decimal")]
+    pub(crate) fn checked_add_u128(self, x: u128) -> Result<Self, MoneyError> {
+        self.checked_add(Self::from_u128(x))
     }
 
     /// `self * rhs` with `rhs` fitting in `u128`.
@@ -135,16 +148,6 @@ impl U256 {
         })
     }
 
-    /// `self - rhs`. `self` must be at least `rhs`.
-    #[cfg(feature = "decimal")]
-    pub(crate) fn sub(self, rhs: Self) -> Self {
-        let (lo, borrow) = self.lo.overflowing_sub(rhs.lo);
-        let (hi, b2) = self.hi.overflowing_sub(rhs.hi);
-        let (hi, b3) = hi.overflowing_sub(u128::from(borrow));
-        debug_assert!(!b2 && !b3, "U256 subtraction underflow");
-        Self { hi, lo }
-    }
-
     /// Truncating division. The remainder is always `< d`.
     #[cfg(feature = "decimal")]
     pub(crate) fn div_rem(self, d: Self) -> Result<(Self, Self), MoneyError> {
@@ -173,6 +176,97 @@ impl U256 {
         }
         Ok((q, r))
     }
+}
+
+/// Signed 256-bit integer for exact rational addition (`numer * denom` terms).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct I256 {
+    neg: bool,
+    mag: U256,
+}
+
+impl I256 {
+    pub(crate) const ZERO: Self = Self {
+        neg: false,
+        mag: U256::ZERO,
+    };
+
+    pub(crate) fn from_i128_mul_u128(n: i128, d: u128) -> Self {
+        if n == 0 {
+            return Self::ZERO;
+        }
+        Self {
+            neg: n < 0,
+            mag: mul_u128(n.unsigned_abs(), d),
+        }
+    }
+
+    pub(crate) const fn is_zero(self) -> bool {
+        self.mag.is_zero()
+    }
+
+    pub(crate) fn checked_neg(self) -> Result<Self, MoneyError> {
+        if self.is_zero() {
+            Ok(Self::ZERO)
+        } else {
+            Ok(Self {
+                neg: !self.neg,
+                mag: self.mag,
+            })
+        }
+    }
+
+    pub(crate) fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+        if self.is_zero() {
+            return Ok(rhs);
+        }
+        if rhs.is_zero() {
+            return Ok(self);
+        }
+        if self.neg == rhs.neg {
+            Ok(Self {
+                neg: self.neg,
+                mag: self.mag.checked_add(rhs.mag)?,
+            })
+        } else {
+            use core::cmp::Ordering;
+            Ok(match self.mag.cmp(&rhs.mag) {
+                Ordering::Less => Self {
+                    neg: rhs.neg,
+                    mag: rhs.mag.sub(self.mag),
+                },
+                Ordering::Greater => Self {
+                    neg: self.neg,
+                    mag: self.mag.sub(rhs.mag),
+                },
+                Ordering::Equal => Self::ZERO,
+            })
+        }
+    }
+
+    pub(crate) fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
+        self.checked_add(rhs.checked_neg()?)
+    }
+
+    pub(crate) fn rem_u128(self, d: u128) -> Result<u128, MoneyError> {
+        Ok(self.mag.div_rem_u128(d)?.1)
+    }
+
+    pub(crate) fn div_exact_u128(self, d: u128) -> Result<i128, MoneyError> {
+        let (quot, rem) = self.mag.div_rem_u128(d)?;
+        if rem != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        u256_mag_fit_i128(self.neg, quot)
+    }
+}
+
+#[inline]
+pub(crate) fn u256_mag_fit_i128(neg: bool, mag: U256) -> Result<i128, MoneyError> {
+    if mag.hi != 0 {
+        return Err(MoneyError::Overflow);
+    }
+    fit_i128_u128(neg, mag.lo)
 }
 
 pub(crate) fn mul_u128(a: u128, b: u128) -> U256 {
@@ -321,6 +415,33 @@ mod tests {
         let (q, r) = U256::from_u128(100).div_rem_u128(7).unwrap();
         assert_eq!(q, U256::from_u128(14));
         assert_eq!(r, 2);
+    }
+
+    #[test]
+    fn add_sub_u256() {
+        let a = U256 {
+            hi: 1,
+            lo: u128::MAX,
+        };
+        let b = U256::from_u128(1);
+        assert_eq!(a.checked_add(b).unwrap(), U256 { hi: 2, lo: 0 });
+        assert_eq!(
+            a.sub(b),
+            U256 {
+                hi: 1,
+                lo: u128::MAX - 1
+            }
+        );
+    }
+
+    #[test]
+    fn i256_add_sub() {
+        let a = I256::from_i128_mul_u128(i128::MAX, 3);
+        let b = I256::from_i128_mul_u128(-i128::MAX, 3);
+        assert!(a.checked_add(b).unwrap().is_zero());
+        let t1 = I256::from_i128_mul_u128(1, 1u128 << 127);
+        let t2 = I256::from_i128_mul_u128(1, 1);
+        assert!(!t1.checked_add(t2).unwrap().is_zero());
     }
 
     #[test]
