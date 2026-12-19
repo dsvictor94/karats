@@ -8,10 +8,11 @@
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::Hash;
+use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
 use core::str::FromStr;
 
 use crate::error::MoneyError;
-use crate::math::{fit_i128_u128, gcd_u128, mul_u128};
+use crate::math::{I256, fit_i128_u128, gcd_u128, mul_u128};
 
 /// A reduced signed rational: `numer / denom` with `denom >= 1`.
 #[derive(Copy, Clone, Eq, PartialEq, Hash)]
@@ -135,6 +136,126 @@ impl Ratio {
         self.numer.signum() as i8
     }
 
+    /// Negates this ratio.
+    #[must_use]
+    pub fn checked_neg(self) -> Result<Self, MoneyError> {
+        if self.is_zero() {
+            return Ok(Self::ZERO);
+        }
+        let mag = self.numer.unsigned_abs();
+        let neg = self.numer > 0;
+        fit_i128_u128(neg, mag).map(|numer| Self {
+            numer,
+            denom: self.denom,
+        })
+    }
+
+    /// Absolute value.
+    #[must_use]
+    pub fn checked_abs(self) -> Result<Self, MoneyError> {
+        if self.numer >= 0 {
+            return Ok(self);
+        }
+        fit_i128_u128(false, self.numer.unsigned_abs()).map(|numer| Self {
+            numer,
+            denom: self.denom,
+        })
+    }
+
+    /// Multiplicative inverse.
+    #[must_use]
+    pub fn checked_recip(self) -> Result<Self, MoneyError> {
+        if self.is_zero() {
+            return Err(MoneyError::DivisionByZero);
+        }
+        let neg = self.numer < 0;
+        Self::from_reduced_parts(neg, self.denom, self.numer.unsigned_abs())
+    }
+
+    /// Exact sum.
+    #[must_use]
+    pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
+        self.checked_add_sub(rhs, false)
+    }
+
+    /// Exact difference.
+    #[must_use]
+    pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
+        self.checked_add_sub(rhs, true)
+    }
+
+    /// Exact product.
+    #[must_use]
+    pub fn checked_mul(self, rhs: Self) -> Result<Self, MoneyError> {
+        if self.is_zero() || rhs.is_zero() {
+            return Ok(Self::ZERO);
+        }
+        let neg = (self.numer < 0) ^ (rhs.numer < 0);
+        let n1 = self.numer.unsigned_abs();
+        let n2 = rhs.numer.unsigned_abs();
+        let g1 = gcd_u128(n1, rhs.denom);
+        let g2 = gcd_u128(n2, self.denom);
+        let numer_mag = (n1 / g1).checked_mul(n2 / g2).ok_or(MoneyError::Overflow)?;
+        let denom_mag = (self.denom / g2)
+            .checked_mul(rhs.denom / g1)
+            .ok_or(MoneyError::Overflow)?;
+        Self::from_reduced_parts(neg, numer_mag, denom_mag)
+    }
+
+    /// Exact quotient.
+    #[must_use]
+    pub fn checked_div(self, rhs: Self) -> Result<Self, MoneyError> {
+        if rhs.is_zero() {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if self.is_zero() {
+            return Ok(Self::ZERO);
+        }
+        let neg = (self.numer < 0) ^ (rhs.numer < 0);
+        let n1 = self.numer.unsigned_abs();
+        let n2 = rhs.numer.unsigned_abs();
+        let g1 = gcd_u128(n1, n2);
+        let g2 = gcd_u128(self.denom, rhs.denom);
+        let numer_mag = (n1 / g1)
+            .checked_mul(rhs.denom / g2)
+            .ok_or(MoneyError::Overflow)?;
+        let denom_mag = (self.denom / g2)
+            .checked_mul(n2 / g1)
+            .ok_or(MoneyError::Overflow)?;
+        Self::from_reduced_parts(neg, numer_mag, denom_mag)
+    }
+
+    fn checked_add_sub(self, rhs: Self, subtract: bool) -> Result<Self, MoneyError> {
+        if rhs.is_zero() {
+            return Ok(self);
+        }
+        if self.is_zero() {
+            return if subtract { rhs.checked_neg() } else { Ok(rhs) };
+        }
+        let g = gcd_u128(self.denom, rhs.denom);
+        let d1p = self.denom / g;
+        let d2p = rhs.denom / g;
+        let t1 = I256::from_i128_mul_u128(self.numer, d2p);
+        let t2 = I256::from_i128_mul_u128(rhs.numer, d1p);
+        let sum = if subtract {
+            t1.checked_sub(t2)?
+        } else {
+            t1.checked_add(t2)?
+        };
+        if sum.is_zero() {
+            return Ok(Self::ZERO);
+        }
+        let rem = sum.rem_u128(g)?;
+        let g2 = gcd_u128(rem, g);
+        let numer = sum.div_exact_u128(g2)?;
+        let denom = d1p
+            .checked_mul(d2p)
+            .ok_or(MoneyError::Overflow)?
+            .checked_mul(g / g2)
+            .ok_or(MoneyError::Overflow)?;
+        Ok(Self { numer, denom })
+    }
+
     /// `parts` percent: `parts / 100`, reduced (for example `5` → `1/20`).
     #[must_use]
     pub const fn percent(parts: i128) -> Self {
@@ -194,6 +315,79 @@ impl TryFrom<rust_decimal::Decimal> for Ratio {
 impl Default for Ratio {
     fn default() -> Self {
         Self::ZERO
+    }
+}
+
+fn expect_ratio<T>(result: Result<T, MoneyError>, overflow_msg: &'static str) -> T {
+    match result {
+        Ok(value) => value,
+        Err(MoneyError::DivisionByZero) => panic!("division by zero"),
+        Err(MoneyError::Overflow) => panic!("{overflow_msg}"),
+        Err(_) => panic!("{overflow_msg}"),
+    }
+}
+
+impl Add for Ratio {
+    type Output = Self;
+
+    fn add(self, rhs: Self) -> Self {
+        expect_ratio(self.checked_add(rhs), "ratio addition overflowed")
+    }
+}
+
+impl Sub for Ratio {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self {
+        expect_ratio(self.checked_sub(rhs), "ratio subtraction overflowed")
+    }
+}
+
+impl Mul for Ratio {
+    type Output = Self;
+
+    fn mul(self, rhs: Self) -> Self {
+        expect_ratio(self.checked_mul(rhs), "ratio multiplication overflowed")
+    }
+}
+
+impl Div for Ratio {
+    type Output = Self;
+
+    fn div(self, rhs: Self) -> Self {
+        expect_ratio(self.checked_div(rhs), "ratio division overflowed")
+    }
+}
+
+impl Neg for Ratio {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        expect_ratio(self.checked_neg(), "ratio negation overflowed")
+    }
+}
+
+impl AddAssign for Ratio {
+    fn add_assign(&mut self, rhs: Self) {
+        *self = expect_ratio(self.checked_add(rhs), "ratio addition overflowed");
+    }
+}
+
+impl SubAssign for Ratio {
+    fn sub_assign(&mut self, rhs: Self) {
+        *self = expect_ratio(self.checked_sub(rhs), "ratio subtraction overflowed");
+    }
+}
+
+impl MulAssign for Ratio {
+    fn mul_assign(&mut self, rhs: Self) {
+        *self = expect_ratio(self.checked_mul(rhs), "ratio multiplication overflowed");
+    }
+}
+
+impl DivAssign for Ratio {
+    fn div_assign(&mut self, rhs: Self) {
+        *self = expect_ratio(self.checked_div(rhs), "ratio division overflowed");
     }
 }
 
@@ -501,6 +695,150 @@ mod tests {
         let n = Ratio::try_from_parts(-3, 2).unwrap();
         assert!(n.is_negative());
         assert_eq!(n.signum(), -1);
+    }
+
+    #[test]
+    fn checked_neg_abs_recip() {
+        assert_eq!(Ratio::ZERO.checked_neg(), Ok(Ratio::ZERO));
+        assert_eq!(Ratio::ZERO.checked_abs(), Ok(Ratio::ZERO));
+        assert_eq!(Ratio::ZERO.checked_recip(), Err(MoneyError::DivisionByZero));
+
+        let min = Ratio::try_from_parts(i128::MIN, 1).unwrap();
+        assert_eq!(min.checked_neg(), Err(MoneyError::Overflow));
+        assert_eq!(min.checked_abs(), Err(MoneyError::Overflow));
+        assert_eq!(
+            min.checked_recip(),
+            Ok(Ratio::try_from_parts(-1, I128_MIN_U).unwrap())
+        );
+
+        let min_third = Ratio::try_from_parts(i128::MIN, 3).unwrap();
+        assert_eq!(min_third.checked_neg(), Err(MoneyError::Overflow));
+        assert_eq!(min_third.checked_abs(), Err(MoneyError::Overflow));
+
+        let min_half = Ratio::try_from_parts(i128::MIN, 2).unwrap();
+        assert_eq!(
+            min_half.checked_abs(),
+            Ok(Ratio::try_from_parts(1i128 << 126, 1).unwrap())
+        );
+
+        let neg_one_over_2_127 = Ratio::try_from_parts(-1, I128_MIN_U).unwrap();
+        assert_eq!(
+            neg_one_over_2_127.checked_recip(),
+            Ok(Ratio::try_from_parts(i128::MIN, 1).unwrap())
+        );
+        let one_over_2_127 = Ratio::try_from_parts(1, I128_MIN_U).unwrap();
+        assert_eq!(one_over_2_127.checked_recip(), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn checked_mul_cancel_first() {
+        let min_over_3 = Ratio::try_from_parts(i128::MIN, 3).unwrap();
+        let neg_three_halves = Ratio::try_from_parts(-3, 2).unwrap();
+        assert_eq!(
+            min_over_3.checked_mul(neg_three_halves),
+            Ok(Ratio::try_from_parts(1i128 << 126, 1).unwrap())
+        );
+        let eleven_tenths = Ratio::percent(110);
+        assert_eq!(
+            eleven_tenths.checked_mul(eleven_tenths),
+            Ok(Ratio::try_from_parts(121, 100).unwrap())
+        );
+        let huge = Ratio::try_from_parts(1, I128_MIN_U).unwrap();
+        assert_eq!(huge.checked_mul(huge), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn checked_div_cancel_first() {
+        assert_eq!(
+            Ratio::ONE.checked_div(Ratio::ZERO),
+            Err(MoneyError::DivisionByZero)
+        );
+        assert_eq!(Ratio::ZERO.checked_div(Ratio::ONE), Ok(Ratio::ZERO));
+
+        let min_over_3 = Ratio::try_from_parts(i128::MIN, 3).unwrap();
+        let neg_three_halves = Ratio::try_from_parts(-3, 2).unwrap();
+        let two_126 = Ratio::try_from_parts(1i128 << 126, 1).unwrap();
+        assert_eq!(min_over_3.checked_mul(neg_three_halves), Ok(two_126));
+        assert_eq!(two_126.checked_div(neg_three_halves), Ok(min_over_3));
+
+        let a = Ratio::try_from_parts(22, 15).unwrap();
+        let b = Ratio::try_from_parts(33, 10).unwrap();
+        assert_eq!(a.checked_div(b), Ok(Ratio::try_from_parts(4, 9).unwrap()));
+    }
+
+    const MERSENNE_127: u128 = 170_141_183_460_469_231_731_687_303_715_884_105_727;
+
+    #[test]
+    fn checked_add_sub_cancel_first() {
+        let one_over_p = Ratio::try_from_parts(1, MERSENNE_127).unwrap();
+        let almost_one = Ratio::try_from_parts(i128::MAX - 1, MERSENNE_127).unwrap();
+        assert_eq!(one_over_p.checked_add(almost_one), Ok(Ratio::ONE));
+
+        let a = Ratio::try_from_parts(3, 7).unwrap();
+        assert_eq!(a.checked_sub(a), Ok(Ratio::ZERO));
+        assert_eq!(Ratio::ZERO.checked_sub(a), Ok(a.checked_neg().unwrap()));
+
+        let big = Ratio::try_from_parts(i128::MAX, 1).unwrap();
+        assert_eq!(big.checked_add(big), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn arithmetic_operators() {
+        let a = Ratio::try_from_parts(1, 3).unwrap();
+        let b = Ratio::try_from_parts(1, 6).unwrap();
+        assert_eq!(a + b, Ratio::try_from_parts(1, 2).unwrap());
+        assert_eq!(a - b, b);
+        assert_eq!(a * b, Ratio::try_from_parts(1, 18).unwrap());
+        assert_eq!(a / b, Ratio::try_from_parts(2, 1).unwrap());
+        assert_eq!(-a, Ratio::try_from_parts(-1, 3).unwrap());
+
+        let mut acc = a;
+        acc += b;
+        assert_eq!(acc, a + b);
+        acc = a;
+        acc -= b;
+        assert_eq!(acc, a - b);
+        acc = a;
+        acc *= b;
+        assert_eq!(acc, a * b);
+        acc = a;
+        acc /= b;
+        assert_eq!(acc, a / b);
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn arithmetic_operator_panics() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        let zero = Ratio::ZERO;
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                let _ = Ratio::ONE / zero;
+            }))
+            .is_err()
+        );
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                let mut one = Ratio::ONE;
+                one /= zero;
+            }))
+            .is_err()
+        );
+
+        let min = Ratio::try_from_parts(i128::MIN, 1).unwrap();
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                let _ = -min;
+            }))
+            .is_err()
+        );
+        assert!(
+            catch_unwind(AssertUnwindSafe(|| {
+                let _ = min + min;
+            }))
+            .is_err()
+        );
     }
 
     #[test]
