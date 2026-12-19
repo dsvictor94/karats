@@ -121,6 +121,7 @@
 //! | scalar multiply | [`Money::checked_mul`] with a [`Round`] | `amount * scalar` and `*=` when [`ExactScaleBy`] holds. Right-hand only. |
 //! | scalar divide | [`Money::checked_div`] with a [`Round`] | none. |
 //! | remainder | [`Money::checked_rem`] | none. Sign follows the dividend, as with Rust `%`. |
+//! | amount ratio | [`Money::checked_ratio`] | none. Dividing two amounts is always explicit (no `Div` between two [`Money`] values). |
 //! | sum | [`Money::try_sum`] for a static marker; [`CurrencyGuard::try_sum`] for a brand | [`Sum`](core::iter::Sum) for static [`Money`] only. Panics like `+`. |
 //!
 //! [`ExactScaleBy<i64>`](ExactScaleBy) is implemented for every store, so
@@ -130,7 +131,8 @@
 //! [`Money::checked_div`] with a [`Round`].
 //!
 //! Product and quotient take a scalar ([`Money::checked_mul`],
-//! [`Money::checked_div`]). Splitting uses [`Money::split_array`]
+//! [`Money::checked_div`]). [`Money::checked_ratio`] divides two amounts in the
+//! same store into a [`Ratio`]. Splitting uses [`Money::split_array`]
 //! and friends. Parts sum to the original amount. On a tie, the lower index
 //! receives the leftover unit.
 //!
