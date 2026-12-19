@@ -1,5 +1,6 @@
 pub(crate) mod div;
 pub(crate) mod pow10;
+pub(crate) mod ratio_scale;
 pub(crate) mod rescale;
 pub(crate) mod u256;
 
