@@ -1,0 +1,493 @@
+//! Exact signed rationals. [`Ratio`] is the canonical reduced `i128` / `u128` pair.
+//!
+//! [`Display`](core::fmt::Display) is the stable canonical form (`"-3/2"`, `"0/1"`).
+//! [`Debug`](core::fmt::Debug) is for debugging, like [`Money`](crate::Money).
+
+#![allow(clippy::double_must_use)]
+
+use core::cmp::Ordering;
+use core::fmt;
+use core::hash::Hash;
+use core::str::FromStr;
+
+use crate::error::MoneyError;
+use crate::math::{fit_i128_u128, gcd_u128, mul_u128};
+
+/// A reduced signed rational: `numer / denom` with `denom >= 1`.
+#[derive(Copy, Clone, Eq, PartialEq, Hash)]
+pub struct Ratio {
+    numer: i128,
+    denom: u128,
+}
+
+impl Ratio {
+    /// Zero: `0/1`.
+    pub const ZERO: Self = Self { numer: 0, denom: 1 };
+
+    /// One: `1/1`.
+    pub const ONE: Self = Self { numer: 1, denom: 1 };
+
+    /// Builds a reduced ratio, or returns an error.
+    ///
+    /// `denom == 0` is [`MoneyError::DivisionByZero`]. A reduced positive
+    /// numerator of magnitude `2^127` is [`MoneyError::Overflow`]. `numer == 0`
+    /// yields [`Self::ZERO`], even when `denom < 0`.
+    #[must_use]
+    pub const fn try_new(numer: i128, denom: i128) -> Result<Self, MoneyError> {
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if numer == 0 {
+            return Ok(Self::ZERO);
+        }
+        let neg = (numer < 0) ^ (denom < 0);
+        let numer_mag = numer.unsigned_abs();
+        let denom_mag = denom.unsigned_abs();
+        Self::from_reduced_parts(neg, numer_mag, denom_mag)
+    }
+
+    /// Builds a reduced ratio from a signed numerator and a `u128` denominator.
+    ///
+    /// Lossless when the denominator is already non-negative and does not need
+    /// to pass through `i128` (for example `2^127`).
+    #[must_use]
+    pub const fn try_from_parts(numer: i128, denom: u128) -> Result<Self, MoneyError> {
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if numer == 0 {
+            return Ok(Self::ZERO);
+        }
+        let neg = numer < 0;
+        let numer_mag = numer.unsigned_abs();
+        Self::from_reduced_parts(neg, numer_mag, denom)
+    }
+
+    /// Builds a reduced ratio.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"division by zero"` on [`MoneyError::DivisionByZero`] and
+    /// `"money value overflowed"` on [`MoneyError::Overflow`].
+    #[must_use]
+    pub const fn new(numer: i128, denom: i128) -> Self {
+        match Self::try_new(numer, denom) {
+            Ok(value) => value,
+            Err(MoneyError::DivisionByZero) => panic!("division by zero"),
+            Err(MoneyError::Overflow) => panic!("money value overflowed"),
+            Err(_) => panic!("money value overflowed"),
+        }
+    }
+
+    const fn from_reduced_parts(
+        neg: bool,
+        mut numer_mag: u128,
+        mut denom_mag: u128,
+    ) -> Result<Self, MoneyError> {
+        let g = gcd_u128(numer_mag, denom_mag);
+        numer_mag /= g;
+        denom_mag /= g;
+        if !neg && numer_mag == 1u128 << 127 {
+            return Err(MoneyError::Overflow);
+        }
+        match fit_i128_u128(neg, numer_mag) {
+            Ok(numer) => Ok(Self {
+                numer,
+                denom: denom_mag,
+            }),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The reduced signed numerator.
+    #[must_use]
+    pub const fn numer(self) -> i128 {
+        self.numer
+    }
+
+    /// The reduced denominator (always at least `1`).
+    #[must_use]
+    pub const fn denom(self) -> u128 {
+        self.denom
+    }
+
+    /// Reports whether this ratio is zero.
+    #[must_use]
+    pub const fn is_zero(self) -> bool {
+        self.numer == 0
+    }
+
+    /// Reports whether this ratio is greater than zero.
+    #[must_use]
+    pub const fn is_positive(self) -> bool {
+        self.numer > 0
+    }
+
+    /// Reports whether this ratio is less than zero.
+    #[must_use]
+    pub const fn is_negative(self) -> bool {
+        self.numer < 0
+    }
+
+    /// Returns `-1`, `0`, or `1` according to the sign of this ratio.
+    #[must_use]
+    pub const fn signum(self) -> i8 {
+        self.numer.signum() as i8
+    }
+}
+
+impl Default for Ratio {
+    fn default() -> Self {
+        Self::ZERO
+    }
+}
+
+impl PartialOrd for Ratio {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Ratio {
+    fn cmp(&self, other: &Self) -> Ordering {
+        ratio_cmp(self.numer, self.denom, other.numer, other.denom)
+    }
+}
+
+fn ratio_cmp(n1: i128, d1: u128, n2: i128, d2: u128) -> Ordering {
+    match n1.signum().cmp(&n2.signum()) {
+        Ordering::Less => Ordering::Less,
+        Ordering::Greater => Ordering::Greater,
+        Ordering::Equal => {
+            if n1 == 0 {
+                return Ordering::Equal;
+            }
+            let left = mul_u128(n1.unsigned_abs(), d2);
+            let right = mul_u128(n2.unsigned_abs(), d1);
+            let ord = left.cmp(&right);
+            if n1 > 0 { ord } else { ord.reverse() }
+        }
+    }
+}
+
+impl fmt::Display for Ratio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.numer, self.denom)
+    }
+}
+
+impl fmt::Debug for Ratio {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ratio")
+            .field("numer", &self.numer)
+            .field("denom", &self.denom)
+            .finish()
+    }
+}
+
+impl FromStr for Ratio {
+    type Err = MoneyError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        parse_ratio(text)
+    }
+}
+
+fn parse_ratio(text: &str) -> Result<Ratio, MoneyError> {
+    if text.is_empty() {
+        return Err(MoneyError::InvalidRatio);
+    }
+    let bytes = text.as_bytes();
+    if bytes[0].is_ascii_whitespace() || bytes[bytes.len() - 1].is_ascii_whitespace() {
+        return Err(MoneyError::InvalidRatio);
+    }
+    for &b in bytes {
+        if b.is_ascii_whitespace() {
+            return Err(MoneyError::InvalidRatio);
+        }
+        if b == b'.' || b == b'%' || b == b'e' || b == b'E' {
+            return Err(MoneyError::InvalidRatio);
+        }
+    }
+    let slash = text.chars().filter(|c| *c == '/').count();
+    if slash > 1 {
+        return Err(MoneyError::InvalidRatio);
+    }
+    if let Some((left, right)) = text.split_once('/') {
+        if right.is_empty() {
+            return Err(MoneyError::InvalidRatio);
+        }
+        let (numer_neg, numer_mag) = parse_signed_mag_i128(left)?;
+        let (denom_neg, denom_mag) = parse_signed_mag_u128(right)?;
+        let neg = numer_neg ^ denom_neg;
+        let numer = fit_i128_u128(neg, numer_mag)?;
+        Ratio::try_from_parts(numer, denom_mag)
+    } else {
+        let (neg, mag) = parse_signed_mag_i128(text)?;
+        let numer = fit_i128_u128(neg, mag)?;
+        Ratio::try_from_parts(numer, 1)
+    }
+}
+
+fn parse_signed_mag_i128(text: &str) -> Result<(bool, u128), MoneyError> {
+    if text.is_empty() {
+        return Err(MoneyError::InvalidRatio);
+    }
+    let (neg, rest) = sign_prefix(text)?;
+    let mag = scan_u128_digits(rest)?;
+    if !neg && mag > i128::MAX as u128 {
+        return Err(MoneyError::Overflow);
+    }
+    Ok((neg, mag))
+}
+
+fn parse_signed_mag_u128(text: &str) -> Result<(bool, u128), MoneyError> {
+    if text.is_empty() {
+        return Err(MoneyError::InvalidRatio);
+    }
+    let (neg, rest) = sign_prefix(text)?;
+    let mag = scan_u128_digits(rest)?;
+    Ok((neg, mag))
+}
+
+fn sign_prefix(text: &str) -> Result<(bool, &str), MoneyError> {
+    let bytes = text.as_bytes();
+    match bytes[0] {
+        b'+' => {
+            if text.len() == 1 {
+                return Err(MoneyError::InvalidRatio);
+            }
+            Ok((false, &text[1..]))
+        }
+        b'-' => {
+            if text.len() == 1 {
+                return Err(MoneyError::InvalidRatio);
+            }
+            Ok((true, &text[1..]))
+        }
+        b'0'..=b'9' => Ok((false, text)),
+        _ => Err(MoneyError::InvalidRatio),
+    }
+}
+
+fn scan_u128_digits(text: &str) -> Result<u128, MoneyError> {
+    if text.is_empty() {
+        return Err(MoneyError::InvalidRatio);
+    }
+    let mut mag: u128 = 0;
+    for b in text.bytes() {
+        if !b.is_ascii_digit() {
+            return Err(MoneyError::InvalidRatio);
+        }
+        mag = mag
+            .checked_mul(10)
+            .and_then(|value| value.checked_add(u128::from(b - b'0')))
+            .ok_or(MoneyError::Overflow)?;
+    }
+    Ok(mag)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::hash::Hasher;
+    use core::mem::size_of;
+    use core::str::FromStr;
+
+    use crate::text::write_display_to_buf;
+
+    const I128_MIN_U: u128 = 1u128 << 127;
+
+    fn display_in(buf: &mut [u8; 128], r: Ratio) -> &str {
+        let len = write_display_to_buf(r, buf);
+        core::str::from_utf8(&buf[..len]).expect("ascii ratio display")
+    }
+
+    #[test]
+    fn size_is_32_bytes() {
+        assert_eq!(size_of::<Ratio>(), 32);
+    }
+
+    #[test]
+    fn default_is_zero() {
+        assert_eq!(Ratio::default(), Ratio::ZERO);
+    }
+
+    #[test]
+    fn try_new_overflow_table() {
+        assert_eq!(Ratio::try_new(i128::MIN, -1), Err(MoneyError::Overflow));
+        assert_eq!(Ratio::try_new(i128::MIN, -3), Err(MoneyError::Overflow));
+        assert_eq!(
+            Ratio::try_new(i128::MIN, -2),
+            Ok(Ratio::try_from_parts(1i128 << 126, 1).unwrap())
+        );
+        assert_eq!(
+            Ratio::try_new(i128::MIN, 2),
+            Ok(Ratio::try_from_parts(-(1i128 << 126), 1).unwrap())
+        );
+        assert_eq!(
+            Ratio::try_new(i128::MIN, 1),
+            Ok(Ratio::try_from_parts(i128::MIN, 1).unwrap())
+        );
+        assert_eq!(Ratio::try_new(i128::MIN, i128::MIN), Ok(Ratio::ONE));
+        assert_eq!(Ratio::try_new(0, i128::MIN), Ok(Ratio::ZERO));
+        assert_eq!(
+            Ratio::try_new(1, i128::MIN),
+            Ok(Ratio::try_from_parts(-1, I128_MIN_U).unwrap())
+        );
+    }
+
+    #[test]
+    fn try_new_reduction() {
+        assert_eq!(
+            Ratio::try_new(6, 4),
+            Ok(Ratio::try_from_parts(3, 2).unwrap())
+        );
+        assert_eq!(Ratio::try_new(0, -5), Ok(Ratio::ZERO));
+        assert_eq!(Ratio::try_new(3, 0), Err(MoneyError::DivisionByZero));
+    }
+
+    #[test]
+    fn try_from_parts() {
+        let via_new = Ratio::try_new(1, i128::MIN).unwrap();
+        assert_eq!(Ratio::try_from_parts(-1, I128_MIN_U), Ok(via_new));
+        assert_eq!(via_new.numer(), -1);
+        assert_eq!(via_new.denom(), I128_MIN_U);
+        assert_eq!(Ratio::try_from_parts(1, 0), Err(MoneyError::DivisionByZero));
+    }
+
+    #[cfg(feature = "std")]
+    #[test]
+    fn new_panics() {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+        assert!(catch_unwind(AssertUnwindSafe(|| Ratio::new(1, 0))).is_err());
+        assert!(catch_unwind(AssertUnwindSafe(|| Ratio::new(i128::MIN, -1))).is_err());
+    }
+
+    #[test]
+    fn ordering() {
+        let two_thirds = Ratio::try_from_parts(2, 3).unwrap();
+        let three_fifths = Ratio::try_from_parts(3, 5).unwrap();
+        assert!(two_thirds > three_fifths);
+        assert!(Ratio::try_from_parts(-1, 2).unwrap() < Ratio::try_from_parts(1, 3).unwrap());
+        assert!(Ratio::try_from_parts(-1, 2).unwrap() > Ratio::try_from_parts(-1, 1).unwrap());
+        assert_eq!(
+            Ratio::try_from_parts(i128::MIN, 1)
+                .unwrap()
+                .cmp(&Ratio::try_from_parts(i128::MAX, 1).unwrap()),
+            Ordering::Less
+        );
+    }
+
+    #[test]
+    fn eq_hash() {
+        #[derive(Default)]
+        struct BufHasher(u64);
+        impl Hasher for BufHasher {
+            fn write(&mut self, bytes: &[u8]) {
+                for b in bytes {
+                    self.0 = self.0.wrapping_mul(31).wrapping_add(u64::from(*b));
+                }
+            }
+            fn finish(&self) -> u64 {
+                self.0
+            }
+        }
+        let a = Ratio::try_new(6, 4).unwrap();
+        let b = Ratio::try_from_parts(3, 2).unwrap();
+        assert_eq!(a, b);
+        let mut ha = BufHasher::default();
+        let mut hb = BufHasher::default();
+        a.hash(&mut ha);
+        b.hash(&mut hb);
+        assert_eq!(ha.finish(), hb.finish());
+    }
+
+    #[test]
+    fn sign_helpers() {
+        let r = Ratio::try_from_parts(3, 2).unwrap();
+        assert!(!r.is_zero());
+        assert!(r.is_positive());
+        assert!(!r.is_negative());
+        assert_eq!(r.signum(), 1);
+        let z = Ratio::ZERO;
+        assert!(z.is_zero());
+        assert_eq!(z.signum(), 0);
+        let n = Ratio::try_from_parts(-3, 2).unwrap();
+        assert!(n.is_negative());
+        assert_eq!(n.signum(), -1);
+    }
+
+    #[test]
+    fn display_and_from_str() {
+        let min_over_min = Ratio::try_new(1, i128::MIN).unwrap();
+        let mut buf = [0u8; 128];
+        let text = display_in(&mut buf, min_over_min);
+        let mut expected_buf = [0u8; 128];
+        let expected = display_in(
+            &mut expected_buf,
+            Ratio::try_from_parts(-1, I128_MIN_U).unwrap(),
+        );
+        assert_eq!(text, expected);
+        assert_eq!(Ratio::from_str(text).unwrap(), min_over_min);
+        assert_eq!(
+            Ratio::from_str("3").unwrap(),
+            Ratio::try_from_parts(3, 1).unwrap()
+        );
+        assert_eq!(Ratio::from_str("-0").unwrap(), Ratio::ZERO);
+        assert_eq!(
+            Ratio::from_str("3/-2").unwrap(),
+            Ratio::try_from_parts(-3, 2).unwrap()
+        );
+        assert_eq!(
+            Ratio::from_str("6/4").unwrap(),
+            Ratio::try_from_parts(3, 2).unwrap()
+        );
+        assert_eq!(display_in(&mut buf, Ratio::ZERO), "0/1");
+        assert_eq!(display_in(&mut buf, Ratio::ONE), "1/1");
+    }
+
+    #[test]
+    fn from_str_errors() {
+        assert_eq!(Ratio::from_str(""), Err(MoneyError::InvalidRatio));
+        assert_eq!(Ratio::from_str(" "), Err(MoneyError::InvalidRatio));
+        assert_eq!(Ratio::from_str("1.5"), Err(MoneyError::InvalidRatio));
+        assert_eq!(Ratio::from_str("5%"), Err(MoneyError::InvalidRatio));
+        assert_eq!(Ratio::from_str("1e3"), Err(MoneyError::InvalidRatio));
+        assert_eq!(Ratio::from_str("1/2/3"), Err(MoneyError::InvalidRatio));
+        assert_eq!(Ratio::from_str("1/0"), Err(MoneyError::DivisionByZero));
+        assert_eq!(Ratio::from_str("0/0"), Err(MoneyError::DivisionByZero));
+    }
+
+    #[test]
+    fn debug_is_struct() {
+        use core::fmt::{self, Write};
+
+        struct BufWriter<'a> {
+            buf: &'a mut [u8],
+            pos: usize,
+        }
+        impl Write for BufWriter<'_> {
+            fn write_str(&mut self, s: &str) -> fmt::Result {
+                let bytes = s.as_bytes();
+                if self.pos + bytes.len() > self.buf.len() {
+                    return Err(fmt::Error);
+                }
+                self.buf[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
+                self.pos += bytes.len();
+                Ok(())
+            }
+        }
+        let r = Ratio::ONE;
+        let mut buf = [0u8; 64];
+        let mut writer = BufWriter {
+            buf: &mut buf,
+            pos: 0,
+        };
+        write!(writer, "{r:?}").unwrap();
+        let len = writer.pos;
+        let s = core::str::from_utf8(&buf[..len]).unwrap();
+        assert!(s.starts_with("Ratio"));
+        assert!(s.contains("numer"));
+    }
+}

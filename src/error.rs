@@ -59,6 +59,13 @@ pub enum MoneyError {
     /// [`crate::CurrencyGuard`] adopt and brand conversions, and `parse` when
     /// the tag is present but is not the expected code.
     CurrencyMismatch,
+    /// A ratio text is malformed.
+    ///
+    /// Rejects empty input, whitespace, decimals, percents, exponents, and
+    /// strings with more than one slash. A zero denominator is
+    /// [`DivisionByZero`](Self::DivisionByZero); numeric overflow is
+    /// [`Overflow`](Self::Overflow).
+    InvalidRatio,
 }
 
 impl fmt::Display for MoneyError {
@@ -73,6 +80,7 @@ impl fmt::Display for MoneyError {
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
             Self::CurrencyMismatch => "currency code or scale does not match",
+            Self::InvalidRatio => "ratio is invalid",
         })
     }
 }
