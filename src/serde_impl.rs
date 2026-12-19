@@ -23,6 +23,7 @@ use crate::currency::Currency;
 use crate::currency::StaticCurrency;
 use crate::error::MoneyError;
 use crate::money::Money;
+use crate::ratio::Ratio;
 #[cfg(feature = "decimal")]
 use crate::round::Round;
 use crate::store::{Fixed, Minor};
@@ -35,6 +36,43 @@ use rust_decimal::Decimal;
 
 fn money_error<E: de::Error>(err: MoneyError) -> E {
     E::custom(err)
+}
+
+fn strict_ratio<E: de::Error>(text: &str) -> Result<Ratio, E> {
+    use core::str::FromStr;
+    let parsed = Ratio::from_str(text).map_err(money_error)?;
+    if text != parsed.to_string() {
+        return Err(money_error(MoneyError::InvalidRatio));
+    }
+    Ok(parsed)
+}
+
+struct RatioVisitor;
+
+impl de::Visitor<'_> for RatioVisitor {
+    type Value = Ratio;
+
+    fn expecting(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str("canonical ratio display text")
+    }
+
+    fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {
+        strict_ratio(v)
+    }
+}
+
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
+impl Serialize for Ratio {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_string())
+    }
+}
+
+#[cfg_attr(docsrs, doc(cfg(feature = "serde")))]
+impl<'de> Deserialize<'de> for Ratio {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_str(RatioVisitor)
+    }
 }
 
 fn emit<S: Serializer>(serializer: S, currency: &str, amount: &str) -> Result<S::Ok, S::Error> {
