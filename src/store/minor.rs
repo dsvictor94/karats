@@ -186,6 +186,28 @@ impl ExactScaleBy<i64> for Minor<i64> {}
 
 impl ExactScaleBy<i64> for Minor<i128> {}
 
+impl ScaleBy<crate::Ratio> for Minor<i64> {
+    #[inline]
+    fn checked_mul_raw(raw: i64, scalar: crate::Ratio, round: Round) -> Result<i64, MoneyError> {
+        crate::math::ratio_scale::integer_scale_mul_i64(raw, scalar, round)
+    }
+    #[inline]
+    fn checked_div_raw(raw: i64, scalar: crate::Ratio, round: Round) -> Result<i64, MoneyError> {
+        crate::math::ratio_scale::integer_scale_div_i64(raw, scalar, round)
+    }
+}
+
+impl ScaleBy<crate::Ratio> for Minor<i128> {
+    #[inline]
+    fn checked_mul_raw(raw: i128, scalar: crate::Ratio, round: Round) -> Result<i128, MoneyError> {
+        crate::math::ratio_scale::integer_scale_mul_i128(raw, scalar, round)
+    }
+    #[inline]
+    fn checked_div_raw(raw: i128, scalar: crate::Ratio, round: Round) -> Result<i128, MoneyError> {
+        crate::math::ratio_scale::integer_scale_div_i128(raw, scalar, round)
+    }
+}
+
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl ScaleBy<rust_decimal::Decimal> for Minor<i64> {

@@ -8,6 +8,7 @@ use crate::error::MoneyError;
 use crate::math::gcd_u128;
 use crate::math::pow10::{POW10_U128, pow10_u128};
 use crate::math::u256::{U256, mul_u128};
+use crate::ratio::Ratio;
 use crate::round::{self, Half, Round};
 
 const DEC_SCALE_MAX: u32 = 28;
@@ -630,6 +631,95 @@ fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
         scale,
     )))
 }
+// --- scale by Ratio ---
+
+fn dec_from_rational_wide(
+    neg: bool,
+    num: U256,
+    den: U256,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if den.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if num.is_zero() {
+        return dec_from_mag(false, 0, 0);
+    }
+    if num.hi() == 0 && den.hi() == 0 {
+        let mut n = num.lo();
+        let mut d = den.lo();
+        let g = gcd_u128(n, d);
+        n /= g;
+        d /= g;
+        return div_u128(neg, n, d, 0, 0, round);
+    }
+    let (quot, rem) = num.div_rem(den)?;
+    if !fits_coeff(quot) {
+        return Err(MoneyError::Overflow);
+    }
+    if let Some((mag, scale)) = exact_quotient(quot, rem, den, 0, 0)? {
+        return dec_from_mag(neg, mag, scale);
+    }
+    for scale in (0u32..=DEC_SCALE_MAX).rev() {
+        let (coeff, leftover) = coeff_at_scale(quot, rem, den, scale)?;
+        if !fits_coeff(coeff) {
+            continue;
+        }
+        if leftover.is_zero() {
+            return dec_from_mag(neg, coeff.lo(), scale);
+        }
+        let bump = round::should_bump(coeff.is_odd(), neg, round, half_against(leftover, den))?;
+        if !bump {
+            return dec_from_mag(neg, coeff.lo(), scale);
+        }
+        let bumped = coeff.lo() + 1;
+        if bumped <= DEC_COEFF_MAX {
+            return dec_from_mag(neg, bumped, scale);
+        }
+    }
+    Err(MoneyError::Overflow)
+}
+
+/// `dec * ratio` with a single rounding from the exact rational product.
+pub(crate) fn dec_scale_mul_ratio(
+    a: Decimal,
+    ratio: Ratio,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    let n = ratio.numer();
+    if n == 0 || a.is_zero() {
+        return dec_from_mag(false, 0, 0);
+    }
+    let m = a.mantissa();
+    let s = a.scale();
+    let neg = (m < 0) ^ (n < 0);
+    let num = mul_u128(m.unsigned_abs(), n.unsigned_abs());
+    let den =
+        U256::from_u128(ratio.denom()).mul_u128(pow10_u128(s).ok_or(MoneyError::Overflow)?)?;
+    dec_from_rational_wide(neg, num, den, round)
+}
+
+/// `dec / ratio` with a single rounding from the exact rational quotient.
+pub(crate) fn dec_scale_div_ratio(
+    a: Decimal,
+    ratio: Ratio,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if ratio.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if a.is_zero() {
+        return dec_from_mag(false, 0, 0);
+    }
+    let m = a.mantissa();
+    let n = ratio.numer();
+    let s = a.scale();
+    let neg = (m < 0) ^ (n < 0);
+    let num = mul_u128(m.unsigned_abs(), ratio.denom());
+    let den = mul_u128(n.unsigned_abs(), pow10_u128(s).ok_or(MoneyError::Overflow)?);
+    dec_from_rational_wide(neg, num, den, round)
+}
+
 // --- fit / parse ---
 
 /// Converts a reduced rational `numer / denom` to `Decimal` with one rounding pass.
