@@ -134,6 +134,61 @@ impl Ratio {
     pub const fn signum(self) -> i8 {
         self.numer.signum() as i8
     }
+
+    /// `parts` percent: `parts / 100`, reduced (for example `5` → `1/20`).
+    #[must_use]
+    pub const fn percent(parts: i128) -> Self {
+        Self::from_unit_denominator(parts, 100)
+    }
+
+    /// `parts` basis points: `parts / 10_000`, reduced (for example `25` → `1/400`).
+    #[must_use]
+    pub const fn basis_points(parts: i128) -> Self {
+        Self::from_unit_denominator(parts, 10_000)
+    }
+
+    const fn from_unit_denominator(parts: i128, unit: u128) -> Self {
+        if parts == 0 {
+            return Self::ZERO;
+        }
+        let neg = parts < 0;
+        let numer_mag = parts.unsigned_abs();
+        match Self::from_reduced_parts(neg, numer_mag, unit) {
+            Ok(value) => value,
+            Err(MoneyError::Overflow) => panic!("money value overflowed"),
+            Err(_) => panic!("money value overflowed"),
+        }
+    }
+
+    /// Converts this ratio to `Decimal` with a single rounding at the largest scale
+    /// ≤ 28 whose 96-bit coefficient fits.
+    #[cfg(feature = "decimal")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+    #[must_use]
+    pub fn try_to_decimal(self, round: crate::Round) -> Result<rust_decimal::Decimal, MoneyError> {
+        crate::math::dec::decimal_from_ratio(self.numer, self.denom, round)
+    }
+}
+
+#[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+impl TryFrom<rust_decimal::Decimal> for Ratio {
+    type Error = MoneyError;
+
+    /// Exact conversion for every well-formed `Decimal` (`scale ≤ 28`).
+    ///
+    /// Takes `mantissa()` and `scale()`, forms `mantissa / 10^scale`, and reduces.
+    /// Malformed values with `scale > 28` (possible from certain deserialized bit
+    /// patterns) return [`MoneyError::Overflow`].
+    fn try_from(value: rust_decimal::Decimal) -> Result<Self, Self::Error> {
+        let scale = value.scale();
+        if scale > 28 {
+            return Err(MoneyError::Overflow);
+        }
+        let mantissa = value.mantissa();
+        let denom = crate::math::pow10::pow10_u128(scale).ok_or(MoneyError::Overflow)?;
+        Self::try_from_parts(mantissa, denom)
+    }
 }
 
 impl Default for Ratio {
@@ -408,6 +463,32 @@ mod tests {
     }
 
     #[test]
+    fn percent_and_basis_points() {
+        const FIVE_PCT: Ratio = Ratio::percent(5);
+        assert_eq!(FIVE_PCT, Ratio::try_from_parts(1, 20).unwrap());
+        assert_eq!(Ratio::percent(110), Ratio::try_from_parts(11, 10).unwrap());
+        assert_eq!(Ratio::percent(0), Ratio::ZERO);
+        assert_eq!(Ratio::percent(-25), Ratio::try_from_parts(-1, 4).unwrap());
+        assert_eq!(
+            Ratio::basis_points(25),
+            Ratio::try_from_parts(1, 400).unwrap()
+        );
+        assert_eq!(Ratio::basis_points(0), Ratio::ZERO);
+        assert_eq!(
+            Ratio::percent(i128::MIN),
+            Ratio::try_new(i128::MIN, 100).unwrap()
+        );
+        assert_eq!(
+            Ratio::percent(i128::MAX),
+            Ratio::try_new(i128::MAX, 100).unwrap()
+        );
+        assert_eq!(
+            Ratio::basis_points(i128::MIN),
+            Ratio::try_new(i128::MIN, 10_000).unwrap()
+        );
+    }
+
+    #[test]
     fn sign_helpers() {
         let r = Ratio::try_from_parts(3, 2).unwrap();
         assert!(!r.is_zero());
@@ -509,5 +590,133 @@ mod tests {
         let s = core::str::from_utf8(&buf[..len]).unwrap();
         assert!(s.starts_with("Ratio"));
         assert!(s.contains("numer"));
+    }
+
+    #[cfg(feature = "decimal")]
+    mod decimal {
+        use super::*;
+        use core::convert::TryFrom;
+        use rust_decimal::Decimal;
+
+        use crate::Round;
+        use crate::math::pow10::pow10_u128;
+
+        fn dec(mant: i128, scale: u32) -> Decimal {
+            Decimal::try_from_i128_with_scale(mant, scale).unwrap()
+        }
+
+        #[test]
+        fn try_from_decimal() {
+            assert_eq!(Ratio::try_from(dec(0, 0)).unwrap(), Ratio::ZERO);
+            assert_eq!(
+                Ratio::try_from(dec(150, 2)).unwrap(),
+                Ratio::try_from(dec(15, 1)).unwrap()
+            );
+            assert_eq!(
+                Ratio::try_from(Decimal::NEGATIVE_ONE).unwrap(),
+                Ratio::try_from_parts(-1, 1).unwrap()
+            );
+            assert_eq!(
+                Ratio::try_from(Decimal::MAX).unwrap(),
+                Ratio::try_from_parts(
+                    Decimal::MAX.mantissa(),
+                    pow10_u128(Decimal::MAX.scale()).unwrap()
+                )
+                .unwrap()
+            );
+            assert_eq!(
+                Ratio::try_from(Decimal::MIN).unwrap(),
+                Ratio::try_from_parts(
+                    Decimal::MIN.mantissa(),
+                    pow10_u128(Decimal::MIN.scale()).unwrap()
+                )
+                .unwrap()
+            );
+            assert_eq!(
+                Ratio::try_from(dec(1, 28)).unwrap(),
+                Ratio::try_from_parts(1, pow10_u128(28).unwrap()).unwrap()
+            );
+            #[repr(C)]
+            struct DecimalBits {
+                flags: u32,
+                lo: u32,
+                mid: u32,
+                hi: u32,
+            }
+            // Malformed wire-scale (29) that can appear in raw 16-byte layouts.
+            let bad = unsafe {
+                core::mem::transmute::<DecimalBits, Decimal>(DecimalBits {
+                    flags: 29 << 16,
+                    lo: 1,
+                    mid: 0,
+                    hi: 0,
+                })
+            };
+            assert_eq!(bad.scale(), 29);
+            assert_eq!(Ratio::try_from(bad), Err(MoneyError::Overflow));
+        }
+
+        #[test]
+        fn try_to_decimal() {
+            assert_eq!(
+                Ratio::ZERO.try_to_decimal(Round::Unnecessary).unwrap(),
+                Decimal::ZERO
+            );
+            assert_eq!(
+                Ratio::try_from_parts(1, 2)
+                    .unwrap()
+                    .try_to_decimal(Round::Unnecessary)
+                    .unwrap(),
+                dec(5, 1)
+            );
+            assert_eq!(
+                Ratio::try_from_parts(3, 4)
+                    .unwrap()
+                    .try_to_decimal(Round::Unnecessary)
+                    .unwrap(),
+                dec(75, 2)
+            );
+            assert_eq!(
+                Ratio::try_from_parts(-3, 4)
+                    .unwrap()
+                    .try_to_decimal(Round::Unnecessary)
+                    .unwrap(),
+                dec(-75, 2)
+            );
+            let third = Ratio::try_from_parts(1, 3).unwrap();
+            assert_eq!(
+                third.try_to_decimal(Round::Unnecessary),
+                Err(MoneyError::Inexact)
+            );
+            let neg_third = Ratio::try_from_parts(-1, 3).unwrap();
+            assert_eq!(
+                neg_third.try_to_decimal(Round::Unnecessary),
+                Err(MoneyError::Inexact)
+            );
+            let down = third.try_to_decimal(Round::Down).unwrap();
+            let up = third.try_to_decimal(Round::Up).unwrap();
+            let half_even = third.try_to_decimal(Round::HalfEven).unwrap();
+            let half_up = third.try_to_decimal(Round::HalfUp).unwrap();
+            assert!(down < dec(34, 2) && down > dec(33, 2));
+            assert!(up > down);
+            assert_eq!(half_even.scale(), 28);
+            assert_eq!(half_up.scale(), 28);
+            let tiny = Ratio::try_from_parts(1, pow10_u128(30).unwrap()).unwrap();
+            assert!(tiny.try_to_decimal(Round::Down).unwrap().is_zero());
+            for round in [Round::Down, Round::Unnecessary, Round::HalfEven] {
+                assert_eq!(
+                    Ratio::try_from_parts(i128::MAX, 1)
+                        .unwrap()
+                        .try_to_decimal(round),
+                    Err(MoneyError::Overflow)
+                );
+                assert_eq!(
+                    Ratio::try_from_parts(i128::MIN, 1)
+                        .unwrap()
+                        .try_to_decimal(round),
+                    Err(MoneyError::Overflow)
+                );
+            }
+        }
     }
 }
