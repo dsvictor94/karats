@@ -502,25 +502,31 @@ fn min_terminating_scale(rem: U256, den: U256) -> Result<Option<u32>, MoneyError
 
 /// Truncated coefficient of the quotient at `scale`, and the remainder
 /// against `den` (`0 <= leftover < den`).
+///
+/// Fractional digits are accumulated in chunks of up to nine decimal places so
+/// `rem * 10^scale` is never formed in one step (`rem < den` and `den` can be
+/// about `2^221`, so a single `× 10^28` would exceed 256 bits).
 fn coeff_at_scale(
     quot: U256,
     rem: U256,
     den: U256,
     scale: u32,
 ) -> Result<(U256, U256), MoneyError> {
+    let mut coeff = quot;
     let mut leftover = rem;
-    let mut frac: u128 = 0;
-    for _ in 0..scale {
-        let (digit, next) = mul10_digit(leftover, den)?;
+    let mut remaining = scale;
+    while remaining > 0 {
+        let step = remaining.min(9);
+        remaining -= step;
+        let pow = pow10_u128(step).ok_or(MoneyError::Overflow)?;
+        leftover = leftover.mul_u128(pow)?;
+        let (chunk, next) = leftover.div_rem(den)?;
         leftover = next;
-        frac = frac
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(u128::from(digit)))
-            .ok_or(MoneyError::Overflow)?;
+        if chunk.hi() != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        coeff = coeff.mul_u128(pow)?.checked_add_u128(chunk.lo())?;
     }
-    let coeff = quot
-        .mul_u128(pow10_u128(scale).ok_or(MoneyError::Overflow)?)?
-        .checked_add_u128(frac)?;
     Ok((coeff, leftover))
 }
 

@@ -163,8 +163,8 @@ impl U256 {
         let mut q = Self::ZERO;
         let mut r = Self::ZERO;
         for i in (0..self.bit_len()).rev() {
-            // Remainder stays `< d`. Callers in this crate keep `d` under
-            // 2^200, so the shifted remainder fits in 256 bits.
+            // Remainder stays `< d`. Decimal scaling keeps `d` under about
+            // `2^222`, so the shifted remainder still fits in 256 bits.
             r = r
                 .shl1_add(u128::from(self.bit(i)))
                 .ok_or(MoneyError::Overflow)?;

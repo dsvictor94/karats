@@ -65,9 +65,14 @@ fn unnecessary_exact_and_inexact_minor_i64() {
 
 #[test]
 fn unnecessary_inexact_before_overflow_i64() {
-    let huge = Money::<RsUsd>::from_raw(i64::MAX);
+    let four_thirds = Ratio::try_from_parts(4, 3).unwrap();
     assert_eq!(
-        huge.checked_mul(third(), Round::Unnecessary),
+        Money::<RsUsd>::from_raw(i64::MAX).checked_mul(four_thirds, Round::Unnecessary),
+        Err(MoneyError::Inexact)
+    );
+    assert_eq!(
+        Money::<RsUsd, Minor<i128>>::from_raw(i128::MAX)
+            .checked_mul(four_thirds, Round::Unnecessary),
         Err(MoneyError::Inexact)
     );
 }
@@ -183,4 +188,26 @@ fn dec_extreme_denominator_high_scale() {
         unit.checked_mul(Ratio::try_from_parts(1, u128::MAX).unwrap(), Round::Down)
             .is_ok()
     );
+}
+
+#[test]
+fn dec_almost_one_times_half_ratio() {
+    let half = Ratio::try_from_parts(i128::MAX, u128::MAX).unwrap();
+    let almost_one =
+        Decimal::try_from_i128_with_scale(9_999_999_999_999_999_999_999_999_999_i128, 28).unwrap();
+    let half_up_expected =
+        Decimal::try_from_i128_with_scale(4_999_999_999_999_999_999_999_999_999_i128, 28).unwrap();
+    let scaled = Money::<RsUsd, Dec>::from_raw(almost_one)
+        .checked_mul(half, Round::HalfUp)
+        .expect("high-scale decimal times ~1/2 ratio must not false-overflow");
+    assert_eq!(scaled.raw(), half_up_expected);
+
+    let one =
+        Decimal::try_from_i128_with_scale(10_000_000_000_000_000_000_000_000_000_i128, 28).unwrap();
+    let half_exact =
+        Decimal::try_from_i128_with_scale(5_000_000_000_000_000_000_000_000_000_i128, 28).unwrap();
+    let scaled_one = Money::<RsUsd, Dec>::from_raw(one)
+        .checked_mul(half, Round::HalfUp)
+        .expect("high-scale decimal times ~1/2 ratio must not false-overflow");
+    assert_eq!(scaled_one.raw(), half_exact);
 }
