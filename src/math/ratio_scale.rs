@@ -188,3 +188,64 @@ pub(crate) fn integer_scale_div_i128(
         round,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::round::Round;
+
+    #[test]
+    fn scale_i64_rounding() {
+        assert_eq!(scale_i64_rational(7, false, 1, 2, Round::Down).unwrap(), 3);
+        assert_eq!(scale_i64_rational(7, false, 1, 2, Round::Up).unwrap(), 4);
+        assert_eq!(scale_i64_rational(-7, true, 1, 2, Round::Down).unwrap(), 3);
+    }
+
+    #[test]
+    fn scale_i128_rounding() {
+        assert_eq!(
+            scale_i128_rational(10, false, 1, 3, Round::Down).unwrap(),
+            3
+        );
+        assert_eq!(
+            scale_i128_rational(10, false, 1, 3, Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+    }
+
+    #[test]
+    fn unnecessary_inexact_before_overflow() {
+        assert_eq!(
+            scale_i64_rational(i64::MAX, false, 4, 3, Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+        assert_eq!(
+            scale_i128_rational(i128::MAX, false, 4, 3, Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
+    }
+
+    #[test]
+    fn division_by_zero() {
+        assert_eq!(
+            scale_i64_rational(1, false, 1, 0, Round::Down),
+            Err(MoneyError::DivisionByZero)
+        );
+        assert_eq!(
+            scale_i128_rational(1, false, 1, 0, Round::Down),
+            Err(MoneyError::DivisionByZero)
+        );
+    }
+
+    #[test]
+    fn i128_min_and_wide_denominator() {
+        assert_eq!(
+            scale_i128_rational(i128::MIN, false, 1, 2, Round::Down).unwrap(),
+            i128::MIN / 2
+        );
+        assert_eq!(
+            scale_i128_rational(i128::MIN, false, 1, u128::MAX, Round::Down).unwrap(),
+            0
+        );
+    }
+}

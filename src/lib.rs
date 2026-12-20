@@ -183,6 +183,9 @@
 //! accepts only that canonical form: exactly one `/`, no whitespace or leading `+`,
 //! reduced numerator and denominator, and no negative denominator string such as
 //! `"3/-2"`. Bare integers, unreduced fractions, and leading zeros are rejected.
+//! Operands that overflow `i128`/`u128` (for example
+//! `"340282366920938463463374607431768211456/1"`) report
+//! [`MoneyError::Overflow`] instead of [`MoneyError::InvalidRatio`].
 //!
 //! # Compile-fail examples
 //!
