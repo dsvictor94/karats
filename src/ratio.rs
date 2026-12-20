@@ -879,35 +879,104 @@ mod tests {
     #[cfg(feature = "std")]
     #[test]
     fn arithmetic_operator_panics() {
+        use std::any::Any;
+        use std::boxed::Box;
         use std::panic::{AssertUnwindSafe, catch_unwind};
+        use std::string::{String, ToString};
+
+        fn panic_message(payload: &Box<dyn Any + Send>) -> String {
+            if let Some(msg) = payload.downcast_ref::<&str>() {
+                (*msg).to_string()
+            } else if let Some(msg) = payload.downcast_ref::<String>() {
+                msg.clone()
+            } else {
+                panic!("unexpected panic payload type");
+            }
+        }
+
+        fn assert_panics_with<F: FnOnce()>(f: F, expected: &str) {
+            assert_eq!(
+                panic_message(&catch_unwind(AssertUnwindSafe(f)).unwrap_err()),
+                expected
+            );
+        }
 
         let zero = Ratio::ZERO;
-        assert!(
-            catch_unwind(AssertUnwindSafe(|| {
+        assert_panics_with(
+            || {
                 let _ = Ratio::ONE / zero;
-            }))
-            .is_err()
+            },
+            "division by zero",
         );
-        assert!(
-            catch_unwind(AssertUnwindSafe(|| {
+        assert_panics_with(
+            || {
                 let mut one = Ratio::ONE;
                 one /= zero;
-            }))
-            .is_err()
+            },
+            "division by zero",
         );
 
         let min = Ratio::try_from_parts(i128::MIN, 1).unwrap();
-        assert!(
-            catch_unwind(AssertUnwindSafe(|| {
+        let max = Ratio::try_from_parts(i128::MAX, 1).unwrap();
+        let huge = Ratio::try_from_parts(1, I128_MIN_U).unwrap();
+
+        assert_panics_with(
+            || {
                 let _ = -min;
-            }))
-            .is_err()
+            },
+            "ratio negation overflowed",
         );
-        assert!(
-            catch_unwind(AssertUnwindSafe(|| {
+        assert_panics_with(
+            || {
                 let _ = min + min;
-            }))
-            .is_err()
+            },
+            "ratio addition overflowed",
+        );
+        assert_panics_with(
+            || {
+                let mut acc = min;
+                acc += min;
+            },
+            "ratio addition overflowed",
+        );
+        assert_panics_with(
+            || {
+                let _ = min - max;
+            },
+            "ratio subtraction overflowed",
+        );
+        assert_panics_with(
+            || {
+                let mut acc = min;
+                acc -= max;
+            },
+            "ratio subtraction overflowed",
+        );
+        assert_panics_with(
+            || {
+                let _ = huge * huge;
+            },
+            "ratio multiplication overflowed",
+        );
+        assert_panics_with(
+            || {
+                let mut acc = huge;
+                acc *= huge;
+            },
+            "ratio multiplication overflowed",
+        );
+        assert_panics_with(
+            || {
+                let _ = Ratio::ONE / huge;
+            },
+            "ratio division overflowed",
+        );
+        assert_panics_with(
+            || {
+                let mut acc = Ratio::ONE;
+                acc /= huge;
+            },
+            "ratio division overflowed",
         );
     }
 

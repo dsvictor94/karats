@@ -444,6 +444,17 @@ mod tests {
         assert!(!t1.checked_add(t2).unwrap().is_zero());
     }
 
+    fn assert_div_rem_roundtrip(dividend: U256, divisor: u128) {
+        let (quot, rem) = dividend.div_rem_u128(divisor).unwrap();
+        assert!(rem < divisor);
+        let reconstructed = quot
+            .mul_u128(divisor)
+            .unwrap()
+            .checked_add(U256::from_u128(rem))
+            .unwrap();
+        assert_eq!(reconstructed, dividend);
+    }
+
     #[test]
     fn div_roundtrip() {
         let a = mul_u128(u64::MAX as u128, u64::MAX as u128);
@@ -453,6 +464,39 @@ mod tests {
         let (q, r) = U256 { hi: 1, lo: 0 }.div_rem_u128(2).unwrap();
         assert_eq!(q, U256::from_u128(1 << 127));
         assert_eq!(r, 0);
+    }
+
+    #[test]
+    fn div_rem_u128_wide_divisor() {
+        let wide = u128::MAX;
+        let over_2_127 = (1u128 << 127) + 12_345;
+
+        let full_bits = U256 {
+            hi: u128::MAX,
+            lo: u128::MAX,
+        };
+        assert_div_rem_roundtrip(full_bits, wide);
+        assert_div_rem_roundtrip(full_bits, over_2_127);
+
+        let almost_full = U256 {
+            hi: u128::MAX - 1,
+            lo: 0,
+        };
+        assert_div_rem_roundtrip(almost_full, wide);
+        assert_div_rem_roundtrip(almost_full, over_2_127);
+
+        let wide_product = mul_u128(u128::MAX, u128::MAX);
+        assert_div_rem_roundtrip(wide_product, wide);
+
+        let (q, r) = wide_product.div_rem_u128(over_2_127).unwrap();
+        assert!(r < over_2_127);
+        assert_eq!(
+            q.mul_u128(over_2_127)
+                .unwrap()
+                .checked_add(U256::from_u128(r))
+                .unwrap(),
+            wide_product
+        );
     }
 
     #[cfg(feature = "decimal")]
