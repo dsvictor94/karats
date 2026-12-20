@@ -169,6 +169,11 @@ impl Ratio {
 
     /// Converts this ratio to `Decimal` with a single rounding at the largest scale
     /// ≤ 28 whose 96-bit coefficient fits.
+    ///
+    /// When `|self| ≥ 2^96` (no `Decimal` mantissa can represent the magnitude at any
+    /// scale), returns [`MoneyError::Overflow`] even under
+    /// [`Round::Unnecessary`](crate::Round::Unnecessary), consistent with `Dec`
+    /// [`Decimal`](rust_decimal::Decimal) division.
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     #[must_use]
@@ -782,6 +787,27 @@ mod tests {
             assert_eq!(half_up.scale(), 28);
             let tiny = Ratio::try_from_parts(1, pow10_u128(30).unwrap()).unwrap();
             assert!(tiny.try_to_decimal(Round::Down).unwrap().is_zero());
+            let max_denom = Ratio::try_from_parts(1, u128::MAX).unwrap();
+            assert_eq!(
+                max_denom.try_to_decimal(Round::Unnecessary),
+                Err(MoneyError::Inexact)
+            );
+            assert_eq!(
+                max_denom.try_to_decimal(Round::Down).unwrap(),
+                Decimal::ZERO
+            );
+            for ratio in [
+                Ratio::try_from_parts((1i128 << 97) + 1, 2).unwrap(),
+                Ratio::try_from_parts((1i128 << 96) + 1, 1).unwrap(),
+                Ratio::try_from_parts(i128::MAX, 2).unwrap(),
+                Ratio::try_from_parts(i128::MAX, 3).unwrap(),
+            ] {
+                assert_eq!(
+                    ratio.try_to_decimal(Round::Unnecessary),
+                    Err(MoneyError::Overflow),
+                    "ratio {ratio:?}"
+                );
+            }
             for round in [Round::Down, Round::Unnecessary, Round::HalfEven] {
                 assert_eq!(
                     Ratio::try_from_parts(i128::MAX, 1)
