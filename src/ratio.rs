@@ -1,7 +1,9 @@
 //! Exact signed rationals. [`Ratio`] is the canonical reduced `i128` / `u128` pair.
 //!
 //! [`Display`](core::fmt::Display) is the stable canonical form (`"-3/2"`, `"0/1"`).
-//! [`Debug`](core::fmt::Debug) is for debugging, like [`Money`](crate::Money).
+//! [`FromStr`](core::str::FromStr) accepts a wider grammar and always reduces
+//! (see its documentation). [`Debug`](core::fmt::Debug) is for debugging, like
+//! [`Money`](crate::Money).
 
 #![allow(clippy::double_must_use)]
 
@@ -15,6 +17,11 @@ use crate::error::MoneyError;
 use crate::math::{I256, fit_i128_u128, gcd_u128, mul_u128};
 
 /// A reduced signed rational: `numer / denom` with `denom >= 1`.
+///
+/// Parse text with [`FromStr`](core::str::FromStr). That input grammar is
+/// separate from [`Display`](core::fmt::Display): unreduced fractions, leading
+/// zeros, bare integers, and signed denominators are accepted on parse but do
+/// not appear in display output.
 #[derive(Copy, Clone, Eq, PartialEq, Hash)]
 pub struct Ratio {
     numer: i128,
@@ -283,6 +290,11 @@ impl Ratio {
 
     /// Converts this ratio to `Decimal` with a single rounding at the largest scale
     /// ≤ 28 whose 96-bit coefficient fits.
+    ///
+    /// When `|self| ≥ 2^96` (no `Decimal` mantissa can represent the magnitude at any
+    /// scale), returns [`MoneyError::Overflow`] even under
+    /// [`Round::Unnecessary`](crate::Round::Unnecessary), consistent with `Dec`
+    /// [`Decimal`](rust_decimal::Decimal) division.
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     #[must_use]
@@ -437,6 +449,34 @@ impl fmt::Debug for Ratio {
 impl FromStr for Ratio {
     type Err = MoneyError;
 
+    /// Parses a ratio from text.
+    ///
+    /// This grammar is wider than [`Display`](fmt::Display): values are reduced
+    /// and the sign lives in the numerator; the stored denominator is always
+    /// positive.
+    ///
+    /// # Accepted grammar
+    ///
+    /// - No leading, trailing, or internal ASCII whitespace.
+    /// - Optional leading `+` or `-` on the numerator and, when present, on the
+    ///   denominator after `/`.
+    /// - Optional `/` followed by a denominator; omission means denominator `1`
+    ///   (`"3"` is `3/1`).
+    /// - Decimal digits only in each part; leading zeros are allowed (`"007/02"`).
+    /// - Unreduced fractions are reduced (`"6/4"` becomes `3/2`).
+    /// - Signed denominators combine with the numerator sign (`"3/-2"` is `-3/2`).
+    /// - `u128` denominators are supported (for example `2^127`).
+    ///
+    /// Rejects empty input, decimals (`.`…), percents (`%`), exponent letters
+    /// (`e` / `E`), and more than one `/`.
+    ///
+    /// # Errors
+    ///
+    /// - [`MoneyError::InvalidRatio`]: malformed syntax (see above).
+    /// - [`MoneyError::DivisionByZero`]: denominator magnitude is zero (`"1/0"`,
+    ///   `"0/0"`, `…/-0`).
+    /// - [`MoneyError::Overflow`]: a decimal magnitude exceeds `u128`, or the
+    ///   reduced value does not fit in `i128` (including positive `2^127`).
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         parse_ratio(text)
     }
@@ -612,9 +652,39 @@ mod tests {
     #[cfg(feature = "std")]
     #[test]
     fn new_panics() {
+        use std::any::Any;
+        use std::boxed::Box;
         use std::panic::{AssertUnwindSafe, catch_unwind};
-        assert!(catch_unwind(AssertUnwindSafe(|| Ratio::new(1, 0))).is_err());
-        assert!(catch_unwind(AssertUnwindSafe(|| Ratio::new(i128::MIN, -1))).is_err());
+        use std::string::{String, ToString};
+
+        fn panic_message(payload: &Box<dyn Any + Send>) -> String {
+            if let Some(msg) = payload.downcast_ref::<&str>() {
+                (*msg).to_string()
+            } else if let Some(msg) = payload.downcast_ref::<String>() {
+                msg.clone()
+            } else {
+                panic!("unexpected panic payload type");
+            }
+        }
+
+        assert_eq!(
+            panic_message(
+                &catch_unwind(AssertUnwindSafe(|| {
+                    let _ = Ratio::new(1, 0);
+                }))
+                .unwrap_err()
+            ),
+            "division by zero"
+        );
+        assert_eq!(
+            panic_message(
+                &catch_unwind(AssertUnwindSafe(|| {
+                    let _ = Ratio::new(i128::MIN, -1);
+                }))
+                .unwrap_err()
+            ),
+            "money value overflowed"
+        );
     }
 
     #[test]
@@ -866,12 +936,17 @@ mod tests {
             Ratio::from_str("6/4").unwrap(),
             Ratio::try_from_parts(3, 2).unwrap()
         );
+        assert_eq!(
+            Ratio::from_str("1/340282366920938463463374607431768211455").unwrap(),
+            Ratio::try_from_parts(1, u128::MAX).unwrap()
+        );
         assert_eq!(display_in(&mut buf, Ratio::ZERO), "0/1");
         assert_eq!(display_in(&mut buf, Ratio::ONE), "1/1");
     }
 
     #[test]
     fn from_str_errors() {
+        const OVER_U128: &str = "340282366920938463463374607431768211456";
         assert_eq!(Ratio::from_str(""), Err(MoneyError::InvalidRatio));
         assert_eq!(Ratio::from_str(" "), Err(MoneyError::InvalidRatio));
         assert_eq!(Ratio::from_str("1.5"), Err(MoneyError::InvalidRatio));
@@ -880,6 +955,15 @@ mod tests {
         assert_eq!(Ratio::from_str("1/2/3"), Err(MoneyError::InvalidRatio));
         assert_eq!(Ratio::from_str("1/0"), Err(MoneyError::DivisionByZero));
         assert_eq!(Ratio::from_str("0/0"), Err(MoneyError::DivisionByZero));
+        assert_eq!(Ratio::from_str(OVER_U128), Err(MoneyError::Overflow));
+        assert_eq!(
+            Ratio::from_str("340282366920938463463374607431768211456/1"),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            Ratio::from_str("1/340282366920938463463374607431768211456"),
+            Err(MoneyError::Overflow)
+        );
     }
 
     #[test]
@@ -1041,6 +1125,27 @@ mod tests {
             assert_eq!(half_up.scale(), 28);
             let tiny = Ratio::try_from_parts(1, pow10_u128(30).unwrap()).unwrap();
             assert!(tiny.try_to_decimal(Round::Down).unwrap().is_zero());
+            let max_denom = Ratio::try_from_parts(1, u128::MAX).unwrap();
+            assert_eq!(
+                max_denom.try_to_decimal(Round::Unnecessary),
+                Err(MoneyError::Inexact)
+            );
+            assert_eq!(
+                max_denom.try_to_decimal(Round::Down).unwrap(),
+                Decimal::ZERO
+            );
+            for ratio in [
+                Ratio::try_from_parts((1i128 << 97) + 1, 2).unwrap(),
+                Ratio::try_from_parts((1i128 << 96) + 1, 1).unwrap(),
+                Ratio::try_from_parts(i128::MAX, 2).unwrap(),
+                Ratio::try_from_parts(i128::MAX, 3).unwrap(),
+            ] {
+                assert_eq!(
+                    ratio.try_to_decimal(Round::Unnecessary),
+                    Err(MoneyError::Overflow),
+                    "ratio {ratio:?}"
+                );
+            }
             for round in [Round::Down, Round::Unnecessary, Round::HalfEven] {
                 assert_eq!(
                     Ratio::try_from_parts(i128::MAX, 1)
