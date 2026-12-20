@@ -56,6 +56,8 @@ let discount = book.checked_mul(Ratio::percent(5), Round::HalfEven)?;
 
 `discount` is `USD 0.56`. The same division with `Round::HalfDown` is `USD 0.55`.
 
+To turn one amount into a share of another in the same store, `checked_ratio` returns an exact reduced `Ratio` (there is no `/` between two money values).
+
 ## Splitting a bill
 
 `split_array` divides an amount into equal parts. The parts sum to the original. Leftover minor units go to the earlier shares.
