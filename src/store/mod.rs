@@ -97,6 +97,12 @@ pub trait Store: Copy + sealed::Sealed {
 /// every store also implements `ScaleBy<Decimal>`. [`crate::Ratio`] is only
 /// [`ScaleBy`], not [`ExactScaleBy`].
 ///
+/// On `Dec`, scaling by a [`Ratio`](crate::Ratio) uses one rounding from the exact
+/// rational product. Zero `rust_decimal::Decimal` amounts keep their scale. Coefficients that
+/// do not fit in the 96-bit mantissa return [`MoneyError::Overflow`] even under
+/// [`Round::Unnecessary`](crate::Round::Unnecessary); integer stores report
+/// [`MoneyError::Inexact`](crate::MoneyError::Inexact) before overflow.
+///
 /// Callers use [`Money::checked_mul`](crate::Money::checked_mul) and
 /// [`Money::checked_div`](crate::Money::checked_div). The raw methods exist so
 /// those inherent methods can share one name.

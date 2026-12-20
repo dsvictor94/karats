@@ -325,6 +325,9 @@ where
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
     /// digit would be discarded. When the exact product is not an integer and does not fit,
     /// [`Round::Unnecessary`] returns [`MoneyError::Inexact`].
+    /// On `Dec`, a coefficient with magnitude at or above `2^96` yields
+    /// [`MoneyError::Overflow`] even under [`Round::Unnecessary`]; [`Minor`](crate::Minor) and
+    /// [`Fixed`](crate::Fixed) report [`MoneyError::Inexact`] before [`MoneyError::Overflow`].
     ///
     /// # Examples
     ///
@@ -359,6 +362,8 @@ where
     /// Returns [`MoneyError::DivisionByZero`] when `scalar` is zero,
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
     /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
+    /// On `Dec`, a coefficient with magnitude at or above `2^96` yields
+    /// [`MoneyError::Overflow`] even under [`Round::Unnecessary`].
     ///
     /// # Examples
     ///

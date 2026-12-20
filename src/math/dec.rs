@@ -639,6 +639,17 @@ fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
 }
 // --- scale by Ratio ---
 
+#[inline]
+fn dec_zero_at_scale(scale: u32) -> Decimal {
+    Decimal::from_parts(0, 0, 0, false, scale)
+}
+
+/// Converts a wide unsigned rational to [`Decimal`] with one rounding pass.
+///
+/// On [`Dec`], a coefficient that does not fit in the 96-bit mantissa at any
+/// scale returns [`MoneyError::Overflow`], including under [`Round::Unnecessary`].
+/// Integer stores scale by [`crate::Ratio`] with [`MoneyError::Inexact`] before
+/// [`MoneyError::Overflow`].
 fn dec_from_rational_wide(
     neg: bool,
     num: U256,
@@ -694,7 +705,7 @@ pub(crate) fn dec_scale_mul_ratio(
 ) -> Result<Decimal, MoneyError> {
     let n = ratio.numer();
     if n == 0 || a.is_zero() {
-        return dec_from_mag(false, 0, 0);
+        return Ok(dec_zero_at_scale(a.scale()));
     }
     let m = a.mantissa();
     let s = a.scale();
@@ -715,7 +726,7 @@ pub(crate) fn dec_scale_div_ratio(
         return Err(MoneyError::DivisionByZero);
     }
     if a.is_zero() {
-        return dec_from_mag(false, 0, 0);
+        return Ok(dec_zero_at_scale(a.scale()));
     }
     let m = a.mantissa();
     let n = ratio.numer();
