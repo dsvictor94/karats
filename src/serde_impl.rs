@@ -11,6 +11,13 @@
 //! [`Money`] deserialization matches the `currency` field to [`StaticCurrency::INFO`]
 //! (code only; no global lookup). [`AnyMoney`] deserialization resolves the
 //! `currency` field with [`Currency::find`].
+//!
+//! [`Ratio`] serializes as canonical [`Display`](core::fmt::Display) text and
+//! deserializes only strings that round-trip that form. Canonical-looking operands
+//! whose magnitude does not fit in `i128`/`u128` (for example
+//! `"340282366920938463463374607431768211456/1"`) fail with
+//! [`MoneyError::Overflow`] (`"money value overflowed"`), not
+//! [`MoneyError::InvalidRatio`].
 
 use alloc::string::{String, ToString};
 
