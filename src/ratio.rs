@@ -305,22 +305,19 @@ impl Ratio {
 
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
-impl TryFrom<rust_decimal::Decimal> for Ratio {
-    type Error = MoneyError;
-
-    /// Exact conversion for every well-formed `Decimal` (`scale ≤ 28`).
+impl From<rust_decimal::Decimal> for Ratio {
+    /// Exact conversion: `mantissa / 10^scale`, reduced.
     ///
-    /// Takes `mantissa()` and `scale()`, forms `mantissa / 10^scale`, and reduces.
-    /// Malformed values with `scale > 28` (possible from certain deserialized bit
-    /// patterns) return [`MoneyError::Overflow`].
-    fn try_from(value: rust_decimal::Decimal) -> Result<Self, Self::Error> {
+    /// Every safe [`Decimal`](rust_decimal::Decimal) guarantees `scale ≤ 28`, so
+    /// `10^scale` fits in `u128` and `|mantissa| < 2^96 < i128::MAX`; the rational
+    /// always reduces into a [`Ratio`] without error.
+    fn from(value: rust_decimal::Decimal) -> Self {
         let scale = value.scale();
-        if scale > 28 {
-            return Err(MoneyError::Overflow);
-        }
         let mantissa = value.mantissa();
-        let denom = crate::math::pow10::pow10_u128(scale).ok_or(MoneyError::Overflow)?;
+        let denom = crate::math::pow10::pow10_u128(scale)
+            .expect("Decimal scale ≤ 28 implies 10^scale fits in u128");
         Self::try_from_parts(mantissa, denom)
+            .expect("Decimal mantissa and 10^scale always reduce into Ratio")
     }
 }
 
@@ -1086,7 +1083,6 @@ mod tests {
     #[cfg(feature = "decimal")]
     mod decimal {
         use super::*;
-        use core::convert::TryFrom;
         use rust_decimal::Decimal;
 
         use crate::Round;
@@ -1097,18 +1093,15 @@ mod tests {
         }
 
         #[test]
-        fn try_from_decimal() {
-            assert_eq!(Ratio::try_from(dec(0, 0)).unwrap(), Ratio::ZERO);
+        fn from_decimal() {
+            assert_eq!(Ratio::from(dec(0, 0)), Ratio::ZERO);
+            assert_eq!(Ratio::from(dec(150, 2)), Ratio::from(dec(15, 1)));
             assert_eq!(
-                Ratio::try_from(dec(150, 2)).unwrap(),
-                Ratio::try_from(dec(15, 1)).unwrap()
-            );
-            assert_eq!(
-                Ratio::try_from(Decimal::NEGATIVE_ONE).unwrap(),
+                Ratio::from(Decimal::NEGATIVE_ONE),
                 Ratio::try_from_parts(-1, 1).unwrap()
             );
             assert_eq!(
-                Ratio::try_from(Decimal::MAX).unwrap(),
+                Ratio::from(Decimal::MAX),
                 Ratio::try_from_parts(
                     Decimal::MAX.mantissa(),
                     pow10_u128(Decimal::MAX.scale()).unwrap()
@@ -1116,7 +1109,7 @@ mod tests {
                 .unwrap()
             );
             assert_eq!(
-                Ratio::try_from(Decimal::MIN).unwrap(),
+                Ratio::from(Decimal::MIN),
                 Ratio::try_from_parts(
                     Decimal::MIN.mantissa(),
                     pow10_u128(Decimal::MIN.scale()).unwrap()
@@ -1124,27 +1117,9 @@ mod tests {
                 .unwrap()
             );
             assert_eq!(
-                Ratio::try_from(dec(1, 28)).unwrap(),
+                Ratio::from(dec(1, 28)),
                 Ratio::try_from_parts(1, pow10_u128(28).unwrap()).unwrap()
             );
-            #[repr(C)]
-            struct DecimalBits {
-                flags: u32,
-                lo: u32,
-                mid: u32,
-                hi: u32,
-            }
-            // Malformed wire-scale (29) that can appear in raw 16-byte layouts.
-            let bad = unsafe {
-                core::mem::transmute::<DecimalBits, Decimal>(DecimalBits {
-                    flags: 29 << 16,
-                    lo: 1,
-                    mid: 0,
-                    hi: 0,
-                })
-            };
-            assert_eq!(bad.scale(), 29);
-            assert_eq!(Ratio::try_from(bad), Err(MoneyError::Overflow));
         }
 
         #[test]
