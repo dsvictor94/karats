@@ -640,8 +640,11 @@ fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
 // --- scale by Ratio ---
 
 #[inline]
-fn dec_zero_at_scale(scale: u32) -> Decimal {
-    Decimal::from_parts(0, 0, 0, false, scale)
+fn dec_zero_at_scale(scale: u32) -> Result<Decimal, MoneyError> {
+    if scale > DEC_SCALE_MAX {
+        return Err(MoneyError::Overflow);
+    }
+    Ok(Decimal::from_parts(0, 0, 0, false, scale))
 }
 
 /// Converts a wide unsigned rational to [`Decimal`] with one rounding pass.
@@ -705,7 +708,7 @@ pub(crate) fn dec_scale_mul_ratio(
 ) -> Result<Decimal, MoneyError> {
     let n = ratio.numer();
     if n == 0 || a.is_zero() {
-        return Ok(dec_zero_at_scale(a.scale()));
+        return dec_zero_at_scale(a.scale());
     }
     let m = a.mantissa();
     let s = a.scale();
@@ -726,7 +729,7 @@ pub(crate) fn dec_scale_div_ratio(
         return Err(MoneyError::DivisionByZero);
     }
     if a.is_zero() {
-        return Ok(dec_zero_at_scale(a.scale()));
+        return dec_zero_at_scale(a.scale());
     }
     let m = a.mantissa();
     let n = ratio.numer();
@@ -1588,6 +1591,47 @@ mod tests {
         assert_eq!(
             parse_decimal_text("999999999999999999999999999999999999999999999", Round::Down),
             Err(MoneyError::Overflow)
+        );
+    }
+
+    fn decimal_wire_scale_29_zero() -> Decimal {
+        #[repr(C)]
+        struct DecimalBits {
+            flags: u32,
+            lo: u32,
+            mid: u32,
+            hi: u32,
+        }
+        // Malformed wire-scale (29) zero from a raw 16-byte layout.
+        unsafe {
+            core::mem::transmute::<DecimalBits, Decimal>(DecimalBits {
+                flags: 29 << 16,
+                lo: 0,
+                mid: 0,
+                hi: 0,
+            })
+        }
+    }
+
+    #[test]
+    fn zero_at_wire_scale_29_ratio_scale() {
+        use crate::Ratio;
+
+        let zero = decimal_wire_scale_29_zero();
+        assert!(zero.is_zero());
+        assert_eq!(zero.scale(), 29);
+        let half = Ratio::try_from_parts(1, 2).unwrap();
+        assert_eq!(
+            dec_scale_mul_ratio(zero, half, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            dec_scale_div_ratio(zero, half, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            dec_scale_div_ratio(zero, Ratio::ZERO, Round::Down),
+            Err(MoneyError::DivisionByZero)
         );
     }
 }
