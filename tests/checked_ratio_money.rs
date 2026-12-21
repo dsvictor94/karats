@@ -150,7 +150,7 @@ mod decimal {
     }
 
     fn ratio_pow10_28() -> Ratio {
-        let unit = Ratio::try_from(dec(1, 28)).unwrap();
+        let unit = Ratio::from(dec(1, 28));
         Ratio::try_from_parts(i128::try_from(unit.denom()).unwrap(), 1).unwrap()
     }
 
@@ -178,7 +178,7 @@ mod decimal {
         assert_eq!(
             Money::<CrUsd, Dec>::from_raw(dec(1, 28))
                 .checked_ratio(Money::<CrUsd, Dec>::from_raw(dec(1, 0))),
-            Ok(Ratio::try_from(dec(1, 28)).unwrap())
+            Ok(Ratio::from(dec(1, 28)))
         );
 
         let lhs = dec(3_000_000_000_000_000_000_000_000_000, 0);
