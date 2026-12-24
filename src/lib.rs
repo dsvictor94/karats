@@ -358,14 +358,13 @@ mod compile_fail_decimal_mul_on_integer {
     //! ```
 }
 
-#[cfg(feature = "decimal")]
-#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 mod compile_fail_ratio_mul_on_integer {
     //! [`Ratio`](crate::Ratio) scalar `*` on integer stores requires [`Money::checked_mul`](crate::Money::checked_mul)
     //! with a [`Round`](crate::Round); there is no [`ExactScaleBy<Ratio>`](crate::ExactScaleBy).
     //!
     //! ```compile_fail
-    //! use karats::{Money, Ratio, Usd};
+    //! use karats::{Money, Ratio, define_currency};
+    //! define_currency!(Usd, "USD", 2);
     //! let price = Money::<Usd>::from_minor(10);
     //! let _ = price * Ratio::ONE;
     //! ```

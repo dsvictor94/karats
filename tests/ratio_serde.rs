@@ -74,15 +74,15 @@ fn ratio_deserialize_rejects_non_string_json() {
 fn ratio_deserialize_operand_overflow() {
     let err =
         serde_json::from_str::<Ratio>("\"340282366920938463463374607431768211456/1\"").unwrap_err();
-    assert!(err.to_string().contains("money value overflowed"), "{err}");
+    assert_eq!(
+        err.to_string(),
+        "money value overflowed at line 1 column 43"
+    );
 }
 
 #[test]
 fn ratio_deserialize_division_by_zero() {
     let err = serde_json::from_str::<Ratio>("\"1/0\"").unwrap_err();
-    assert!(
-        err.to_string().contains("zero") || err.to_string().contains("division"),
-        "{err}"
-    );
+    assert_eq!(err.to_string(), "division by zero at line 1 column 5");
     assert_eq!(Ratio::from_str("1/0"), Err(MoneyError::DivisionByZero));
 }
