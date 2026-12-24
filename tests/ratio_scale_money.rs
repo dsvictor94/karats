@@ -194,14 +194,75 @@ mod decimal_store {
             .checked_mul(third(), Round::Unnecessary)
             .unwrap()
             .raw();
-        assert_eq!(one, Decimal::ONE);
+        assert_eq!(one, Decimal::new(100, 2));
         assert_eq!(
             AnyMoney::<Dec>::from_raw(*RsUsd::INFO, Decimal::new(300, 2))
                 .checked_mul(third(), Round::Unnecessary)
                 .unwrap()
                 .raw(),
-            Decimal::ONE
+            Decimal::new(100, 2)
         );
+    }
+
+    #[test]
+    fn dec_ratio_scale_matches_i64_and_decimal_scalar() {
+        let amount = Money::<RsUsd, Dec>::from_raw(Decimal::new(100, 2)); // 1.00
+        let one_ratio = Ratio::ONE;
+
+        let via_ratio_mul = amount
+            .checked_mul(one_ratio, Round::Unnecessary)
+            .unwrap()
+            .raw();
+        let via_i64_mul = amount.checked_mul(1i64, Round::Unnecessary).unwrap().raw();
+        assert_eq!(via_ratio_mul.scale(), via_i64_mul.scale());
+        assert_eq!(via_ratio_mul.to_string(), via_i64_mul.to_string());
+
+        let two_ratio = Ratio::try_from_parts(2, 1).unwrap();
+        let via_ratio_div = amount
+            .checked_div(two_ratio, Round::Unnecessary)
+            .unwrap()
+            .raw();
+        let via_i64_div = amount.checked_div(2i64, Round::Unnecessary).unwrap().raw();
+        assert_eq!(via_ratio_div.scale(), via_i64_div.scale());
+        assert_eq!(via_ratio_div.to_string(), via_i64_div.to_string());
+
+        let one_ten = Money::<RsUsd, Dec>::from_raw(Decimal::new(110, 2)); // 1.10
+        let mul_one = one_ten
+            .checked_mul(one_ratio, Round::Unnecessary)
+            .unwrap()
+            .raw();
+        let mul_one_i64 = one_ten.checked_mul(1i64, Round::Unnecessary).unwrap().raw();
+        assert_eq!(mul_one.scale(), mul_one_i64.scale());
+        assert_eq!(mul_one.to_string(), mul_one_i64.to_string());
+
+        let neg = Money::<RsUsd, Dec>::from_raw(Decimal::new(-150, 2));
+        let half = Ratio::try_from_parts(1, 2).unwrap();
+        let via_ratio = neg.checked_mul(half, Round::HalfUp).unwrap().raw();
+        let via_i64_half = neg.checked_div(2i64, Round::HalfUp).unwrap().raw();
+        assert_eq!(via_ratio.scale(), via_i64_half.scale());
+        assert_eq!(via_ratio.to_string(), via_i64_half.to_string());
+
+        let hundred = Money::<RsUsd, Dec>::from_raw(Decimal::new(10_000, 2));
+        let via_ratio_round = hundred.checked_mul(third(), Round::HalfUp).unwrap().raw();
+        let via_dec_round = hundred
+            .checked_div(Decimal::new(3, 0), Round::HalfUp)
+            .unwrap()
+            .raw();
+        assert_eq!(via_ratio_round.scale(), via_dec_round.scale());
+        assert_eq!(via_ratio_round.to_string(), via_dec_round.to_string());
+    }
+
+    #[test]
+    fn dec_ratio_div_lowers_scale_when_coefficient_must_shrink() {
+        let amount = Money::<RsUsd, Dec>::from_raw(Decimal::new(10_000, 2)); // 100.00
+        let triple = Ratio::try_from_parts(3, 1).unwrap();
+        let via_ratio = amount.checked_div(triple, Round::Down).unwrap().raw();
+        let via_dec = amount
+            .checked_div(Decimal::new(3, 0), Round::Down)
+            .unwrap()
+            .raw();
+        assert_eq!(via_ratio.scale(), via_dec.scale());
+        assert_eq!(via_ratio.to_string(), via_dec.to_string());
     }
 
     #[test]

@@ -657,13 +657,15 @@ fn dec_from_rational_wide(
     neg: bool,
     num: U256,
     den: U256,
+    a_scale: u32,
+    b_scale: u32,
     round: Round,
 ) -> Result<Decimal, MoneyError> {
     if den.is_zero() {
         return Err(MoneyError::DivisionByZero);
     }
     if num.is_zero() {
-        return dec_from_mag(false, 0, 0);
+        return dec_from_mag(false, 0, div_base_scale(a_scale, b_scale));
     }
     if num.hi() == 0 && den.hi() == 0 {
         let mut n = num.lo();
@@ -671,13 +673,16 @@ fn dec_from_rational_wide(
         let g = gcd_u128(n, d);
         n /= g;
         d /= g;
-        return div_u128(neg, n, d, 0, 0, round);
+        return div_u128(neg, n, d, a_scale, b_scale, round);
     }
     let (quot, rem) = num.div_rem(den)?;
     if !fits_coeff(quot) {
         return Err(MoneyError::Overflow);
     }
-    if let Some((mag, scale)) = exact_quotient(quot, rem, den, 0, 0)? {
+    if rem.is_zero() {
+        return scale_integer(neg, quot.lo(), div_base_scale(a_scale, b_scale));
+    }
+    if let Some((mag, scale)) = exact_quotient(quot, rem, den, a_scale, b_scale)? {
         return dec_from_mag(neg, mag, scale);
     }
     for scale in (0u32..=DEC_SCALE_MAX).rev() {
@@ -712,11 +717,16 @@ pub(crate) fn dec_scale_mul_ratio(
     }
     let m = a.mantissa();
     let s = a.scale();
+    if let Some(prod) = m.checked_mul(n) {
+        if let Ok(d) = i128::try_from(ratio.denom()) {
+            return div_dec(prod, s, d, 0, round);
+        }
+    }
     let neg = (m < 0) ^ (n < 0);
     let num = mul_u128(m.unsigned_abs(), n.unsigned_abs());
     let den =
         U256::from_u128(ratio.denom()).mul_u128(pow10_u128(s).ok_or(MoneyError::Overflow)?)?;
-    dec_from_rational_wide(neg, num, den, round)
+    dec_from_rational_wide(neg, num, den, s, 0, round)
 }
 
 /// `dec / ratio` with a single rounding from the exact rational quotient.
@@ -734,10 +744,15 @@ pub(crate) fn dec_scale_div_ratio(
     let m = a.mantissa();
     let n = ratio.numer();
     let s = a.scale();
+    if let Ok(d) = i128::try_from(ratio.denom()) {
+        if let Some(prod) = m.checked_mul(d) {
+            return div_dec(prod, s, n, 0, round);
+        }
+    }
     let neg = (m < 0) ^ (n < 0);
     let num = mul_u128(m.unsigned_abs(), ratio.denom());
     let den = mul_u128(n.unsigned_abs(), pow10_u128(s).ok_or(MoneyError::Overflow)?);
-    dec_from_rational_wide(neg, num, den, round)
+    dec_from_rational_wide(neg, num, den, s, 0, round)
 }
 
 // --- fit / parse ---
