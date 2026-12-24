@@ -238,6 +238,8 @@ where
     /// Returns [`MoneyError::DivisionByZero`] when `scalar` is zero,
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and the
     /// quotient is not exact, and [`MoneyError::Overflow`] when the result does not fit.
+    /// On `Dec`, a coefficient with magnitude at or above `2^96` yields
+    /// [`MoneyError::Overflow`] even under [`Round::Unnecessary`].
     pub fn checked_div<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,
