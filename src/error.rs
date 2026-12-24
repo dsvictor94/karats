@@ -21,8 +21,10 @@ pub enum MoneyError {
     Overflow,
     /// A divisor was zero.
     ///
-    /// [`crate::Money::checked_div`] and [`crate::Money::checked_rem`]. A zero
-    /// split count is [`SplitByZero`](Self::SplitByZero), not this variant.
+    /// [`crate::Money::checked_div`], [`crate::Money::checked_rem`],
+    /// [`crate::Ratio::try_new`], [`crate::Ratio::try_from_parts`], and
+    /// [`FromStr`](core::str::FromStr) for [`Ratio`](crate::Ratio). A zero split
+    /// count is [`SplitByZero`](Self::SplitByZero), not this variant.
     DivisionByZero,
     /// [`crate::Round::Unnecessary`] would discard a nonzero digit.
     ///
@@ -59,6 +61,13 @@ pub enum MoneyError {
     /// [`crate::CurrencyGuard`] adopt and brand conversions, and `parse` when
     /// the tag is present but is not the expected code.
     CurrencyMismatch,
+    /// A ratio text is malformed.
+    ///
+    /// Rejects empty input, whitespace, decimals, percents, exponents, and
+    /// strings with more than one slash. A zero denominator is
+    /// [`DivisionByZero`](Self::DivisionByZero); numeric overflow is
+    /// [`Overflow`](Self::Overflow).
+    InvalidRatio,
 }
 
 impl fmt::Display for MoneyError {
@@ -73,6 +82,7 @@ impl fmt::Display for MoneyError {
             Self::ZeroWeightSum => "allocation weights sum to zero",
             Self::InvalidCurrency => "invalid or unknown currency",
             Self::CurrencyMismatch => "currency code or scale does not match",
+            Self::InvalidRatio => "ratio is invalid",
         })
     }
 }

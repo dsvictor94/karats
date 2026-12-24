@@ -285,6 +285,7 @@ mod error;
 mod guard;
 mod math;
 mod money;
+mod ratio;
 pub mod registry;
 mod round;
 mod store;
@@ -319,6 +320,7 @@ pub use currency::{Currency, CurrencyKind, MAX_CURRENCY_SCALE, StaticCurrency};
 pub use error::MoneyError;
 pub use guard::{BrandedCurrency, CurrencyGuard};
 pub use money::Money;
+pub use ratio::Ratio;
 #[cfg(target_has_atomic = "ptr")]
 pub use registry::set_registry;
 pub use registry::set_registry_unchecked;
