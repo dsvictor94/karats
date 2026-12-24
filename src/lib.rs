@@ -77,8 +77,9 @@
 //! [`Minor`] and [`Fixed`] are different types even when `SCALE` equals the
 //! currency scale. The `*` operator is [`ExactScaleBy`]: `i64` on every store, and
 //! `rust_decimal::Decimal` on `Dec` (feature `decimal`). An `f64`, a [`Ratio`], or a
-//! `Dec` amount is outside that set. A [`Ratio`] or `Decimal` scalar on any store goes
-//! through [`Money::checked_mul`] and [`Money::checked_div`] with a [`Round`].
+//! `Dec` amount is outside that set. A [`Ratio`] on any store, and a
+//! `Decimal` scalar on [`Minor`] or [`Fixed`] (feature `decimal`), go through
+//! [`Money::checked_mul`] and [`Money::checked_div`] with a [`Round`].
 //!
 //! # Defining a currency
 //!
@@ -125,8 +126,9 @@
 //!
 //! [`ExactScaleBy<i64>`](ExactScaleBy) is implemented for every store, so
 //! `amount * 3i64` is exact-or-panic. With the `decimal` feature, `Dec` also
-//! implements [`ExactScaleBy`] for `rust_decimal::Decimal`. A [`Ratio`] or
-//! `Decimal` scalar is only [`ScaleBy`]: call [`Money::checked_mul`] or
+//! implements [`ExactScaleBy`] for `rust_decimal::Decimal`. A [`Ratio`] scalar is
+//! only [`ScaleBy`] on every store. A `Decimal` scalar is only [`ScaleBy`] on
+//! [`Minor`] and [`Fixed`]. In those cases call [`Money::checked_mul`] or
 //! [`Money::checked_div`] with a [`Round`].
 //!
 //! Product and quotient take a scalar ([`Money::checked_mul`],

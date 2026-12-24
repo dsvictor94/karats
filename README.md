@@ -54,7 +54,7 @@ let book = Money::<Usd>::from_minor(1_110);
 let discount = book.checked_mul(Ratio::percent(5), Round::HalfEven)?;
 ```
 
-`discount` is `USD 0.56`. The same division with `Round::HalfDown` is `USD 0.55`.
+`discount` is `USD 0.56`. The same multiplication with `Round::HalfDown` is `USD 0.55`.
 
 ## Splitting a bill
 
