@@ -37,16 +37,24 @@ fn ratio_serialize_is_display() {
 
 #[test]
 fn ratio_deserialize_rejects_non_canonical() {
-    let bad = [
-        "3", "6/4", "0/2", "-0/1", "+1/2", "3/-2", "01/2", "1/02", "1.5", " 1/2", "1/2 ", "",
+    let cases: &[(&str, &str)] = &[
+        ("3", "ratio is invalid at line 1 column 3"),
+        ("6/4", "ratio is invalid at line 1 column 5"),
+        ("0/2", "ratio is invalid at line 1 column 5"),
+        ("-0/1", "ratio is invalid at line 1 column 6"),
+        ("+1/2", "ratio is invalid at line 1 column 6"),
+        ("3/-2", "ratio is invalid at line 1 column 6"),
+        ("01/2", "ratio is invalid at line 1 column 6"),
+        ("1/02", "ratio is invalid at line 1 column 6"),
+        ("1.5", "ratio is invalid at line 1 column 5"),
+        (" 1/2", "ratio is invalid at line 1 column 6"),
+        ("1/2 ", "ratio is invalid at line 1 column 6"),
+        ("", "ratio is invalid at line 1 column 2"),
     ];
-    for text in bad {
+    for (text, want) in cases {
         let quoted = serde_json::to_string(text).unwrap();
         let err = serde_json::from_str::<Ratio>(&quoted).unwrap_err();
-        assert!(
-            err.to_string().contains("ratio") || err.to_string().contains("invalid"),
-            "bad input {text:?} should be invalid ratio, got {err}"
-        );
+        assert_eq!(err.to_string(), *want, "input {text:?}");
     }
     // from_str accepts some of these; serde must not.
     assert!(Ratio::from_str("3").is_ok());
