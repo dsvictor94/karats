@@ -75,14 +75,14 @@ impl Ratio {
     /// # Panics
     ///
     /// Panics with `"division by zero"` on [`MoneyError::DivisionByZero`] and
-    /// `"money value overflowed"` on [`MoneyError::Overflow`].
+    /// `"ratio overflowed"` on [`MoneyError::Overflow`].
     #[must_use]
     pub const fn new(numer: i128, denom: i128) -> Self {
         match Self::try_new(numer, denom) {
             Ok(value) => value,
             Err(MoneyError::DivisionByZero) => panic!("division by zero"),
-            Err(MoneyError::Overflow) => panic!("money value overflowed"),
-            Err(_) => panic!("money value overflowed"),
+            Err(MoneyError::Overflow) => panic!("ratio overflowed"),
+            Err(_) => panic!("ratio overflowed"),
         }
     }
 
@@ -486,7 +486,7 @@ mod tests {
                 }))
                 .unwrap_err()
             ),
-            "money value overflowed"
+            "ratio overflowed"
         );
     }
 
