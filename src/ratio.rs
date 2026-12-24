@@ -144,6 +144,13 @@ impl Ratio {
     }
 
     /// Negates this ratio.
+    ///
+    /// [`Self::ZERO`] stays zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the negated numerator would not fit in
+    /// `i128`, including `i128::MIN / d` when `d` does not divide `2^127`.
     #[must_use]
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
@@ -158,6 +165,13 @@ impl Ratio {
     }
 
     /// Absolute value.
+    ///
+    /// Non-negative ratios are returned unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the magnitude would not fit as a
+    /// non-negative `i128` numerator, including `i128::MIN / d` when `d` is odd.
     #[must_use]
     pub fn checked_abs(self) -> Result<Self, MoneyError> {
         if self.numer >= 0 {
@@ -170,6 +184,12 @@ impl Ratio {
     }
 
     /// Multiplicative inverse.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when this ratio is zero, and
+    /// [`MoneyError::Overflow`] when the reciprocal does not reduce into
+    /// `(i128, u128)` (for example `1 / 2^127`).
     #[must_use]
     pub fn checked_recip(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
@@ -180,18 +200,33 @@ impl Ratio {
     }
 
     /// Exact sum.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the reduced sum does not fit in
+    /// `i128` / `u128`.
     #[must_use]
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         self.checked_add_sub(rhs, false)
     }
 
     /// Exact difference.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the reduced difference does not fit in
+    /// `i128` / `u128`, including negation overflow when subtracting from zero.
     #[must_use]
     pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
         self.checked_add_sub(rhs, true)
     }
 
     /// Exact product.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when the reduced product does not fit in
+    /// `i128` / `u128`.
     #[must_use]
     pub fn checked_mul(self, rhs: Self) -> Result<Self, MoneyError> {
         if self.is_zero() || rhs.is_zero() {
@@ -210,6 +245,14 @@ impl Ratio {
     }
 
     /// Exact quotient.
+    ///
+    /// [`Self::ZERO`] divided by a non-zero ratio is [`Self::ZERO`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when `rhs` is zero, and
+    /// [`MoneyError::Overflow`] when the reduced quotient does not fit in
+    /// `i128` / `u128`.
     #[must_use]
     pub fn checked_div(self, rhs: Self) -> Result<Self, MoneyError> {
         if rhs.is_zero() {
@@ -339,6 +382,12 @@ fn expect_ratio<T>(result: Result<T, MoneyError>, overflow_msg: &'static str) ->
 impl Add for Ratio {
     type Output = Self;
 
+    /// Adds two ratios.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"ratio addition overflowed"` on overflow, in debug and release.
+    /// Same condition as [`Ratio::checked_add`].
     fn add(self, rhs: Self) -> Self {
         expect_ratio(self.checked_add(rhs), "ratio addition overflowed")
     }
@@ -347,6 +396,12 @@ impl Add for Ratio {
 impl Sub for Ratio {
     type Output = Self;
 
+    /// Subtracts `rhs` from this ratio.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"ratio subtraction overflowed"` on overflow, in debug and release.
+    /// Same condition as [`Ratio::checked_sub`].
     fn sub(self, rhs: Self) -> Self {
         expect_ratio(self.checked_sub(rhs), "ratio subtraction overflowed")
     }
@@ -355,6 +410,12 @@ impl Sub for Ratio {
 impl Mul for Ratio {
     type Output = Self;
 
+    /// Multiplies two ratios.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"ratio multiplication overflowed"` on overflow, in debug and release.
+    /// Same condition as [`Ratio::checked_mul`].
     fn mul(self, rhs: Self) -> Self {
         expect_ratio(self.checked_mul(rhs), "ratio multiplication overflowed")
     }
@@ -363,6 +424,13 @@ impl Mul for Ratio {
 impl Div for Ratio {
     type Output = Self;
 
+    /// Divides this ratio by `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"division by zero"` when `rhs` is zero, and with
+    /// `"ratio division overflowed"` when the exact quotient does not fit, in debug
+    /// and release. Same condition as [`Ratio::checked_div`].
     fn div(self, rhs: Self) -> Self {
         expect_ratio(self.checked_div(rhs), "ratio division overflowed")
     }
@@ -371,30 +439,58 @@ impl Div for Ratio {
 impl Neg for Ratio {
     type Output = Self;
 
+    /// Negates this ratio.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"ratio negation overflowed"` on overflow, in debug and release.
+    /// Same condition as [`Ratio::checked_neg`].
     fn neg(self) -> Self {
         expect_ratio(self.checked_neg(), "ratio negation overflowed")
     }
 }
 
 impl AddAssign for Ratio {
+    /// Adds `rhs` into this binding.
+    ///
+    /// # Panics
+    ///
+    /// Panics on overflow, in debug and release. Same condition as `+`.
     fn add_assign(&mut self, rhs: Self) {
         *self = expect_ratio(self.checked_add(rhs), "ratio addition overflowed");
     }
 }
 
 impl SubAssign for Ratio {
+    /// Subtracts `rhs` from this binding.
+    ///
+    /// # Panics
+    ///
+    /// Panics on overflow, in debug and release. Same condition as `-`.
     fn sub_assign(&mut self, rhs: Self) {
         *self = expect_ratio(self.checked_sub(rhs), "ratio subtraction overflowed");
     }
 }
 
 impl MulAssign for Ratio {
+    /// Multiplies this binding by `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics on overflow, in debug and release. Same condition as `*`.
     fn mul_assign(&mut self, rhs: Self) {
         *self = expect_ratio(self.checked_mul(rhs), "ratio multiplication overflowed");
     }
 }
 
 impl DivAssign for Ratio {
+    /// Divides this binding by `rhs`.
+    ///
+    /// # Panics
+    ///
+    /// Panics with `"division by zero"` when `rhs` is zero, and with
+    /// `"ratio division overflowed"` when the exact quotient does not fit, in debug
+    /// and release. Same condition as `/`.
     fn div_assign(&mut self, rhs: Self) {
         *self = expect_ratio(self.checked_div(rhs), "ratio division overflowed");
     }
