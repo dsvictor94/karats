@@ -735,18 +735,19 @@ mod tests {
             Ratio::try_from_parts(1, 400).unwrap()
         );
         assert_eq!(Ratio::basis_points(0), Ratio::ZERO);
-        assert_eq!(
-            Ratio::percent(i128::MIN),
-            Ratio::try_new(i128::MIN, 100).unwrap()
-        );
-        assert_eq!(
-            Ratio::percent(i128::MAX),
-            Ratio::try_new(i128::MAX, 100).unwrap()
-        );
-        assert_eq!(
-            Ratio::basis_points(i128::MIN),
-            Ratio::try_new(i128::MIN, 10_000).unwrap()
-        );
+        // Extremes reduce into range (overflow panic in constructors is unreachable).
+        let min_pct = Ratio::percent(i128::MIN);
+        assert_eq!(min_pct.numer(), -(1i128 << 125));
+        assert_eq!(min_pct.denom(), 25);
+        let max_pct = Ratio::percent(i128::MAX);
+        assert_eq!(max_pct.numer(), i128::MAX);
+        assert_eq!(max_pct.denom(), 100);
+        let min_bps = Ratio::basis_points(i128::MIN);
+        assert_eq!(min_bps.numer(), -(1i128 << 123));
+        assert_eq!(min_bps.denom(), 625);
+        let max_bps = Ratio::basis_points(i128::MAX);
+        assert_eq!(max_bps.numer(), i128::MAX);
+        assert_eq!(max_bps.denom(), 10_000);
     }
 
     #[test]
