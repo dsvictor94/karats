@@ -217,7 +217,11 @@ where
     ///
     /// Returns [`MoneyError::Overflow`] when the product does not fit, and
     /// [`MoneyError::Inexact`] when the rounding mode is [`Round::Unnecessary`] and a nonzero
-    /// digit would be discarded.
+    /// digit would be discarded. When the exact product is not an integer and does not fit,
+    /// [`Round::Unnecessary`] returns [`MoneyError::Inexact`].
+    /// On `Dec`, a coefficient with magnitude at or above `2^96` yields
+    /// [`MoneyError::Overflow`] even under [`Round::Unnecessary`]; [`Minor`](crate::Minor) and
+    /// [`Fixed`](crate::Fixed) report [`MoneyError::Inexact`] before [`MoneyError::Overflow`].
     pub fn checked_mul<Scl: Copy>(self, scalar: Scl, round: Round) -> Result<Self, MoneyError>
     where
         S: ScaleBy<Scl>,

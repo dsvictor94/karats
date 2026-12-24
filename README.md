@@ -140,7 +140,7 @@ let charge = exact.to_minor_i64(Round::HalfEven)?;
 | `alloc` | via `std` | `String`, `split_vec`, `allocate_vec` |
 | `iso` | yes | ISO 4217 markers and the default registry |
 | `decimal` | no | The `Dec` store and `Decimal` scalars |
-| `serde` | no | `{ "currency", "amount" }` for `Money` and `AnyMoney` |
+| `serde` | no | `{ "currency", "amount" }` for `Money` and `AnyMoney`; canonical `Ratio` display text (for example `"3/2"`) |
 
 `no_std` is `default-features = false`. For the ISO markers and `String` without `std`: `default-features = false, features = ["alloc", "iso"]`. MSRV is 1.85.
 
