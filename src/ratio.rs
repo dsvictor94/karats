@@ -76,14 +76,14 @@ impl Ratio {
     /// # Panics
     ///
     /// Panics with `"division by zero"` on [`MoneyError::DivisionByZero`] and
-    /// `"money value overflowed"` on [`MoneyError::Overflow`].
+    /// `"ratio overflowed"` on [`MoneyError::Overflow`].
     #[must_use]
     pub const fn new(numer: i128, denom: i128) -> Self {
         match Self::try_new(numer, denom) {
             Ok(value) => value,
             Err(MoneyError::DivisionByZero) => panic!("division by zero"),
-            Err(MoneyError::Overflow) => panic!("money value overflowed"),
-            Err(_) => panic!("money value overflowed"),
+            Err(MoneyError::Overflow) => panic!("ratio overflowed"),
+            Err(_) => panic!("ratio overflowed"),
         }
     }
 
@@ -283,8 +283,8 @@ impl Ratio {
         let numer_mag = parts.unsigned_abs();
         match Self::from_reduced_parts(neg, numer_mag, unit) {
             Ok(value) => value,
-            Err(MoneyError::Overflow) => panic!("money value overflowed"),
-            Err(_) => panic!("money value overflowed"),
+            Err(MoneyError::Overflow) => panic!("ratio overflowed"),
+            Err(_) => panic!("ratio overflowed"),
         }
     }
 
@@ -298,7 +298,7 @@ impl Ratio {
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     #[must_use]
-    pub fn try_to_decimal(self, round: crate::Round) -> Result<rust_decimal::Decimal, MoneyError> {
+    pub fn to_decimal(self, round: crate::Round) -> Result<rust_decimal::Decimal, MoneyError> {
         crate::math::dec::decimal_from_ratio(self.numer, self.denom, round)
     }
 }
@@ -680,7 +680,7 @@ mod tests {
                 }))
                 .unwrap_err()
             ),
-            "money value overflowed"
+            "ratio overflowed"
         );
     }
 
@@ -1123,61 +1123,58 @@ mod tests {
         }
 
         #[test]
-        fn try_to_decimal() {
+        fn to_decimal() {
             assert_eq!(
-                Ratio::ZERO.try_to_decimal(Round::Unnecessary).unwrap(),
+                Ratio::ZERO.to_decimal(Round::Unnecessary).unwrap(),
                 Decimal::ZERO
             );
             assert_eq!(
                 Ratio::try_from_parts(1, 2)
                     .unwrap()
-                    .try_to_decimal(Round::Unnecessary)
+                    .to_decimal(Round::Unnecessary)
                     .unwrap(),
                 dec(5, 1)
             );
             assert_eq!(
                 Ratio::try_from_parts(3, 4)
                     .unwrap()
-                    .try_to_decimal(Round::Unnecessary)
+                    .to_decimal(Round::Unnecessary)
                     .unwrap(),
                 dec(75, 2)
             );
             assert_eq!(
                 Ratio::try_from_parts(-3, 4)
                     .unwrap()
-                    .try_to_decimal(Round::Unnecessary)
+                    .to_decimal(Round::Unnecessary)
                     .unwrap(),
                 dec(-75, 2)
             );
             let third = Ratio::try_from_parts(1, 3).unwrap();
             assert_eq!(
-                third.try_to_decimal(Round::Unnecessary),
+                third.to_decimal(Round::Unnecessary),
                 Err(MoneyError::Inexact)
             );
             let neg_third = Ratio::try_from_parts(-1, 3).unwrap();
             assert_eq!(
-                neg_third.try_to_decimal(Round::Unnecessary),
+                neg_third.to_decimal(Round::Unnecessary),
                 Err(MoneyError::Inexact)
             );
-            let down = third.try_to_decimal(Round::Down).unwrap();
-            let up = third.try_to_decimal(Round::Up).unwrap();
-            let half_even = third.try_to_decimal(Round::HalfEven).unwrap();
-            let half_up = third.try_to_decimal(Round::HalfUp).unwrap();
+            let down = third.to_decimal(Round::Down).unwrap();
+            let up = third.to_decimal(Round::Up).unwrap();
+            let half_even = third.to_decimal(Round::HalfEven).unwrap();
+            let half_up = third.to_decimal(Round::HalfUp).unwrap();
             assert!(down < dec(34, 2) && down > dec(33, 2));
             assert!(up > down);
             assert_eq!(half_even.scale(), 28);
             assert_eq!(half_up.scale(), 28);
             let tiny = Ratio::try_from_parts(1, pow10_u128(30).unwrap()).unwrap();
-            assert!(tiny.try_to_decimal(Round::Down).unwrap().is_zero());
+            assert!(tiny.to_decimal(Round::Down).unwrap().is_zero());
             let max_denom = Ratio::try_from_parts(1, u128::MAX).unwrap();
             assert_eq!(
-                max_denom.try_to_decimal(Round::Unnecessary),
+                max_denom.to_decimal(Round::Unnecessary),
                 Err(MoneyError::Inexact)
             );
-            assert_eq!(
-                max_denom.try_to_decimal(Round::Down).unwrap(),
-                Decimal::ZERO
-            );
+            assert_eq!(max_denom.to_decimal(Round::Down).unwrap(), Decimal::ZERO);
             for ratio in [
                 Ratio::try_from_parts((1i128 << 97) + 1, 2).unwrap(),
                 Ratio::try_from_parts((1i128 << 96) + 1, 1).unwrap(),
@@ -1185,7 +1182,7 @@ mod tests {
                 Ratio::try_from_parts(i128::MAX, 3).unwrap(),
             ] {
                 assert_eq!(
-                    ratio.try_to_decimal(Round::Unnecessary),
+                    ratio.to_decimal(Round::Unnecessary),
                     Err(MoneyError::Overflow),
                     "ratio {ratio:?}"
                 );
@@ -1194,13 +1191,13 @@ mod tests {
                 assert_eq!(
                     Ratio::try_from_parts(i128::MAX, 1)
                         .unwrap()
-                        .try_to_decimal(round),
+                        .to_decimal(round),
                     Err(MoneyError::Overflow)
                 );
                 assert_eq!(
                     Ratio::try_from_parts(i128::MIN, 1)
                         .unwrap()
-                        .try_to_decimal(round),
+                        .to_decimal(round),
                     Err(MoneyError::Overflow)
                 );
             }
