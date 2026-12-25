@@ -353,8 +353,9 @@ where
     ///
     /// Requires [`ScaleBy<Scl>`](crate::ScaleBy). An `i64` product on [`Minor`](crate::Minor)
     /// or [`Fixed`](crate::Fixed) is exact when it fits: `round` is ignored in that case.
-    /// On `Dec`, and for a `Decimal` scalar, one
-    /// rounding is applied when the exact coefficient or scale does not fit.
+    /// On `Dec`, and for a `Decimal` scalar, one rounding is applied when the exact
+    /// coefficient or scale does not fit. A [`crate::Ratio`] scalar on any store applies one
+    /// rounding from the exact rational when the result is not exact.
     ///
     /// # Errors
     ///
