@@ -331,8 +331,12 @@ impl Ratio {
         }
     }
 
-    /// Converts this ratio to `Decimal` with a single rounding at the largest scale
-    /// ≤ 28 whose 96-bit coefficient fits.
+    /// Converts this ratio to [`Decimal`](rust_decimal::Decimal).
+    ///
+    /// Exact terminating values keep their natural `Decimal` scale: `round` is
+    /// ignored in that case. When the exact value does not fit in a `Decimal`,
+    /// one rounding is applied at the largest scale ≤ 28 whose 96-bit coefficient
+    /// fits.
     ///
     /// When `|self| ≥ 2^96` (no `Decimal` mantissa can represent the magnitude at any
     /// scale), returns [`MoneyError::Overflow`] even under
