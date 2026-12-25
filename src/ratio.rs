@@ -8,6 +8,7 @@
 #![allow(clippy::double_must_use)]
 
 use core::cmp::Ordering;
+use core::convert::{From, TryFrom};
 use core::fmt;
 use core::hash::Hash;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -135,6 +136,12 @@ impl Ratio {
     #[must_use]
     pub const fn is_negative(self) -> bool {
         self.numer < 0
+    }
+
+    /// Reports whether this ratio is an integer (`denom == 1`).
+    #[must_use]
+    pub const fn is_integer(self) -> bool {
+        self.denom == 1
     }
 
     /// Returns `-1`, `0`, or `1` according to the sign of this ratio.
@@ -371,6 +378,128 @@ impl From<rust_decimal::Decimal> for Ratio {
 impl Default for Ratio {
     fn default() -> Self {
         Self::ZERO
+    }
+}
+
+impl From<i8> for Ratio {
+    fn from(n: i8) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<i16> for Ratio {
+    fn from(n: i16) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<i32> for Ratio {
+    fn from(n: i32) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<i64> for Ratio {
+    fn from(n: i64) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<i128> for Ratio {
+    fn from(n: i128) -> Self {
+        Self { numer: n, denom: 1 }
+    }
+}
+
+impl From<u8> for Ratio {
+    fn from(n: u8) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<u16> for Ratio {
+    fn from(n: u16) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<u32> for Ratio {
+    fn from(n: u32) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<u64> for Ratio {
+    fn from(n: u64) -> Self {
+        Self {
+            numer: i128::from(n),
+            denom: 1,
+        }
+    }
+}
+
+impl TryFrom<u128> for Ratio {
+    type Error = MoneyError;
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when `n` exceeds [`i128::MAX`].
+    fn try_from(n: u128) -> Result<Self, Self::Error> {
+        i128::try_from(n)
+            .map(Ratio::from)
+            .map_err(|_| MoneyError::Overflow)
+    }
+}
+
+impl TryFrom<Ratio> for i128 {
+    type Error = MoneyError;
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Inexact`] when `value` is not an integer ratio.
+    fn try_from(value: Ratio) -> Result<Self, Self::Error> {
+        if value.is_integer() {
+            Ok(value.numer())
+        } else {
+            Err(MoneyError::Inexact)
+        }
+    }
+}
+
+impl TryFrom<Ratio> for i64 {
+    type Error = MoneyError;
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Inexact`] when `value` is not an integer ratio, and
+    /// [`MoneyError::Overflow`] when the numerator does not fit in `i64`. Non-integer
+    /// ratios return [`MoneyError::Inexact`] before overflow is considered.
+    fn try_from(value: Ratio) -> Result<Self, Self::Error> {
+        if !value.is_integer() {
+            return Err(MoneyError::Inexact);
+        }
+        i64::try_from(value.numer()).map_err(|_| MoneyError::Overflow)
     }
 }
 
@@ -701,6 +830,95 @@ mod tests {
     #[test]
     fn default_is_zero() {
         assert_eq!(Ratio::default(), Ratio::ZERO);
+    }
+
+    #[test]
+    fn from_integers_builds_unit_denominator_ratio() {
+        for n in [i8::MIN, 0, i8::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i16::MIN, 0, i16::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i32::MIN, 0, i32::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i64::MIN, 0, i64::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i128::MIN, 0, i128::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), n);
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u8::MIN, 0, u8::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u16::MIN, 0, u16::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u32::MIN, 0, u32::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u64::MIN, 0, u64::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+    }
+
+    #[test]
+    fn try_from_u128_integer() {
+        assert_eq!(Ratio::try_from(0u128), Ok(Ratio::ZERO));
+        let max_i = i128::MAX as u128;
+        assert_eq!(
+            Ratio::try_from(max_i),
+            Ok(Ratio::try_from_parts(i128::MAX, 1).unwrap())
+        );
+        assert_eq!(Ratio::try_from(max_i + 1), Err(MoneyError::Overflow));
+        assert_eq!(Ratio::try_from(u128::MAX), Err(MoneyError::Overflow));
+    }
+
+    #[test]
+    fn is_integer_predicate() {
+        assert!(Ratio::from(0i32).is_integer());
+        assert!(Ratio::from(-42i64).is_integer());
+        assert!(Ratio::new(6, 3).is_integer());
+        assert!(!Ratio::new(3, 2).is_integer());
+        assert!(!Ratio::try_from_parts(1, I128_MIN_U).unwrap().is_integer());
+    }
+
+    #[test]
+    fn try_from_ratio_to_i128() {
+        assert_eq!(i128::try_from(Ratio::from(i128::MIN)), Ok(i128::MIN));
+        assert_eq!(i128::try_from(Ratio::from(0i128)), Ok(0));
+        assert_eq!(i128::try_from(Ratio::from(i128::MAX)), Ok(i128::MAX));
+        assert_eq!(i128::try_from(Ratio::new(3, 2)), Err(MoneyError::Inexact));
+    }
+
+    #[test]
+    fn try_from_ratio_to_i64() {
+        assert_eq!(i64::try_from(Ratio::from(i64::MIN)), Ok(i64::MIN));
+        assert_eq!(i64::try_from(Ratio::from(i64::MAX)), Ok(i64::MAX));
+        let over = Ratio::from(i64::MAX as i128 + 1);
+        assert_eq!(i64::try_from(over), Err(MoneyError::Overflow));
+        let half_max = Ratio::new((i64::MAX as i128) * 2 + 1, 2);
+        assert_eq!(i64::try_from(half_max), Err(MoneyError::Inexact));
+        assert_eq!(i64::try_from(Ratio::new(-1, 3)), Err(MoneyError::Inexact));
     }
 
     #[test]
