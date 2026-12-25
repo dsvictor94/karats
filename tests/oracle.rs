@@ -7,7 +7,7 @@
 
 use std::str::FromStr;
 
-use karats::{Currency, CurrencyGuard, Fixed, Minor, Money, MoneyError, Round, Usd};
+use karats::{Currency, CurrencyGuard, Fixed, Minor, Money, MoneyError, Ratio, Round, Usd};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive, Zero};
@@ -87,6 +87,53 @@ fn narrow(result: Result<BigInt, MoneyError>, wide: bool) -> Result<i128, MoneyE
     }
 }
 
+fn ratio_scalar(numer: i128, denom: u128) -> Ratio {
+    Ratio::try_from_parts(numer, denom).expect("oracle ratio")
+}
+
+fn expect_ratio_mul(
+    raw: i128,
+    numer: i128,
+    denom: u128,
+    wide: bool,
+    round: Round,
+) -> Result<i128, MoneyError> {
+    if numer == 0 {
+        return Ok(0);
+    }
+    narrow(
+        round_rational(
+            BigInt::from(raw) * BigInt::from(numer),
+            BigInt::from(denom),
+            round,
+        ),
+        wide,
+    )
+}
+
+fn expect_ratio_div(
+    raw: i128,
+    numer: i128,
+    denom: u128,
+    wide: bool,
+    round: Round,
+) -> Result<i128, MoneyError> {
+    if numer == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if raw == 0 {
+        return Ok(0);
+    }
+    narrow(
+        round_rational(
+            BigInt::from(raw) * BigInt::from(denom),
+            BigInt::from(numer),
+            round,
+        ),
+        wide,
+    )
+}
+
 fn assert_same(got: Result<i128, MoneyError>, expect: Result<i128, MoneyError>) {
     match (got, expect) {
         (Ok(value), Ok(exact)) => assert_eq!(value, exact, "rounded value"),
@@ -164,6 +211,64 @@ proptest! {
             )
         };
         assert_same(got_div, expect_div);
+    }
+
+    #[test]
+    fn minor_i64_ratio_mul_div_matches_oracle(
+        raw in prop_oneof![Just(i64::MIN), Just(i64::MAX), any::<i64>()],
+        numer in prop_oneof![Just(i128::from(i64::MIN)), Just(-1i128), Just(0), Just(1), Just(2), any::<i32>().prop_map(i128::from)],
+        denom in prop_oneof![Just(1u128), Just(2), Just(3), Just(u128::MAX), (1u32..10_000).prop_map(u128::from)],
+        round in mode_index(),
+    ) {
+        let scalar = ratio_scalar(numer, denom);
+        let money = Money::<Usd, Minor<i64>>::from_minor(raw);
+        let got_mul = money
+            .checked_mul(scalar, round)
+            .map(|value| i128::from(value.raw()));
+        assert_same(
+            got_mul,
+            expect_ratio_mul(i128::from(raw), numer, denom, false, round),
+        );
+
+        let got_div = money
+            .checked_div(scalar, round)
+            .map(|value| i128::from(value.raw()));
+        assert_same(
+            got_div,
+            expect_ratio_div(i128::from(raw), numer, denom, false, round),
+        );
+    }
+
+    #[test]
+    fn minor_i128_ratio_mul_div_matches_oracle(
+        raw in prop_oneof![Just(i128::MIN), Just(i128::MAX), any::<i128>()],
+        numer in prop_oneof![Just(i128::MIN), Just(-1), Just(0), Just(1), Just(4), any::<i64>().prop_map(i128::from)],
+        denom in prop_oneof![Just(1u128), Just(3), Just(u128::MAX), (1u32..10_000).prop_map(u128::from)],
+        round in mode_index(),
+    ) {
+        let scalar = ratio_scalar(numer, denom);
+        let money = Money::<Usd, Minor<i128>>::from_raw(raw);
+        let got_mul = money.checked_mul(scalar, round).map(|value| value.raw());
+        assert_same(got_mul, expect_ratio_mul(raw, numer, denom, true, round));
+
+        let got_div = money.checked_div(scalar, round).map(|value| value.raw());
+        assert_same(got_div, expect_ratio_div(raw, numer, denom, true, round));
+    }
+
+    #[test]
+    fn fixed_i128_ratio_mul_div_matches_oracle(
+        raw in any::<i128>(),
+        numer in -1_000i128..1_000,
+        denom in (1u32..1_000).prop_map(u128::from),
+        round in mode_index(),
+    ) {
+        let scalar = ratio_scalar(numer, denom);
+        let money = Money::<Usd, Fixed<i128, 2>>::from_raw(raw);
+        let got_mul = money.checked_mul(scalar, round).map(|value| value.raw());
+        assert_same(got_mul, expect_ratio_mul(raw, numer, denom, true, round));
+
+        let got_div = money.checked_div(scalar, round).map(|value| value.raw());
+        assert_same(got_div, expect_ratio_div(raw, numer, denom, true, round));
     }
 
     #[test]
@@ -518,6 +623,74 @@ mod dec_store_oracle {
         Decimal::try_from_i128_with_scale(mant, scale).unwrap()
     }
 
+    fn ratio_scalar(numer: i128, denom: u128) -> Ratio {
+        Ratio::try_from_parts(numer, denom).expect("oracle ratio")
+    }
+
+    fn expect_mul_ratio(
+        a_mant: i128,
+        a_scale: u32,
+        numer: i128,
+        denom: u128,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        if numer == 0 || a_mant == 0 {
+            return Ok((0, a_scale));
+        }
+        let prod = a_mant.checked_mul(numer).ok_or(MoneyError::Overflow)?;
+        let denom_i = i128::try_from(denom).map_err(|_| MoneyError::Overflow)?;
+        expect_div(prod, a_scale, denom_i, 0, round)
+    }
+
+    fn expect_div_ratio(
+        a_mant: i128,
+        a_scale: u32,
+        numer: i128,
+        denom: u128,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        if numer == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if a_mant == 0 {
+            return Ok((0, a_scale));
+        }
+        let num = a_mant
+            .checked_mul(i128::try_from(denom).map_err(|_| MoneyError::Overflow)?)
+            .ok_or(MoneyError::Overflow)?;
+        expect_div(num, a_scale, numer, 0, round)
+    }
+
+    fn got_mul_ratio(
+        mant: i128,
+        scale: u32,
+        numer: i128,
+        denom: u128,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        money(mant, scale)
+            .checked_mul(ratio_scalar(numer, denom), round)
+            .map(|value| {
+                let raw = value.raw();
+                (raw.mantissa(), raw.scale())
+            })
+    }
+
+    fn got_div_ratio(
+        mant: i128,
+        scale: u32,
+        numer: i128,
+        denom: u128,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        money(mant, scale)
+            .checked_div(ratio_scalar(numer, denom), round)
+            .map(|value| {
+                let raw = value.raw();
+                (raw.mantissa(), raw.scale())
+            })
+    }
+
     fn assert_dec(got: Result<(i128, u32), MoneyError>, expect: Result<(i128, u32), MoneyError>) {
         match (got, expect) {
             (Ok(value), Ok(exact)) => assert_eq!(value, exact),
@@ -609,7 +782,25 @@ mod dec_store_oracle {
                         });
                     assert_dec(by_i64, expect_div(a_mant, a_scale, b_mant, 0, round));
                 }
+                if b_mant > 0 {
+                    assert_dec(
+                        got_mul_ratio(a_mant, a_scale, b_mant, 1, round),
+                        expect_mul_ratio(a_mant, a_scale, b_mant, 1, round),
+                    );
+                    assert_dec(
+                        got_div_ratio(a_mant, a_scale, b_mant, 1, round),
+                        expect_div_ratio(a_mant, a_scale, b_mant, 1, round),
+                    );
+                }
             }
+        }
+
+        for round in MODES {
+            assert_dec(
+                got_div_ratio(100, 2, 0, 1, round),
+                Err(MoneyError::DivisionByZero),
+            );
+            assert_dec(got_mul_ratio(100, 2, 0, 2, round), Ok((0, 2)));
         }
     }
 
@@ -676,6 +867,27 @@ mod dec_store_oracle {
                 (raw.mantissa(), raw.scale())
             });
             assert_dec(by_div, expect_div(mant, scale, i128::from(scalar), 0, round));
+        }
+
+        #[test]
+        fn dec_ratio_mul_div_matches_one_rounding(
+            a_mant in coeff96(),
+            numer in coeff96(),
+            a_scale in 0u32..=28,
+            denom in (1u32..=10_000u32).prop_map(u128::from),
+            round in mode_index(),
+        ) {
+            let denom_i = i128::try_from(denom).expect("oracle denom fits i128");
+            prop_assume!(a_mant.checked_mul(numer).is_some());
+            prop_assume!(a_mant.checked_mul(denom_i).is_some());
+            assert_dec(
+                got_mul_ratio(a_mant, a_scale, numer, denom, round),
+                expect_mul_ratio(a_mant, a_scale, numer, denom, round),
+            );
+            assert_dec(
+                got_div_ratio(a_mant, a_scale, numer, denom, round),
+                expect_div_ratio(a_mant, a_scale, numer, denom, round),
+            );
         }
     }
 }

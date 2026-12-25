@@ -212,6 +212,8 @@ where
         })
     }
     /// Multiplies by `scalar`, using the rounding mode when the product is not exact.
+    /// A [`crate::Ratio`] scalar on any store, and a `Decimal` scalar on `Dec`, apply one
+    /// rounding from the exact rational or coefficient when the result is not exact.
     ///
     /// # Errors
     ///
