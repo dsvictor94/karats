@@ -8,7 +8,7 @@
 #![allow(clippy::double_must_use)]
 
 use core::cmp::Ordering;
-use core::convert::{From, TryFrom};
+use core::convert::TryFrom;
 use core::fmt;
 use core::hash::Hash;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -136,12 +136,6 @@ impl Ratio {
     #[must_use]
     pub const fn is_negative(self) -> bool {
         self.numer < 0
-    }
-
-    /// Reports whether this ratio is an integer (`denom == 1`).
-    #[must_use]
-    pub const fn is_integer(self) -> bool {
-        self.denom == 1
     }
 
     /// Returns `-1`, `0`, or `1` according to the sign of this ratio.
@@ -444,32 +438,6 @@ impl TryFrom<u128> for Ratio {
             .map_err(|_| MoneyError::Overflow)
     }
 }
-
-/// Extracts a primitive integer when `value` is an integer ratio (`denom == 1`).
-///
-/// # Errors
-///
-/// Returns [`MoneyError::Inexact`] when `value` is not an integer ratio, and
-/// [`MoneyError::Overflow`] when the numerator does not fit in the target type.
-/// Non-integer ratios return [`MoneyError::Inexact`] before overflow is considered.
-macro_rules! ratio_try_from_int {
-    ($($ty:ty),* $(,)?) => {$(
-        impl TryFrom<Ratio> for $ty {
-            type Error = MoneyError;
-
-            fn try_from(value: Ratio) -> Result<Self, Self::Error> {
-                if !value.is_integer() {
-                    return Err(MoneyError::Inexact);
-                }
-                Self::try_from(value.numer()).map_err(|_| MoneyError::Overflow)
-            }
-        }
-    )*};
-}
-
-ratio_try_from_int!(
-    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize,
-);
 
 fn expect_ratio<T>(result: Result<T, MoneyError>, overflow_msg: &'static str) -> T {
     match result {
@@ -869,44 +837,6 @@ mod tests {
         );
         assert_eq!(Ratio::try_from(max_i + 1), Err(MoneyError::Overflow));
         assert_eq!(Ratio::try_from(u128::MAX), Err(MoneyError::Overflow));
-    }
-
-    #[test]
-    fn is_integer_predicate() {
-        assert!(Ratio::from(0i32).is_integer());
-        assert!(Ratio::from(-42i64).is_integer());
-        assert!(Ratio::new(6, 3).is_integer());
-        assert!(!Ratio::new(3, 2).is_integer());
-        assert!(!Ratio::try_from_parts(1, I128_MIN_U).unwrap().is_integer());
-    }
-
-    #[test]
-    fn try_from_ratio_to_primitives() {
-        assert_eq!(i8::try_from(Ratio::from(i8::MIN)), Ok(i8::MIN));
-        assert_eq!(i8::try_from(Ratio::from(i8::MAX)), Ok(i8::MAX));
-        assert_eq!(i16::try_from(Ratio::from(i16::MIN)), Ok(i16::MIN));
-        assert_eq!(i32::try_from(Ratio::from(i32::MAX)), Ok(i32::MAX));
-        assert_eq!(i64::try_from(Ratio::from(i64::MIN)), Ok(i64::MIN));
-        assert_eq!(i64::try_from(Ratio::from(i64::MAX)), Ok(i64::MAX));
-        assert_eq!(i128::try_from(Ratio::from(i128::MIN)), Ok(i128::MIN));
-        assert_eq!(i128::try_from(Ratio::from(i128::MAX)), Ok(i128::MAX));
-        assert_eq!(isize::try_from(Ratio::from(isize::MIN)), Ok(isize::MIN));
-        assert_eq!(isize::try_from(Ratio::from(isize::MAX)), Ok(isize::MAX));
-        assert_eq!(u8::try_from(Ratio::from(u8::MAX)), Ok(u8::MAX));
-        assert_eq!(u64::try_from(Ratio::from(u64::MAX)), Ok(u64::MAX));
-        assert_eq!(usize::try_from(Ratio::from(usize::MAX)), Ok(usize::MAX));
-        assert_eq!(
-            u128::try_from(Ratio::from(i128::MAX)),
-            Ok(i128::MAX as u128)
-        );
-        assert_eq!(i128::try_from(Ratio::new(3, 2)), Err(MoneyError::Inexact));
-        assert_eq!(i64::try_from(Ratio::new(-1, 3)), Err(MoneyError::Inexact));
-        let over = Ratio::from(i64::MAX as i128 + 1);
-        assert_eq!(i64::try_from(over), Err(MoneyError::Overflow));
-        let half_max = Ratio::new((i64::MAX as i128) * 2 + 1, 2);
-        assert_eq!(i64::try_from(half_max), Err(MoneyError::Inexact));
-        assert_eq!(u32::try_from(Ratio::from(-1i32)), Err(MoneyError::Overflow));
-        assert_eq!(u32::try_from(Ratio::new(-1, 2)), Err(MoneyError::Inexact));
     }
 
     #[test]
