@@ -3,7 +3,7 @@
 use crate::error::MoneyError;
 use crate::math::div::{finish_i64, finish_i128, finish_u256};
 use crate::math::gcd_u128;
-use crate::math::u256::{div_mod_u192, fit_i128_u128, mul_u64_u128, mul_u128};
+use crate::math::u256::{div_mod_u192, mul_u64_u128, mul_u128};
 use crate::ratio::Ratio;
 use crate::round::{self, Round};
 
@@ -87,14 +87,8 @@ pub(crate) fn scale_i128_rational(
     let neg = (a < 0) ^ num_neg;
 
     if den == 1 {
-        if let Some(prod) = av.checked_mul(num_mag) {
-            return finish_i128(neg, prod, 0, 1, round);
-        }
-        let mag = mul_u128(av, num_mag);
-        if mag.hi() != 0 {
-            return Err(MoneyError::Overflow);
-        }
-        return fit_i128_u128(neg, mag.lo());
+        let prod = av.checked_mul(num_mag).ok_or(MoneyError::Overflow)?;
+        return finish_i128(neg, prod, 0, 1, round);
     }
     if num_mag == 1 {
         return finish_i128(neg, av / den, av % den, den, round);
