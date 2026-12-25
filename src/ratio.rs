@@ -381,82 +381,55 @@ impl Default for Ratio {
     }
 }
 
-impl From<i8> for Ratio {
-    fn from(n: i8) -> Self {
-        Self {
-            numer: i128::from(n),
-            denom: 1,
+macro_rules! ratio_from_int {
+    ($($ty:ty),* $(,)?) => {$(
+        impl From<$ty> for Ratio {
+            #[inline]
+            fn from(n: $ty) -> Self {
+                Self {
+                    numer: i128::from(n),
+                    denom: 1,
+                }
+            }
         }
-    }
+    )*};
 }
 
-impl From<i16> for Ratio {
-    fn from(n: i16) -> Self {
-        Self {
-            numer: i128::from(n),
-            denom: 1,
-        }
-    }
-}
-
-impl From<i32> for Ratio {
-    fn from(n: i32) -> Self {
-        Self {
-            numer: i128::from(n),
-            denom: 1,
-        }
-    }
-}
-
-impl From<i64> for Ratio {
-    fn from(n: i64) -> Self {
-        Self {
-            numer: i128::from(n),
-            denom: 1,
-        }
-    }
-}
+ratio_from_int!(i8, i16, i32, i64, u8, u16, u32, u64);
 
 impl From<i128> for Ratio {
+    #[inline]
     fn from(n: i128) -> Self {
         Self { numer: n, denom: 1 }
     }
 }
 
-impl From<u8> for Ratio {
-    fn from(n: u8) -> Self {
+impl From<isize> for Ratio {
+    #[inline]
+    fn from(n: isize) -> Self {
         Self {
-            numer: i128::from(n),
+            numer: isize_to_i128(n),
             denom: 1,
         }
     }
 }
 
-impl From<u16> for Ratio {
-    fn from(n: u16) -> Self {
+impl From<usize> for Ratio {
+    #[inline]
+    fn from(n: usize) -> Self {
         Self {
-            numer: i128::from(n),
+            numer: usize_to_i128(n),
             denom: 1,
         }
     }
 }
 
-impl From<u32> for Ratio {
-    fn from(n: u32) -> Self {
-        Self {
-            numer: i128::from(n),
-            denom: 1,
-        }
-    }
+const fn isize_to_i128(n: isize) -> i128 {
+    n as i128
 }
 
-impl From<u64> for Ratio {
-    fn from(n: u64) -> Self {
-        Self {
-            numer: i128::from(n),
-            denom: 1,
-        }
-    }
+const fn usize_to_i128(n: usize) -> i128 {
+    n as i128
 }
 
 impl TryFrom<u128> for Ratio {
@@ -464,44 +437,39 @@ impl TryFrom<u128> for Ratio {
 
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when `n` exceeds [`i128::MAX`].
-    fn try_from(n: u128) -> Result<Self, Self::Error> {
-        i128::try_from(n)
+    /// Returns [`MoneyError::Overflow`] when `value` exceeds [`i128::MAX`].
+    fn try_from(value: u128) -> Result<Self, Self::Error> {
+        i128::try_from(value)
             .map(Ratio::from)
             .map_err(|_| MoneyError::Overflow)
     }
 }
 
-impl TryFrom<Ratio> for i128 {
-    type Error = MoneyError;
+/// Extracts a primitive integer when `value` is an integer ratio (`denom == 1`).
+///
+/// # Errors
+///
+/// Returns [`MoneyError::Inexact`] when `value` is not an integer ratio, and
+/// [`MoneyError::Overflow`] when the numerator does not fit in the target type.
+/// Non-integer ratios return [`MoneyError::Inexact`] before overflow is considered.
+macro_rules! ratio_try_from_int {
+    ($($ty:ty),* $(,)?) => {$(
+        impl TryFrom<Ratio> for $ty {
+            type Error = MoneyError;
 
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Inexact`] when `value` is not an integer ratio.
-    fn try_from(value: Ratio) -> Result<Self, Self::Error> {
-        if value.is_integer() {
-            Ok(value.numer())
-        } else {
-            Err(MoneyError::Inexact)
+            fn try_from(value: Ratio) -> Result<Self, Self::Error> {
+                if !value.is_integer() {
+                    return Err(MoneyError::Inexact);
+                }
+                Self::try_from(value.numer()).map_err(|_| MoneyError::Overflow)
+            }
         }
-    }
+    )*};
 }
 
-impl TryFrom<Ratio> for i64 {
-    type Error = MoneyError;
-
-    /// # Errors
-    ///
-    /// Returns [`MoneyError::Inexact`] when `value` is not an integer ratio, and
-    /// [`MoneyError::Overflow`] when the numerator does not fit in `i64`. Non-integer
-    /// ratios return [`MoneyError::Inexact`] before overflow is considered.
-    fn try_from(value: Ratio) -> Result<Self, Self::Error> {
-        if !value.is_integer() {
-            return Err(MoneyError::Inexact);
-        }
-        i64::try_from(value.numer()).map_err(|_| MoneyError::Overflow)
-    }
-}
+ratio_try_from_int!(
+    i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize,
+);
 
 fn expect_ratio<T>(result: Result<T, MoneyError>, overflow_msg: &'static str) -> T {
     match result {
@@ -879,6 +847,16 @@ mod tests {
             assert_eq!(r.numer(), i128::from(n));
             assert_eq!(r.denom(), 1);
         }
+        for n in [isize::MIN, 0, isize::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), isize_to_i128(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [usize::MIN, 0, usize::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), usize_to_i128(n));
+            assert_eq!(r.denom(), 1);
+        }
     }
 
     #[test]
@@ -903,22 +881,32 @@ mod tests {
     }
 
     #[test]
-    fn try_from_ratio_to_i128() {
-        assert_eq!(i128::try_from(Ratio::from(i128::MIN)), Ok(i128::MIN));
-        assert_eq!(i128::try_from(Ratio::from(0i128)), Ok(0));
-        assert_eq!(i128::try_from(Ratio::from(i128::MAX)), Ok(i128::MAX));
-        assert_eq!(i128::try_from(Ratio::new(3, 2)), Err(MoneyError::Inexact));
-    }
-
-    #[test]
-    fn try_from_ratio_to_i64() {
+    fn try_from_ratio_to_primitives() {
+        assert_eq!(i8::try_from(Ratio::from(i8::MIN)), Ok(i8::MIN));
+        assert_eq!(i8::try_from(Ratio::from(i8::MAX)), Ok(i8::MAX));
+        assert_eq!(i16::try_from(Ratio::from(i16::MIN)), Ok(i16::MIN));
+        assert_eq!(i32::try_from(Ratio::from(i32::MAX)), Ok(i32::MAX));
         assert_eq!(i64::try_from(Ratio::from(i64::MIN)), Ok(i64::MIN));
         assert_eq!(i64::try_from(Ratio::from(i64::MAX)), Ok(i64::MAX));
+        assert_eq!(i128::try_from(Ratio::from(i128::MIN)), Ok(i128::MIN));
+        assert_eq!(i128::try_from(Ratio::from(i128::MAX)), Ok(i128::MAX));
+        assert_eq!(isize::try_from(Ratio::from(isize::MIN)), Ok(isize::MIN));
+        assert_eq!(isize::try_from(Ratio::from(isize::MAX)), Ok(isize::MAX));
+        assert_eq!(u8::try_from(Ratio::from(u8::MAX)), Ok(u8::MAX));
+        assert_eq!(u64::try_from(Ratio::from(u64::MAX)), Ok(u64::MAX));
+        assert_eq!(usize::try_from(Ratio::from(usize::MAX)), Ok(usize::MAX));
+        assert_eq!(
+            u128::try_from(Ratio::from(i128::MAX)),
+            Ok(i128::MAX as u128)
+        );
+        assert_eq!(i128::try_from(Ratio::new(3, 2)), Err(MoneyError::Inexact));
+        assert_eq!(i64::try_from(Ratio::new(-1, 3)), Err(MoneyError::Inexact));
         let over = Ratio::from(i64::MAX as i128 + 1);
         assert_eq!(i64::try_from(over), Err(MoneyError::Overflow));
         let half_max = Ratio::new((i64::MAX as i128) * 2 + 1, 2);
         assert_eq!(i64::try_from(half_max), Err(MoneyError::Inexact));
-        assert_eq!(i64::try_from(Ratio::new(-1, 3)), Err(MoneyError::Inexact));
+        assert_eq!(u32::try_from(Ratio::from(-1i32)), Err(MoneyError::Overflow));
+        assert_eq!(u32::try_from(Ratio::new(-1, 2)), Err(MoneyError::Inexact));
     }
 
     #[test]
