@@ -538,22 +538,20 @@ mod dec_store_oracle {
     /// Exact quotients use `max(s_a - s_b, terminating scale)`, lowered only
     /// while they stay exact. Otherwise one rounding at the largest scale
     /// ≤ 28 that fits. A zero dividend keeps `max(s_a - s_b, 0)`.
-    fn expect_div(
-        a_mant: i128,
+    fn expect_quotient_dec(
+        neg: bool,
+        num: BigInt,
+        den: BigInt,
         a_scale: u32,
-        b_mant: i128,
         b_scale: u32,
         round: Round,
     ) -> Result<(i128, u32), MoneyError> {
-        if b_mant == 0 {
+        if den.is_zero() {
             return Err(MoneyError::DivisionByZero);
         }
-        if a_mant == 0 {
+        if num.is_zero() {
             return Ok((0, a_scale.saturating_sub(b_scale)));
         }
-        let neg = (a_mant < 0) ^ (b_mant < 0);
-        let num = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(10).pow(b_scale);
-        let den = BigInt::from(b_mant.unsigned_abs()) * BigInt::from(10).pow(a_scale);
         let (quot, _) = num.div_rem(&den);
         if !fits(&quot) {
             return Err(MoneyError::Overflow);
@@ -589,6 +587,25 @@ mod dec_store_oracle {
             }
         }
         Err(MoneyError::Overflow)
+    }
+
+    fn expect_div(
+        a_mant: i128,
+        a_scale: u32,
+        b_mant: i128,
+        b_scale: u32,
+        round: Round,
+    ) -> Result<(i128, u32), MoneyError> {
+        if b_mant == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if a_mant == 0 {
+            return Ok((0, a_scale.saturating_sub(b_scale)));
+        }
+        let neg = (a_mant < 0) ^ (b_mant < 0);
+        let num = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(10).pow(b_scale);
+        let den = BigInt::from(b_mant.unsigned_abs()) * BigInt::from(10).pow(a_scale);
+        expect_quotient_dec(neg, num, den, a_scale, b_scale, round)
     }
 
     fn money(mant: i128, scale: u32) -> Money<Usd, Dec> {
@@ -637,9 +654,10 @@ mod dec_store_oracle {
         if numer == 0 || a_mant == 0 {
             return Ok((0, a_scale));
         }
-        let prod = a_mant.checked_mul(numer).ok_or(MoneyError::Overflow)?;
-        let denom_i = i128::try_from(denom).map_err(|_| MoneyError::Overflow)?;
-        expect_div(prod, a_scale, denom_i, 0, round)
+        let neg = (a_mant < 0) ^ (numer < 0);
+        let num = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(numer.unsigned_abs());
+        let den = BigInt::from(denom) * BigInt::from(10u32).pow(a_scale);
+        expect_quotient_dec(neg, num, den, a_scale, 0, round)
     }
 
     fn expect_div_ratio(
@@ -655,10 +673,10 @@ mod dec_store_oracle {
         if a_mant == 0 {
             return Ok((0, a_scale));
         }
-        let num = a_mant
-            .checked_mul(i128::try_from(denom).map_err(|_| MoneyError::Overflow)?)
-            .ok_or(MoneyError::Overflow)?;
-        expect_div(num, a_scale, numer, 0, round)
+        let neg = (a_mant < 0) ^ (numer < 0);
+        let num = BigInt::from(a_mant.unsigned_abs()) * BigInt::from(denom);
+        let den = BigInt::from(numer.unsigned_abs()) * BigInt::from(10u32).pow(a_scale);
+        expect_quotient_dec(neg, num, den, a_scale, 0, round)
     }
 
     fn got_mul_ratio(
@@ -818,6 +836,28 @@ mod dec_store_oracle {
         ]
     }
 
+    fn ratio_numer() -> impl Strategy<Value = i128> {
+        prop_oneof![
+            Just(0),
+            Just(1),
+            Just(-1),
+            Just(i128::MIN),
+            Just(i128::MAX),
+            any::<i32>().prop_map(i128::from),
+            coeff96(),
+        ]
+    }
+
+    fn ratio_denom() -> impl Strategy<Value = u128> {
+        prop_oneof![
+            Just(1u128),
+            Just(2),
+            Just(3),
+            Just(u128::MAX),
+            (1u32..10_000).prop_map(u128::from),
+        ]
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(40))]
 
@@ -872,14 +912,12 @@ mod dec_store_oracle {
         #[test]
         fn dec_ratio_mul_div_matches_one_rounding(
             a_mant in coeff96(),
-            numer in coeff96(),
+            numer in ratio_numer(),
             a_scale in 0u32..=28,
-            denom in (1u32..=10_000u32).prop_map(u128::from),
+            denom in ratio_denom(),
             round in mode_index(),
         ) {
-            let denom_i = i128::try_from(denom).expect("oracle denom fits i128");
-            prop_assume!(a_mant.checked_mul(numer).is_some());
-            prop_assume!(a_mant.checked_mul(denom_i).is_some());
+            prop_assume!(Ratio::try_from_parts(numer, denom).is_ok());
             assert_dec(
                 got_mul_ratio(a_mant, a_scale, numer, denom, round),
                 expect_mul_ratio(a_mant, a_scale, numer, denom, round),
