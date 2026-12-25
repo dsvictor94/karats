@@ -150,7 +150,7 @@ impl Ratio {
     /// # Errors
     ///
     /// Returns [`MoneyError::Overflow`] when the negated numerator would not fit in
-    /// `i128`, including `i128::MIN / d` when `d` does not divide `2^127`.
+    /// `i128`, including `i128::MIN / d` when `d` is odd.
     #[must_use]
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
