@@ -99,6 +99,47 @@ impl U256 {
         })
     }
 
+    /// Left shift. Returns [`MoneyError::Overflow`] when bits fall out.
+    pub(crate) fn checked_shl(self, bits: u32) -> Result<Self, MoneyError> {
+        if self.is_zero() {
+            return Ok(Self::ZERO);
+        }
+        if bits == 0 {
+            return Ok(self);
+        }
+        if bits >= 256 {
+            return Err(MoneyError::Overflow);
+        }
+        if bits < 128 {
+            let lost = self.hi >> (128 - bits);
+            if lost != 0 {
+                return Err(MoneyError::Overflow);
+            }
+            return Ok(Self {
+                hi: (self.hi << bits) | (self.lo >> (128 - bits)),
+                lo: self.lo << bits,
+            });
+        }
+        if bits == 128 {
+            if self.hi != 0 {
+                return Err(MoneyError::Overflow);
+            }
+            return Ok(Self { hi: self.lo, lo: 0 });
+        }
+        let extra = bits - 128;
+        if self.hi != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        let lost = self.lo >> (128 - extra);
+        if lost != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        Ok(Self {
+            hi: self.lo << extra,
+            lo: 0,
+        })
+    }
+
     pub(crate) fn div_rem_u128(self, d: u128) -> Result<(Self, u128), MoneyError> {
         if d == 0 {
             return Err(MoneyError::DivisionByZero);
@@ -493,6 +534,65 @@ mod tests {
                 .unwrap(),
             wide_product
         );
+    }
+
+    #[test]
+    fn checked_shl_bits() {
+        let one = U256::from_u128(1);
+        assert_eq!(one.checked_shl(0).unwrap(), one);
+        assert_eq!(one.checked_shl(1).unwrap(), U256::from_u128(2));
+
+        let wide = U256 { hi: 1, lo: 0 };
+        assert_eq!(
+            wide.checked_shl(64).unwrap(),
+            U256 {
+                hi: 1u128 << 64,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            U256::from_u128(1u128 << 127).checked_shl(127).unwrap(),
+            U256 {
+                hi: 1u128 << 126,
+                lo: 0,
+            }
+        );
+
+        let lo_only = U256::from_u128(0xdead_beef_u128);
+        assert_eq!(
+            lo_only.checked_shl(128).unwrap(),
+            U256 {
+                hi: 0xdead_beef,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            lo_only.checked_shl(129).unwrap(),
+            U256 {
+                hi: 0xdead_beef_u128 << 1,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            U256::from_u128(1).checked_shl(180).unwrap(),
+            U256 {
+                hi: 1u128 << 52,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            U256::from_u128(1).checked_shl(255).unwrap(),
+            U256 {
+                hi: 1u128 << 127,
+                lo: 0,
+            }
+        );
+
+        assert!(wide.checked_shl(128).is_err());
+        assert!(lo_only.checked_shl(0xdead).is_err());
+        assert!(one.checked_shl(256).is_err());
+        assert!(U256::from_u128(3).checked_shl(255).is_err());
+        assert_eq!(U256::ZERO.checked_shl(256).unwrap(), U256::ZERO);
     }
 
     #[cfg(feature = "decimal")]
