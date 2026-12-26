@@ -8,6 +8,7 @@
 #![allow(clippy::double_must_use)]
 
 use core::cmp::Ordering;
+use core::convert::TryFrom;
 use core::fmt;
 use core::hash::Hash;
 use core::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign};
@@ -376,6 +377,70 @@ impl Default for Ratio {
     }
 }
 
+macro_rules! ratio_from_int {
+    ($($ty:ty),* $(,)?) => {$(
+        impl From<$ty> for Ratio {
+            #[inline]
+            fn from(n: $ty) -> Self {
+                Self {
+                    numer: i128::from(n),
+                    denom: 1,
+                }
+            }
+        }
+    )*};
+}
+
+ratio_from_int!(i8, i16, i32, i64, u8, u16, u32, u64);
+
+impl From<i128> for Ratio {
+    #[inline]
+    fn from(n: i128) -> Self {
+        Self { numer: n, denom: 1 }
+    }
+}
+
+impl From<isize> for Ratio {
+    #[inline]
+    fn from(n: isize) -> Self {
+        Self {
+            numer: isize_to_i128(n),
+            denom: 1,
+        }
+    }
+}
+
+impl From<usize> for Ratio {
+    #[inline]
+    fn from(n: usize) -> Self {
+        Self {
+            numer: usize_to_i128(n),
+            denom: 1,
+        }
+    }
+}
+
+const fn isize_to_i128(n: isize) -> i128 {
+    n as i128
+}
+
+const fn usize_to_i128(n: usize) -> i128 {
+    n as i128
+}
+
+impl TryFrom<u128> for Ratio {
+    type Error = MoneyError;
+
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when `value` exceeds [`i128::MAX`].
+    fn try_from(value: u128) -> Result<Self, Self::Error> {
+        i128::try_from(value)
+            .map(Ratio::from)
+            .map_err(|_| MoneyError::Overflow)
+    }
+}
+
 fn expect_ratio<T>(result: Result<T, MoneyError>, overflow_msg: &'static str) -> T {
     match result {
         Ok(value) => value,
@@ -703,6 +768,77 @@ mod tests {
     #[test]
     fn default_is_zero() {
         assert_eq!(Ratio::default(), Ratio::ZERO);
+    }
+
+    #[test]
+    fn from_integers_builds_unit_denominator_ratio() {
+        for n in [i8::MIN, 0, i8::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i16::MIN, 0, i16::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i32::MIN, 0, i32::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i64::MIN, 0, i64::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [i128::MIN, 0, i128::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), n);
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u8::MIN, 0, u8::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u16::MIN, 0, u16::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u32::MIN, 0, u32::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [u64::MIN, 0, u64::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), i128::from(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [isize::MIN, 0, isize::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), isize_to_i128(n));
+            assert_eq!(r.denom(), 1);
+        }
+        for n in [usize::MIN, 0, usize::MAX] {
+            let r = Ratio::from(n);
+            assert_eq!(r.numer(), usize_to_i128(n));
+            assert_eq!(r.denom(), 1);
+        }
+    }
+
+    #[test]
+    fn try_from_u128_integer() {
+        assert_eq!(Ratio::try_from(0u128), Ok(Ratio::ZERO));
+        let max_i = i128::MAX as u128;
+        assert_eq!(
+            Ratio::try_from(max_i),
+            Ok(Ratio::try_from_parts(i128::MAX, 1).unwrap())
+        );
+        assert_eq!(Ratio::try_from(max_i + 1), Err(MoneyError::Overflow));
+        assert_eq!(Ratio::try_from(u128::MAX), Err(MoneyError::Overflow));
     }
 
     #[test]
