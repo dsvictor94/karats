@@ -2,7 +2,6 @@
 
 use crate::error::MoneyError;
 use crate::math::fit_i128_u128;
-#[cfg(feature = "decimal")]
 use crate::math::u256::U256;
 use crate::round::{self, Round};
 
@@ -76,7 +75,6 @@ pub(in crate::math) fn div_i128_by_u128(
 }
 
 /// Apply [`should_bump`] to an unsigned truncated quotient and fit `i64`.
-#[cfg(feature = "decimal")]
 pub(crate) fn finish_i64(
     neg: bool,
     quot: u128,
@@ -110,7 +108,6 @@ pub(crate) fn finish_i128(
 }
 
 /// Apply rounding to a 256-bit truncated quotient.
-#[cfg(feature = "decimal")]
 pub(crate) fn finish_u256(
     neg: bool,
     quot: U256,
@@ -119,7 +116,8 @@ pub(crate) fn finish_u256(
     round: Round,
 ) -> Result<i128, MoneyError> {
     let quot = if rem != 0 {
-        let bump = round::should_bump(quot.is_odd(), neg, round, round::half_u128(rem, den))?;
+        let bump =
+            round::should_bump((quot.lo() & 1) == 1, neg, round, round::half_u128(rem, den))?;
         if bump {
             quot.checked_add_u128(1)?
         } else {

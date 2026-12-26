@@ -76,9 +76,10 @@
 //!
 //! [`Minor`] and [`Fixed`] are different types even when `SCALE` equals the
 //! currency scale. The `*` operator is [`ExactScaleBy`]: `i64` on every store, and
-//! `rust_decimal::Decimal` on `Dec` (feature `decimal`). An `f64`, or a `Dec` amount,
-//! is outside that set. A `Decimal` scalar on [`Minor`] or [`Fixed`] goes through
-//! [`Money::checked_mul`] with a [`Round`].
+//! `rust_decimal::Decimal` on `Dec` (feature `decimal`). An `f64`, a [`Ratio`], or a
+//! `Dec` amount is outside that set. A [`Ratio`] on any store, and a
+//! `Decimal` scalar on [`Minor`] or [`Fixed`] (feature `decimal`), go through
+//! [`Money::checked_mul`] and [`Money::checked_div`] with a [`Round`].
 //!
 //! # Defining a currency
 //!
@@ -125,9 +126,10 @@
 //!
 //! [`ExactScaleBy<i64>`](ExactScaleBy) is implemented for every store, so
 //! `amount * 3i64` is exact-or-panic. With the `decimal` feature, `Dec` also
-//! implements [`ExactScaleBy`] for `rust_decimal::Decimal`. A `Decimal` scalar
-//! on [`Minor`] or [`Fixed`] is only [`ScaleBy`]: call `checked_mul` with a
-//! [`Round`].
+//! implements [`ExactScaleBy`] for `rust_decimal::Decimal`. A [`Ratio`] scalar is
+//! only [`ScaleBy`] on every store. A `Decimal` scalar is only [`ScaleBy`] on
+//! [`Minor`] and [`Fixed`]. In those cases call [`Money::checked_mul`] or
+//! [`Money::checked_div`] with a [`Round`].
 //!
 //! Product and quotient take a scalar ([`Money::checked_mul`],
 //! [`Money::checked_div`]). Splitting uses [`Money::split_array`]
@@ -353,5 +355,17 @@ mod compile_fail_decimal_mul_on_integer {
     //! use rust_decimal::Decimal;
     //! let price = Money::<Usd>::from_minor(10);
     //! let _ = price * Decimal::new(2, 0);
+    //! ```
+}
+
+mod compile_fail_ratio_mul_on_integer {
+    //! [`Ratio`](crate::Ratio) scalar `*` on integer stores requires [`Money::checked_mul`](crate::Money::checked_mul)
+    //! with a [`Round`](crate::Round); there is no [`ExactScaleBy<Ratio>`](crate::ExactScaleBy).
+    //!
+    //! ```compile_fail
+    //! use karats::{Money, Ratio, define_currency};
+    //! define_currency!(Usd, "USD", 2);
+    //! let price = Money::<Usd>::from_minor(10);
+    //! let _ = price * Ratio::ONE;
     //! ```
 }
