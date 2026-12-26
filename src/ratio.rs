@@ -332,6 +332,81 @@ impl Ratio {
         }
     }
 
+    /// Rounds this ratio onto `i128` with one pass.
+    ///
+    /// When `denom == 1`, the value is already exact. When `denom >= 2`,
+    /// `|numer / denom| <= 2^126`, so the rounded magnitude always fits `i128`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Inexact`] under [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// when `denom > 1`.
+    ///
+    /// ```
+    /// use karats::{MoneyError, Ratio, Round};
+    ///
+    /// assert_eq!(Ratio::ZERO.to_i128(Round::Unnecessary).unwrap(), 0);
+    /// assert_eq!(Ratio::try_from_parts(5, 2).unwrap().to_i128(Round::Down).unwrap(), 2);
+    /// assert_eq!(
+    ///     Ratio::try_from_parts(1, 3).unwrap().to_i128(Round::Unnecessary),
+    ///     Err(MoneyError::Inexact)
+    /// );
+    /// ```
+    #[must_use]
+    pub fn to_i128(self, round: crate::Round) -> Result<i128, MoneyError> {
+        crate::math::ratio_out::i128_from_ratio(self.numer, self.denom, round)
+    }
+
+    /// Rounds this ratio onto `i64` with one pass.
+    ///
+    /// Returns [`MoneyError::Overflow`] when the rounded result does not fit in
+    /// `i64`. Under [`Round::Unnecessary`](crate::Round::Unnecessary), a rational
+    /// strictly outside `[i64::MIN, i64::MAX]` yields [`MoneyError::Overflow`]
+    /// before [`MoneyError::Inexact`], matching [`Self::to_decimal`].
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::to_i128`] and the overflow rule above.
+    ///
+    /// ```
+    /// use karats::{MoneyError, Ratio, Round};
+    ///
+    /// let over = Ratio::try_from_parts((i64::MAX as i128 * 2) + 1, 2).unwrap();
+    /// assert_eq!(over.to_i64(Round::Down).unwrap(), i64::MAX);
+    /// assert_eq!(over.to_i64(Round::Up), Err(MoneyError::Overflow));
+    /// assert_eq!(over.to_i64(Round::Unnecessary), Err(MoneyError::Overflow));
+    /// ```
+    #[must_use]
+    pub fn to_i64(self, round: crate::Round) -> Result<i64, MoneyError> {
+        crate::math::ratio_out::i64_from_ratio(self.numer, self.denom, round)
+    }
+
+    /// Rounds this ratio onto IEEE-754 `f64` with one pass using integer arithmetic.
+    ///
+    /// [`Self::ZERO`] maps to positive zero (`+0.0`), regardless of `round`.
+    /// Nonzero ratios lie in `[2^-128, 2^127]`, inside the normal finite `f64`
+    /// range; this conversion never produces subnormals, infinities, or NaNs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Inexact`] under [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// when the rational is not exactly representable as `f64`.
+    ///
+    /// ```
+    /// use karats::{MoneyError, Ratio, Round};
+    ///
+    /// assert_eq!(Ratio::ZERO.to_f64(Round::Unnecessary).unwrap(), 0.0);
+    /// assert_eq!(Ratio::try_from_parts(3, 2).unwrap().to_f64(Round::Unnecessary).unwrap(), 1.5);
+    /// assert_eq!(
+    ///     Ratio::try_from_parts(1, 3).unwrap().to_f64(Round::Unnecessary),
+    ///     Err(MoneyError::Inexact)
+    /// );
+    /// ```
+    #[must_use]
+    pub fn to_f64(self, round: crate::Round) -> Result<f64, MoneyError> {
+        crate::math::ratio_out::f64_from_ratio(self.numer, self.denom, round)
+    }
+
     /// Converts this ratio to [`Decimal`](rust_decimal::Decimal).
     ///
     /// Exact values that fit in a `Decimal` (scale ≤ 28 and a 96-bit coefficient)

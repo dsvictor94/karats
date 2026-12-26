@@ -99,6 +99,35 @@ impl U256 {
         })
     }
 
+    /// Left shift. Returns [`MoneyError::Overflow`] when bits fall out.
+    pub(crate) fn checked_shl(self, bits: u32) -> Result<Self, MoneyError> {
+        if bits == 0 {
+            return Ok(self);
+        }
+        if bits >= 256 {
+            return Err(MoneyError::Overflow);
+        }
+        if bits < 128 {
+            let lost = self.hi >> (128 - bits);
+            if lost != 0 {
+                return Err(MoneyError::Overflow);
+            }
+            Ok(Self {
+                hi: (self.hi << bits) | (self.lo >> (128 - bits)),
+                lo: self.lo << bits,
+            })
+        } else {
+            let extra = bits - 128;
+            if self.hi >> (128 - extra) != 0 {
+                return Err(MoneyError::Overflow);
+            }
+            Ok(Self {
+                hi: 0,
+                lo: self.hi << extra,
+            })
+        }
+    }
+
     pub(crate) fn div_rem_u128(self, d: u128) -> Result<(Self, u128), MoneyError> {
         if d == 0 {
             return Err(MoneyError::DivisionByZero);
