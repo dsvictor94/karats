@@ -333,10 +333,12 @@ impl Ratio {
 
     /// Converts this ratio to [`Decimal`](rust_decimal::Decimal).
     ///
-    /// Exact terminating values keep their natural `Decimal` scale: `round` is
-    /// ignored in that case. When the exact value does not fit in a `Decimal`,
-    /// one rounding is applied at the largest scale ≤ 28 whose 96-bit coefficient
-    /// fits.
+    /// Exact values that fit in a `Decimal` (scale ≤ 28 and a 96-bit coefficient)
+    /// keep their natural scale and ignore `round`. Values that do not fit—whether
+    /// non-terminating, needing scale above 28, or whose natural-scale coefficient
+    /// exceeds 96 bits—receive one rounding at the largest scale ≤ 28 whose
+    /// 96-bit coefficient fits, or return [`MoneyError::Inexact`] under
+    /// [`Round::Unnecessary`](crate::Round::Unnecessary).
     ///
     /// When `|self| ≥ 2^96` (no `Decimal` mantissa can represent the magnitude at any
     /// scale), returns [`MoneyError::Overflow`] even under
