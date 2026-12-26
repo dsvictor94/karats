@@ -362,7 +362,8 @@ impl Ratio {
     /// Returns [`MoneyError::Overflow`] when the rounded result does not fit in
     /// `i64`. Under [`Round::Unnecessary`](crate::Round::Unnecessary), a rational
     /// strictly outside `[i64::MIN, i64::MAX]` yields [`MoneyError::Overflow`]
-    /// before [`MoneyError::Inexact`], matching [`Self::to_decimal`].
+    /// before [`MoneyError::Inexact`], matching `to_decimal` overflow precedence when
+    /// the `decimal` feature is enabled.
     ///
     /// # Errors
     ///
