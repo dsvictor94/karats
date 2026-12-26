@@ -128,5 +128,6 @@ pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
 ///
 /// The marker enables `amount * scalar` and `amount *= scalar` on
 /// [`Money`](crate::Money) and the matching right-hand operators on
-/// [`AnyMoney`](crate::AnyMoney).
+/// [`AnyMoney`](crate::AnyMoney). [`crate::Ratio`] is only [`ScaleBy`], not
+/// [`ExactScaleBy`].
 pub trait ExactScaleBy<Scl: Copy>: ScaleBy<Scl> {}
