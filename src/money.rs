@@ -286,6 +286,43 @@ where
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         S::checked_rem_raw(self.raw, rhs.raw).map(Self::new_raw)
     }
+    #[must_use]
+    /// Exact share of `rhs` represented by `self`: `self / rhs` as a [`crate::Ratio`].
+    ///
+    /// Both operands must use the same store `S`. On [`Minor`](crate::Minor) and
+    /// [`Fixed`](crate::Fixed) the currency scale is not consulted: the raw
+    /// integers define the quotient. On `Dec`, differing `Decimal::scale()`
+    /// values on the two operands are folded into the ratio.
+    ///
+    /// There is no `Div` operator between two amounts; use this method.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::DivisionByZero`] when `rhs` is zero and
+    /// [`MoneyError::Overflow`] when the reduced quotient does not fit in
+    /// [`crate::Ratio`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # fn main() -> Result<(), karats::MoneyError> {
+    /// use karats::{define_currency, Money, Ratio, Round};
+    ///
+    /// define_currency!(Usd, "USD", 2);
+    /// let total = Money::<Usd>::from_minor(100);
+    /// let part = Money::<Usd>::from_minor(25);
+    /// let share = part.checked_ratio(total)?;
+    /// assert_eq!(share, Ratio::try_from_parts(1, 4).unwrap());
+    /// assert_eq!(
+    ///     total.checked_mul(share, Round::Unnecessary)?.raw(),
+    ///     part.raw()
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn checked_ratio(self, rhs: Self) -> Result<crate::Ratio, MoneyError> {
+        S::checked_ratio_raw(self.raw, rhs.raw)
+    }
     /// Reports whether the stored amount is zero.
     pub fn is_zero(self) -> bool {
         S::is_zero_raw(self.raw)

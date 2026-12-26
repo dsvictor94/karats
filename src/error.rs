@@ -21,9 +21,9 @@ pub enum MoneyError {
     Overflow,
     /// A divisor was zero.
     ///
-    /// Checked division and remainder methods on [`Money`](crate::Money) and
-    /// [`AnyMoney`](crate::AnyMoney), plus [`Ratio`](crate::Ratio) construction,
-    /// parsing, division, and reciprocal. A zero split count is
+    /// Checked division, remainder, and ratio methods on [`Money`](crate::Money)
+    /// and [`AnyMoney`](crate::AnyMoney), plus [`Ratio`](crate::Ratio)
+    /// construction, parsing, division, and reciprocal. A zero split count is
     /// [`SplitByZero`](Self::SplitByZero), not this variant.
     DivisionByZero,
     /// [`crate::Round::Unnecessary`] would discard a nonzero digit.

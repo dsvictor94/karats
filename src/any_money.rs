@@ -267,6 +267,22 @@ where
             raw,
         })
     }
+    #[must_use]
+    /// Exact share of `rhs` represented by `self`, when code and scale match.
+    ///
+    /// [`MoneyError::CurrencyMismatch`] is returned before
+    /// [`MoneyError::DivisionByZero`], so `USD 10 / EUR 0` is a currency error,
+    /// not division by zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::CurrencyMismatch`] when the code or scale differs,
+    /// [`MoneyError::DivisionByZero`] when `rhs` is zero (same currency), and
+    /// [`MoneyError::Overflow`] when the quotient does not fit in [`crate::Ratio`].
+    pub fn checked_ratio(self, rhs: AnyMoney<'_, S>) -> Result<crate::Ratio, MoneyError> {
+        same_currency(self.currency, rhs.currency)?;
+        S::checked_ratio_raw(self.raw, rhs.raw)
+    }
 
     /// Reports whether the stored amount is zero.
     pub fn is_zero(self) -> bool {
