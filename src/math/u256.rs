@@ -112,20 +112,29 @@ impl U256 {
             if lost != 0 {
                 return Err(MoneyError::Overflow);
             }
-            Ok(Self {
+            return Ok(Self {
                 hi: (self.hi << bits) | (self.lo >> (128 - bits)),
                 lo: self.lo << bits,
-            })
-        } else {
-            let extra = bits - 128;
-            if self.hi >> (128 - extra) != 0 {
+            });
+        }
+        if bits == 128 {
+            if self.hi != 0 {
                 return Err(MoneyError::Overflow);
             }
-            Ok(Self {
-                hi: 0,
-                lo: self.hi << extra,
-            })
+            return Ok(Self { hi: self.lo, lo: 0 });
         }
+        let extra = bits - 128;
+        if self.hi != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        let lost = self.lo >> (128 - extra);
+        if lost != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        Ok(Self {
+            hi: self.lo << extra,
+            lo: 0,
+        })
     }
 
     pub(crate) fn div_rem_u128(self, d: u128) -> Result<(Self, u128), MoneyError> {
@@ -522,6 +531,64 @@ mod tests {
                 .unwrap(),
             wide_product
         );
+    }
+
+    #[test]
+    fn checked_shl_bits() {
+        let one = U256::from_u128(1);
+        assert_eq!(one.checked_shl(0).unwrap(), one);
+        assert_eq!(one.checked_shl(1).unwrap(), U256::from_u128(2));
+
+        let wide = U256 { hi: 1, lo: 0 };
+        assert_eq!(
+            wide.checked_shl(64).unwrap(),
+            U256 {
+                hi: 1u128 << 64,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            U256::from_u128(1u128 << 127).checked_shl(127).unwrap(),
+            U256 {
+                hi: 1u128 << 126,
+                lo: 0,
+            }
+        );
+
+        let lo_only = U256::from_u128(0xdead_beef_u128);
+        assert_eq!(
+            lo_only.checked_shl(128).unwrap(),
+            U256 {
+                hi: 0xdead_beef,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            lo_only.checked_shl(129).unwrap(),
+            U256 {
+                hi: 0xdead_beef_u128 << 1,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            U256::from_u128(1).checked_shl(180).unwrap(),
+            U256 {
+                hi: 1u128 << 52,
+                lo: 0,
+            }
+        );
+        assert_eq!(
+            U256::from_u128(1).checked_shl(255).unwrap(),
+            U256 {
+                hi: 1u128 << 127,
+                lo: 0,
+            }
+        );
+
+        assert!(wide.checked_shl(128).is_err());
+        assert!(lo_only.checked_shl(0xdead).is_err());
+        assert!(one.checked_shl(256).is_err());
+        assert!(U256::from_u128(3).checked_shl(255).is_err());
     }
 
     #[cfg(feature = "decimal")]

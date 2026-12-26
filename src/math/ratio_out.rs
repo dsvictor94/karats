@@ -5,7 +5,7 @@ use core::cmp::Ordering;
 use crate::error::MoneyError;
 use crate::math::div::{div_i128_by_u128, finish_i64};
 use crate::math::u256::{U256, mul_u128};
-use crate::round::{self, Half, Round};
+use crate::round::{self, Round};
 
 const F64_SIG_BITS: u32 = 53;
 const F64_EXP_BIAS: i32 = 1023;
@@ -87,18 +87,6 @@ fn ratio_log2_floor(num: u128, den: u128) -> i32 {
     exp
 }
 
-fn half_u256_rem(rem: u128, den: U256) -> Half {
-    if den.hi() == 0 {
-        return round::half_u128(rem, den.lo());
-    }
-    let two = U256::from_u128(rem).checked_shl(1).expect("rem shift");
-    match two.cmp(&den) {
-        Ordering::Less => Half::Less,
-        Ordering::Greater => Half::Greater,
-        Ordering::Equal => Half::Equal,
-    }
-}
-
 fn scale_ratio_u128(num: u128, den: u128, shift: i32) -> Result<(u128, u128), MoneyError> {
     if shift >= 0 {
         let s = u32::try_from(shift).map_err(|_| MoneyError::Overflow)?;
@@ -110,49 +98,8 @@ fn scale_ratio_u128(num: u128, den: u128, shift: i32) -> Result<(u128, u128), Mo
         return Ok((q.lo(), r));
     }
     let s = u32::try_from(-shift).map_err(|_| MoneyError::Overflow)?;
-    let divisor = U256::from_u128(den).checked_shl(s)?;
-    if divisor.hi() == 0 {
-        let d = divisor.lo();
-        return Ok((num / d, num % d));
-    }
-    if U256::from_u128(num) < divisor {
-        return Ok((0, num));
-    }
-    let (q, r) = div_u128_by_u256(num, divisor)?;
-    Ok((q, r))
-}
-
-fn div_u128_by_u256(num: u128, den: U256) -> Result<(u128, u128), MoneyError> {
-    if den.is_zero() {
-        return Err(MoneyError::DivisionByZero);
-    }
-    let mut quot = 0u128;
-    let mut rem = U256::from_u128(num);
-    let msb = if den.hi() != 0 {
-        255 - den.hi().leading_zeros()
-    } else {
-        127 - den.lo().leading_zeros()
-    };
-    let mut bit = msb;
-    loop {
-        let try_rem = rem.checked_shl(1)?;
-        if try_rem >= den {
-            rem = try_rem.sub(den);
-            quot = quot.checked_add(1u128 << bit).ok_or(MoneyError::Overflow)?;
-        } else {
-            rem = try_rem;
-        }
-        if bit == 0 {
-            break;
-        }
-        bit -= 1;
-    }
-    let r = if rem.hi() == 0 {
-        rem.lo()
-    } else {
-        return Err(MoneyError::Overflow);
-    };
-    Ok((quot, r))
+    let d = den.checked_shl(s).ok_or(MoneyError::Overflow)?;
+    Ok((num / d, num % d))
 }
 
 fn assemble_f64(neg: bool, mut exp: i32, mut sig: u128) -> f64 {
@@ -201,8 +148,8 @@ pub(crate) fn f64_from_ratio(numer: i128, denom: u128, round: Round) -> Result<f
                 round::half_u128(rem, denom)
             } else {
                 let s = u32::try_from(-shift).expect("shift");
-                let divisor = U256::from_u128(denom).checked_shl(s)?;
-                half_u256_rem(rem, divisor)
+                let d = denom.checked_shl(s).ok_or(MoneyError::Overflow)?;
+                round::half_u128(rem, d)
             },
         )?;
         if bump {
@@ -299,6 +246,10 @@ mod tests {
             i64_expect(min_half_n, 2, Round::HalfEven).unwrap(),
             i64::MIN
         );
+        assert_eq!(
+            i64_expect(min_half_n, 2, Round::Unnecessary),
+            Err(MoneyError::Overflow)
+        );
         assert_eq!(i128_expect(5, 2, Round::Down).unwrap(), 2);
         for round in [Round::Down, Round::Up, Round::HalfEven] {
             assert_eq!(i64_expect(i128::MAX, 1, round), Err(MoneyError::Overflow));
@@ -377,6 +328,58 @@ mod tests {
             -9007199254740992.0
         );
         assert_eq!(neg_tie.to_f64(Round::HalfUp).unwrap(), -9007199254740994.0);
+    }
+
+    #[test]
+    fn f64_large_positive_shift() {
+        let two_76 = 1u128 << 76;
+        assert_eq!(
+            f64_expect(1, two_76, Round::HalfEven).unwrap().to_bits(),
+            0x3b30_0000_0000_0000_u64
+        );
+        assert_eq!(
+            f64_expect(3, two_76 << 1, Round::HalfEven)
+                .unwrap()
+                .to_bits(),
+            0x3b38_0000_0000_0000_u64
+        );
+        assert_eq!(
+            f64_expect(3, 1u128 << 127, Round::Unnecessary)
+                .unwrap()
+                .to_bits(),
+            0x3818_0000_0000_0000_u64
+        );
+        assert_eq!(
+            f64_expect(3, u128::MAX, Round::HalfEven).unwrap().to_bits(),
+            0x3808_0000_0000_0000_u64
+        );
+        assert_eq!(
+            f64_expect(3, u128::MAX, Round::Up).unwrap().to_bits(),
+            0x3808_0000_0000_0001_u64
+        );
+        let wide_numer = (1i128 << 53) + 1;
+        assert_eq!(
+            f64_expect(wide_numer, u128::MAX, Round::Down)
+                .unwrap()
+                .to_bits(),
+            0x3b40_0000_0000_0000_u64
+        );
+        assert_eq!(
+            f64_expect(wide_numer, u128::MAX, Round::Up)
+                .unwrap()
+                .to_bits(),
+            0x3b40_0000_0000_0001_u64
+        );
+        assert_eq!(
+            f64_expect(wide_numer, u128::MAX, Round::HalfEven)
+                .unwrap()
+                .to_bits(),
+            0x3b40_0000_0000_0001_u64
+        );
+        assert_eq!(
+            f64_expect(wide_numer, u128::MAX, Round::Unnecessary),
+            Err(MoneyError::Inexact)
+        );
     }
 
     #[test]
