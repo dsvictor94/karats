@@ -637,6 +637,7 @@ fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
         scale,
     )))
 }
+
 // --- scale by Ratio ---
 
 #[inline]
