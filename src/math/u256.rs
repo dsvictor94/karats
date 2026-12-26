@@ -101,6 +101,9 @@ impl U256 {
 
     /// Left shift. Returns [`MoneyError::Overflow`] when bits fall out.
     pub(crate) fn checked_shl(self, bits: u32) -> Result<Self, MoneyError> {
+        if self.is_zero() {
+            return Ok(Self::ZERO);
+        }
         if bits == 0 {
             return Ok(self);
         }
@@ -589,6 +592,7 @@ mod tests {
         assert!(lo_only.checked_shl(0xdead).is_err());
         assert!(one.checked_shl(256).is_err());
         assert!(U256::from_u128(3).checked_shl(255).is_err());
+        assert_eq!(U256::ZERO.checked_shl(256).unwrap(), U256::ZERO);
     }
 
     #[cfg(feature = "decimal")]

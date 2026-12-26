@@ -50,30 +50,38 @@ fn ratio_outside_i64_range(numer: i128, denom: u128) -> bool {
         || ratio_cmp_i128(numer, denom, i128::from(i64::MIN)) == Ordering::Less
 }
 
+fn u128_shl_exact(v: u128, bits: u32) -> Option<u128> {
+    if bits == 0 {
+        Some(v)
+    } else if bits < 128 && v.leading_zeros() >= bits {
+        Some(v << bits)
+    } else {
+        None
+    }
+}
+
+fn den_mul_pow2(den: u128, bits: u32) -> Result<u128, MoneyError> {
+    u128_shl_exact(den, bits).ok_or(MoneyError::Overflow)
+}
+
 fn cmp_ratio_pow2(num: u128, den: u128, exp: i32) -> Ordering {
     if exp >= 0 {
         let e = exp as u32;
-        if e >= 128 {
-            return Ordering::Less;
+        if let Some(scaled) = u128_shl_exact(den, e) {
+            return num.cmp(&scaled);
         }
-        match den.checked_shl(e) {
-            Some(scaled) => num.cmp(&scaled),
-            None => {
-                let scaled = U256::from_u128(den).checked_shl(e).expect("shift");
-                U256::from_u128(num).cmp(&scaled)
-            }
+        match U256::from_u128(den).checked_shl(e) {
+            Ok(scaled) => U256::from_u128(num).cmp(&scaled),
+            Err(_) => Ordering::Less,
         }
     } else {
         let e = (-exp) as u32;
-        if e >= 128 {
-            return Ordering::Greater;
+        if let Some(scaled) = u128_shl_exact(num, e) {
+            return scaled.cmp(&den);
         }
-        match num.checked_shl(e) {
-            Some(scaled) => scaled.cmp(&den),
-            None => {
-                let scaled = U256::from_u128(num).checked_shl(e).expect("shift");
-                scaled.cmp(&U256::from_u128(den))
-            }
+        match U256::from_u128(num).checked_shl(e) {
+            Ok(scaled) => scaled.cmp(&U256::from_u128(den)),
+            Err(_) => Ordering::Greater,
         }
     }
 }
@@ -98,7 +106,7 @@ fn scale_ratio_u128(num: u128, den: u128, shift: i32) -> Result<(u128, u128), Mo
         return Ok((q.lo(), r));
     }
     let s = u32::try_from(-shift).map_err(|_| MoneyError::Overflow)?;
-    let d = den.checked_shl(s).ok_or(MoneyError::Overflow)?;
+    let d = den_mul_pow2(den, s)?;
     Ok((num / d, num % d))
 }
 
@@ -148,8 +156,7 @@ pub(crate) fn f64_from_ratio(numer: i128, denom: u128, round: Round) -> Result<f
                 round::half_u128(rem, denom)
             } else {
                 let s = u32::try_from(-shift).expect("shift");
-                let d = denom.checked_shl(s).ok_or(MoneyError::Overflow)?;
-                round::half_u128(rem, d)
+                round::half_u128(rem, den_mul_pow2(denom, s)?)
             },
         )?;
         if bump {
@@ -188,6 +195,18 @@ mod tests {
 
     fn f64_expect(numer: i128, denom: u128, round: Round) -> Result<f64, MoneyError> {
         Ratio::try_from_parts(numer, denom).unwrap().to_f64(round)
+    }
+
+    /// `None` means [`MoneyError::Inexact`].
+    fn assert_f64_all(n: i128, d: u128, exp: [Option<u64>; 10]) {
+        for (round, want) in ALL_ROUNDS.into_iter().zip(exp) {
+            let got = f64_expect(n, d, round);
+            match (got, want) {
+                (Ok(v), Some(bits)) => assert_eq!(v.to_bits(), bits, "{n}/{d} {round:?}"),
+                (Err(MoneyError::Inexact), None) => {}
+                (got, want) => panic!("{n}/{d} {round:?}: got {got:?} want {want:?}"),
+            }
+        }
     }
 
     #[test]
@@ -250,7 +269,7 @@ mod tests {
             i64_expect(min_half_n, 2, Round::Unnecessary),
             Err(MoneyError::Overflow)
         );
-        assert_eq!(i128_expect(5, 2, Round::Down).unwrap(), 2);
+        assert_eq!(i64_expect(5, 2, Round::Down).unwrap(), 2);
         for round in [Round::Down, Round::Up, Round::HalfEven] {
             assert_eq!(i64_expect(i128::MAX, 1, round), Err(MoneyError::Overflow));
             assert_eq!(i64_expect(i128::MIN, 1, round), Err(MoneyError::Overflow));
@@ -418,6 +437,137 @@ mod tests {
         assert_eq!(
             i64_from_ratio(numer, 2, Round::Up),
             Err(MoneyError::Overflow)
+        );
+    }
+
+    #[test]
+    fn i64_halfway_all_round_modes() {
+        let max_n = (i128::from(i64::MAX) * 2) + 1;
+        let min_n = (i128::from(i64::MIN) * 2) - 1;
+        let max_exp = [
+            Err(MoneyError::Overflow),
+            Err(MoneyError::Overflow),
+            Ok(i64::MAX),
+            Err(MoneyError::Overflow),
+            Ok(i64::MAX),
+            Err(MoneyError::Overflow),
+            Ok(i64::MAX),
+            Err(MoneyError::Overflow),
+            Ok(i64::MAX),
+            Err(MoneyError::Overflow),
+        ];
+        for (round, exp) in ALL_ROUNDS.into_iter().zip(max_exp) {
+            assert_eq!(i64_expect(max_n, 2, round), exp, "max {round:?}");
+        }
+        let min_exp = [
+            Ok(i64::MIN),
+            Err(MoneyError::Overflow),
+            Ok(i64::MIN),
+            Ok(i64::MIN),
+            Err(MoneyError::Overflow),
+            Err(MoneyError::Overflow),
+            Ok(i64::MIN),
+            Ok(i64::MIN),
+            Err(MoneyError::Overflow),
+            Err(MoneyError::Overflow),
+        ];
+        for (round, exp) in ALL_ROUNDS.into_iter().zip(min_exp) {
+            assert_eq!(i64_expect(min_n, 2, round), exp, "min {round:?}");
+        }
+    }
+
+    #[test]
+    fn f64_wide_unreduced_ratios() {
+        const NEG_HALF: u64 = 0xbfe0_0000_0000_0000;
+        const NEG_HALF_UP: u64 = 0xbfe0_0000_0000_0001;
+        const POS_HALF: u64 = 0x3fe0_0000_0000_0000;
+        const POS_HALF_DN: u64 = 0x3fdf_ffff_ffff_ffff;
+        const NEG_ONE: u64 = 0xbff0_0000_0000_0000;
+        const NEG_ONE_DN: u64 = 0xbfef_ffff_ffff_ffff;
+        const TINY0: u64 = 0x3800_0000_0000_0000;
+        const TINY1: u64 = 0x3800_0000_0000_0001;
+        const NASTY_EVEN: u64 = 0xbfdf_d877_159a_1f81;
+        const NASTY_UP: u64 = 0xbfdf_d877_159a_1f82;
+
+        assert_f64_all(
+            i128::MIN,
+            u128::MAX,
+            [
+                Some(NEG_HALF),
+                Some(NEG_HALF),
+                Some(NEG_HALF),
+                Some(NEG_HALF),
+                Some(NEG_HALF),
+                Some(NEG_HALF_UP),
+                Some(NEG_HALF),
+                Some(NEG_HALF),
+                Some(NEG_HALF_UP),
+                None,
+            ],
+        );
+        assert_f64_all(
+            i128::MAX,
+            u128::MAX,
+            [
+                Some(POS_HALF),
+                Some(POS_HALF),
+                Some(POS_HALF),
+                Some(POS_HALF),
+                Some(POS_HALF),
+                Some(POS_HALF),
+                Some(POS_HALF_DN),
+                Some(POS_HALF),
+                Some(POS_HALF_DN),
+                None,
+            ],
+        );
+        assert_f64_all(
+            i128::MIN,
+            (1u128 << 127) + 1,
+            [
+                Some(NEG_ONE),
+                Some(NEG_ONE),
+                Some(NEG_ONE),
+                Some(NEG_ONE),
+                Some(NEG_ONE),
+                Some(NEG_ONE),
+                Some(NEG_ONE_DN),
+                Some(NEG_ONE_DN),
+                Some(NEG_ONE),
+                None,
+            ],
+        );
+        assert_f64_all(
+            2,
+            u128::MAX,
+            [
+                Some(TINY0),
+                Some(TINY0),
+                Some(TINY0),
+                Some(TINY0),
+                Some(TINY0),
+                Some(TINY1),
+                Some(TINY0),
+                Some(TINY1),
+                Some(TINY0),
+                None,
+            ],
+        );
+        assert_f64_all(
+            -165177139985673062386549305202196385415,
+            331956310634104282517628283634723785009,
+            [
+                Some(NASTY_EVEN),
+                Some(NASTY_EVEN),
+                Some(NASTY_EVEN),
+                Some(NASTY_EVEN),
+                Some(NASTY_EVEN),
+                Some(NASTY_UP),
+                Some(NASTY_EVEN),
+                Some(NASTY_EVEN),
+                Some(NASTY_UP),
+                None,
+            ],
         );
     }
 }

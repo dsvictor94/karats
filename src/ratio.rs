@@ -359,15 +359,15 @@ impl Ratio {
 
     /// Rounds this ratio onto `i64` with one pass.
     ///
-    /// Returns [`MoneyError::Overflow`] when the rounded result does not fit in
-    /// `i64`. Under [`Round::Unnecessary`](crate::Round::Unnecessary), a rational
-    /// strictly outside `[i64::MIN, i64::MAX]` yields [`MoneyError::Overflow`]
-    /// before [`MoneyError::Inexact`], matching `to_decimal` overflow precedence when
-    /// the `decimal` feature is enabled.
-    ///
     /// # Errors
     ///
-    /// See [`Self::to_i128`] and the overflow rule above.
+    /// Returns [`MoneyError::Overflow`] when the rounded value would lie outside
+    /// `i64::MIN..=i64::MAX`, including under [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// when the exact rational is strictly outside that range (this takes precedence
+    /// over [`MoneyError::Inexact`]).
+    ///
+    /// Returns [`MoneyError::Inexact`] under [`Round::Unnecessary`](crate::Round::Unnecessary)
+    /// when the value lies inside `i64::MIN..=i64::MAX` but is not an integer.
     ///
     /// ```
     /// use karats::{MoneyError, Ratio, Round};
@@ -385,8 +385,9 @@ impl Ratio {
     /// Rounds this ratio onto IEEE-754 `f64` with one pass using integer arithmetic.
     ///
     /// [`Self::ZERO`] maps to positive zero (`+0.0`), regardless of `round`.
-    /// Nonzero ratios lie in `[2^-128, 2^127]`, inside the normal finite `f64`
-    /// range; this conversion never produces subnormals, infinities, or NaNs.
+    /// Nonzero ratios lie in `(2^-128, 2^127]` (magnitude at least `1 / u128::MAX`,
+    /// at most `i128::MAX`), inside the normal finite `f64` range; this conversion
+    /// never produces subnormals, infinities, or NaNs.
     ///
     /// # Errors
     ///
