@@ -5,8 +5,6 @@
 //! (see its documentation). [`Debug`](core::fmt::Debug) is for debugging, like
 //! [`Money`](crate::Money).
 
-#![allow(clippy::double_must_use)]
-
 use core::cmp::Ordering;
 use core::fmt;
 use core::hash::Hash;
@@ -39,7 +37,6 @@ impl Ratio {
     /// `denom == 0` is [`MoneyError::DivisionByZero`]. A reduced positive
     /// numerator of magnitude `2^127` is [`MoneyError::Overflow`]. `numer == 0`
     /// yields [`Self::ZERO`], even when `denom < 0`.
-    #[must_use]
     pub const fn try_new(numer: i128, denom: i128) -> Result<Self, MoneyError> {
         if denom == 0 {
             return Err(MoneyError::DivisionByZero);
@@ -57,7 +54,6 @@ impl Ratio {
     ///
     /// Lossless when the denominator is already non-negative and does not need
     /// to pass through `i128` (for example `2^127`).
-    #[must_use]
     pub const fn try_from_parts(numer: i128, denom: u128) -> Result<Self, MoneyError> {
         if denom == 0 {
             return Err(MoneyError::DivisionByZero);
