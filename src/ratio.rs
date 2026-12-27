@@ -172,13 +172,16 @@ impl Ratio {
     /// 96-bit coefficient fits, or return [`MoneyError::Inexact`] under
     /// [`Round::Unnecessary`](crate::Round::Unnecessary).
     ///
-    /// When `|self| ≥ 2^96` (no `Decimal` mantissa can represent the magnitude at any
-    /// scale), returns [`MoneyError::Overflow`] even under
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when `|self| ≥ 2^96` (no `Decimal` mantissa can
+    /// represent the magnitude at any scale), even under
     /// [`Round::Unnecessary`](crate::Round::Unnecessary), consistent with `Dec`
-    /// [`Decimal`](rust_decimal::Decimal) division.
+    /// [`Decimal`](rust_decimal::Decimal) division. The same error applies when rounding
+    /// would raise the coefficient to `2^96` or above (for example `(2^97 - 1) / 2` under
+    /// [`Round::HalfUp`](crate::Round::HalfUp) or [`Round::HalfEven`](crate::Round::HalfEven)).
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
-    #[must_use]
     pub fn to_decimal(self, round: crate::Round) -> Result<rust_decimal::Decimal, MoneyError> {
         crate::math::dec::decimal_from_ratio(self.numer, self.denom, round)
     }
