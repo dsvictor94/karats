@@ -7,7 +7,7 @@
 
 use std::str::FromStr;
 
-use karats::{Currency, CurrencyGuard, Fixed, Minor, Money, MoneyError, Round, Usd};
+use karats::{Currency, CurrencyGuard, Fixed, Minor, Money, MoneyError, Ratio, Round, Usd};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive, Zero};
@@ -676,6 +676,136 @@ mod dec_store_oracle {
                 (raw.mantissa(), raw.scale())
             });
             assert_dec(by_div, expect_div(mant, scale, i128::from(scalar), 0, round));
+        }
+    }
+
+    fn expect_ratio(numer: i128, denom: u128, round: Round) -> Result<(i128, u32), MoneyError> {
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if numer == 0 {
+            return Ok((0, 0));
+        }
+        let neg = numer < 0;
+        let num = BigInt::from(numer.unsigned_abs());
+        let den = BigInt::from(denom);
+        let (quot, _) = num.div_rem(&den);
+        if !fits(&quot) {
+            return Err(MoneyError::Overflow);
+        }
+        if let Some(min_scale) = terminating_scale(&num, &den) {
+            let pow = BigInt::from(10).pow(min_scale);
+            let (mag, rem) = (&num * &pow).div_rem(&den);
+            assert!(rem.is_zero(), "terminating scale {min_scale} was not exact");
+            if fits(&mag) {
+                return Ok((signed(neg, &mag)?, min_scale));
+            }
+        }
+        for scale in (0u32..=28).rev() {
+            let numer_scaled = &num * BigInt::from(10).pow(scale);
+            let (quot, rem) = numer_scaled.div_rem(&den);
+            if !fits(&quot) {
+                continue;
+            }
+            if rem.is_zero() {
+                return Ok((signed(neg, &quot)?, scale));
+            }
+            let signed_numer = if neg {
+                -numer_scaled.clone()
+            } else {
+                numer_scaled.clone()
+            };
+            let rounded = round_rational(signed_numer, den.clone(), round)?;
+            if fits(&rounded.abs()) {
+                return Ok((rounded.to_i128().ok_or(MoneyError::Overflow)?, scale));
+            }
+        }
+        Err(MoneyError::Overflow)
+    }
+
+    fn got_ratio(numer: i128, denom: u128, round: Round) -> Result<(i128, u32), MoneyError> {
+        Ratio::try_from_parts(numer, denom)
+            .unwrap()
+            .to_decimal(round)
+            .map(|value| (value.mantissa(), value.scale()))
+    }
+
+    #[test]
+    fn ratio_to_decimal_edges_match_exact_rational() {
+        let max = MAX_COEFF;
+        let samples: &[(i128, u128)] = &[
+            (1, 2),
+            (3, 4),
+            (-3, 4),
+            (1, 3),
+            (-1, 3),
+            (2, 3),
+            (-2, 3),
+            (1, 1),
+            (-1, 1),
+            (0, 1),
+            (1, 8),
+            (max, 1),
+            (i128::MIN, 1),
+            ((1i128 << 96) - 1, 2),
+            ((1i128 << 97) - 1, 2),
+            ((1i128 << 97) + 1, 2),
+            ((1i128 << 96) + 1, 1),
+            (1, 10u128.pow(28)),
+            (1, u128::MAX),
+            (i128::MAX, 2),
+            (i128::MAX, 3),
+            (max, max as u128),
+            (-max, max as u128),
+        ];
+        for &(numer, denom) in samples {
+            for round in MODES {
+                assert_dec(
+                    got_ratio(numer, denom, round),
+                    expect_ratio(numer, denom, round),
+                );
+            }
+        }
+        for round in MODES {
+            assert_eq!(
+                got_ratio(1, 3, round),
+                expect_ratio(1, 3, round),
+                "{round:?}"
+            );
+            assert_eq!(
+                got_ratio(-1, 3, round),
+                expect_ratio(-1, 3, round),
+                "{round:?}"
+            );
+        }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        #[test]
+        fn ratio_to_decimal_matches_one_rounding(
+            numer in prop_oneof![
+                any::<i128>(),
+                Just(0),
+                Just(1),
+                Just(-1),
+                Just(i128::MAX),
+                Just(i128::MIN),
+                Just(MAX_COEFF),
+                Just(-MAX_COEFF),
+            ],
+            denom in prop_oneof![
+                1u128..1_000_000,
+                Just(3u128),
+                Just(10u128.pow(28)),
+                Just(MAX_COEFF as u128),
+                Just(u128::MAX),
+                Just(1u128 << 127),
+            ],
+            round in mode_index(),
+        ) {
+            assert_dec(got_ratio(numer, denom, round), expect_ratio(numer, denom, round));
         }
     }
 }

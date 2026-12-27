@@ -632,6 +632,28 @@ fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
 }
 // --- fit / parse ---
 
+/// Converts a reduced rational `numer / denom` to `Decimal` with one rounding pass.
+///
+/// Values with `|numer / denom| ≥ 2^96` overflow even when `round` is
+/// [`Round::Unnecessary`](crate::Round::Unnecessary).
+pub(crate) fn decimal_from_ratio(
+    numer: i128,
+    denom: u128,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if denom == 0 {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if numer == 0 {
+        return dec_from_mag(false, 0, 0);
+    }
+    if let Ok(denom_i128) = i128::try_from(denom) {
+        return div_dec(numer, 0, denom_i128, 0, round);
+    }
+    let neg = numer < 0;
+    div_u128(neg, numer.unsigned_abs(), denom, 0, 0, round)
+}
+
 pub(crate) fn decimal_from_i128(
     mant: i128,
     scale: u32,
