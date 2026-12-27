@@ -853,6 +853,7 @@ mod dec_store_oracle {
             Just(1u128),
             Just(2),
             Just(3),
+            Just(1u128 << 127),
             Just(u128::MAX),
             (1u32..10_000).prop_map(u128::from),
         ]
@@ -944,18 +945,11 @@ mod dec_store_oracle {
             return Err(MoneyError::Overflow);
         }
         if let Some(min_scale) = terminating_scale(&num, &den) {
-            let mut scale = min_scale;
-            loop {
-                let pow = BigInt::from(10).pow(scale);
-                let (mag, rem) = (&num * &pow).div_rem(&den);
-                assert!(rem.is_zero(), "terminating scale {scale} was not exact");
-                if fits(&mag) {
-                    return Ok((signed(neg, &mag)?, scale));
-                }
-                if scale <= min_scale {
-                    break;
-                }
-                scale -= 1;
+            let pow = BigInt::from(10).pow(min_scale);
+            let (mag, rem) = (&num * &pow).div_rem(&den);
+            assert!(rem.is_zero(), "terminating scale {min_scale} was not exact");
+            if fits(&mag) {
+                return Ok((signed(neg, &mag)?, min_scale));
             }
         }
         for scale in (0u32..=28).rev() {
