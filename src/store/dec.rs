@@ -119,6 +119,25 @@ impl ExactScaleBy<i64> for Dec {}
 
 impl ExactScaleBy<Decimal> for Dec {}
 
+impl ScaleBy<crate::Ratio> for Dec {
+    #[inline]
+    fn checked_mul_raw(
+        raw: Decimal,
+        scalar: crate::Ratio,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        crate::math::dec::dec_scale_mul_ratio(raw, scalar, round)
+    }
+    #[inline]
+    fn checked_div_raw(
+        raw: Decimal,
+        scalar: crate::Ratio,
+        round: Round,
+    ) -> Result<Decimal, MoneyError> {
+        crate::math::dec::dec_scale_div_ratio(raw, scalar, round)
+    }
+}
+
 impl<C: StaticCurrency> fmt::Display for Money<C, Dec> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} ", C::INFO.code())?;

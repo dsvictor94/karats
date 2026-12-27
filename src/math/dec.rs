@@ -8,6 +8,7 @@ use crate::error::MoneyError;
 use crate::math::gcd_u128;
 use crate::math::pow10::{POW10_U128, pow10_u128};
 use crate::math::u256::{U256, mul_u128};
+use crate::ratio::Ratio;
 use crate::round::{self, Half, Round};
 
 const DEC_SCALE_MAX: u32 = 28;
@@ -501,25 +502,31 @@ fn min_terminating_scale(rem: U256, den: U256) -> Result<Option<u32>, MoneyError
 
 /// Truncated coefficient of the quotient at `scale`, and the remainder
 /// against `den` (`0 <= leftover < den`).
+///
+/// Fractional digits are accumulated in chunks of up to nine decimal places so
+/// `rem * 10^scale` is never formed in one step (`rem < den` and `den` can be
+/// about `2^221`, so a single `× 10^28` would exceed 256 bits).
 fn coeff_at_scale(
     quot: U256,
     rem: U256,
     den: U256,
     scale: u32,
 ) -> Result<(U256, U256), MoneyError> {
+    let mut coeff = quot;
     let mut leftover = rem;
-    let mut frac: u128 = 0;
-    for _ in 0..scale {
-        let (digit, next) = mul10_digit(leftover, den)?;
+    let mut remaining = scale;
+    while remaining > 0 {
+        let step = remaining.min(9);
+        remaining -= step;
+        let pow = pow10_u128(step).ok_or(MoneyError::Overflow)?;
+        leftover = leftover.mul_u128(pow)?;
+        let (chunk, next) = leftover.div_rem(den)?;
         leftover = next;
-        frac = frac
-            .checked_mul(10)
-            .and_then(|value| value.checked_add(u128::from(digit)))
-            .ok_or(MoneyError::Overflow)?;
+        if chunk.hi() != 0 {
+            return Err(MoneyError::Overflow);
+        }
+        coeff = coeff.mul_u128(pow)?.checked_add_u128(chunk.lo())?;
     }
-    let coeff = quot
-        .mul_u128(pow10_u128(scale).ok_or(MoneyError::Overflow)?)?
-        .checked_add_u128(frac)?;
     Ok((coeff, leftover))
 }
 
@@ -630,6 +637,125 @@ fn div_i64_fast(a: &Decimal, b: i64) -> Option<Result<Decimal, MoneyError>> {
         scale,
     )))
 }
+
+// --- scale by Ratio ---
+
+#[inline]
+fn dec_zero_at_scale(scale: u32) -> Result<Decimal, MoneyError> {
+    if scale > DEC_SCALE_MAX {
+        return Err(MoneyError::Overflow);
+    }
+    Ok(Decimal::from_parts(0, 0, 0, false, scale))
+}
+
+/// Converts a wide unsigned rational to [`Decimal`] with one rounding pass.
+///
+/// On [`Dec`], a coefficient that does not fit in the 96-bit mantissa at any
+/// scale returns [`MoneyError::Overflow`], including under [`Round::Unnecessary`].
+/// Integer stores scale by [`crate::Ratio`] with [`MoneyError::Inexact`] before
+/// [`MoneyError::Overflow`].
+fn dec_from_rational_wide(
+    neg: bool,
+    num: U256,
+    den: U256,
+    a_scale: u32,
+    b_scale: u32,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if den.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if num.is_zero() {
+        return dec_from_mag(false, 0, div_base_scale(a_scale, b_scale));
+    }
+    if num.hi() == 0 && den.hi() == 0 {
+        let mut n = num.lo();
+        let mut d = den.lo();
+        let g = gcd_u128(n, d);
+        n /= g;
+        d /= g;
+        return div_u128(neg, n, d, a_scale, b_scale, round);
+    }
+    let (quot, rem) = num.div_rem(den)?;
+    if !fits_coeff(quot) {
+        return Err(MoneyError::Overflow);
+    }
+    if rem.is_zero() {
+        return scale_integer(neg, quot.lo(), div_base_scale(a_scale, b_scale));
+    }
+    if let Some((mag, scale)) = exact_quotient(quot, rem, den, a_scale, b_scale)? {
+        return dec_from_mag(neg, mag, scale);
+    }
+    for scale in (0u32..=DEC_SCALE_MAX).rev() {
+        let (coeff, leftover) = coeff_at_scale(quot, rem, den, scale)?;
+        if !fits_coeff(coeff) {
+            continue;
+        }
+        if leftover.is_zero() {
+            return dec_from_mag(neg, coeff.lo(), scale);
+        }
+        let bump = round::should_bump(coeff.is_odd(), neg, round, half_against(leftover, den))?;
+        if !bump {
+            return dec_from_mag(neg, coeff.lo(), scale);
+        }
+        let bumped = coeff.lo() + 1;
+        if bumped <= DEC_COEFF_MAX {
+            return dec_from_mag(neg, bumped, scale);
+        }
+    }
+    Err(MoneyError::Overflow)
+}
+
+/// `dec * ratio` with a single rounding from the exact rational product.
+pub(crate) fn dec_scale_mul_ratio(
+    a: Decimal,
+    ratio: Ratio,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    let n = ratio.numer();
+    if n == 0 || a.is_zero() {
+        return dec_zero_at_scale(a.scale());
+    }
+    let m = a.mantissa();
+    let s = a.scale();
+    if let Some(prod) = m.checked_mul(n) {
+        if let Ok(d) = i128::try_from(ratio.denom()) {
+            return div_dec(prod, s, d, 0, round);
+        }
+    }
+    let neg = (m < 0) ^ (n < 0);
+    let num = mul_u128(m.unsigned_abs(), n.unsigned_abs());
+    let den =
+        U256::from_u128(ratio.denom()).mul_u128(pow10_u128(s).ok_or(MoneyError::Overflow)?)?;
+    dec_from_rational_wide(neg, num, den, s, 0, round)
+}
+
+/// `dec / ratio` with a single rounding from the exact rational quotient.
+pub(crate) fn dec_scale_div_ratio(
+    a: Decimal,
+    ratio: Ratio,
+    round: Round,
+) -> Result<Decimal, MoneyError> {
+    if ratio.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if a.is_zero() {
+        return dec_zero_at_scale(a.scale());
+    }
+    let m = a.mantissa();
+    let n = ratio.numer();
+    let s = a.scale();
+    if let Ok(d) = i128::try_from(ratio.denom()) {
+        if let Some(prod) = m.checked_mul(d) {
+            return div_dec(prod, s, n, 0, round);
+        }
+    }
+    let neg = (m < 0) ^ (n < 0);
+    let num = mul_u128(m.unsigned_abs(), ratio.denom());
+    let den = mul_u128(n.unsigned_abs(), pow10_u128(s).ok_or(MoneyError::Overflow)?);
+    dec_from_rational_wide(neg, num, den, s, 0, round)
+}
+
 // --- fit / parse ---
 
 /// Converts a reduced rational `numer / denom` to `Decimal` with one rounding pass.
@@ -1481,6 +1607,47 @@ mod tests {
         assert_eq!(
             parse_decimal_text("999999999999999999999999999999999999999999999", Round::Down),
             Err(MoneyError::Overflow)
+        );
+    }
+
+    fn decimal_wire_scale_29_zero() -> Decimal {
+        #[repr(C)]
+        struct DecimalBits {
+            flags: u32,
+            lo: u32,
+            mid: u32,
+            hi: u32,
+        }
+        // Malformed wire-scale (29) zero from a raw 16-byte layout.
+        unsafe {
+            core::mem::transmute::<DecimalBits, Decimal>(DecimalBits {
+                flags: 29 << 16,
+                lo: 0,
+                mid: 0,
+                hi: 0,
+            })
+        }
+    }
+
+    #[test]
+    fn zero_at_wire_scale_29_ratio_scale() {
+        use crate::Ratio;
+
+        let zero = decimal_wire_scale_29_zero();
+        assert!(zero.is_zero());
+        assert_eq!(zero.scale(), 29);
+        let half = Ratio::try_from_parts(1, 2).unwrap();
+        assert_eq!(
+            dec_scale_mul_ratio(zero, half, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            dec_scale_div_ratio(zero, half, Round::Down),
+            Err(MoneyError::Overflow)
+        );
+        assert_eq!(
+            dec_scale_div_ratio(zero, Ratio::ZERO, Round::Down),
+            Err(MoneyError::DivisionByZero)
         );
     }
 }

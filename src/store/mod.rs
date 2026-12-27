@@ -91,9 +91,17 @@ pub trait Store: Copy + sealed::Sealed {
 
 /// Multiply or divide a store's raw amount by a scalar.
 ///
-/// Sealed, same implementors as [`Store`]. Approved scalars are [`i64`] and, with
-/// the `decimal` feature, `rust_decimal::Decimal`. Every store implements
-/// `ScaleBy<i64>`. With `decimal`, every store also implements `ScaleBy<Decimal>`.
+/// Sealed, same implementors as [`Store`]. Approved scalars are [`i64`],
+/// [`crate::Ratio`], and, with the `decimal` feature, `rust_decimal::Decimal`.
+/// Every store implements `ScaleBy<i64>` and `ScaleBy<Ratio>`. With `decimal`,
+/// every store also implements `ScaleBy<Decimal>`. [`crate::Ratio`] is only
+/// [`ScaleBy`], not [`ExactScaleBy`].
+///
+/// On `Dec`, scaling by a [`Ratio`](crate::Ratio) uses one rounding from the exact
+/// rational product. Zero `rust_decimal::Decimal` amounts keep their scale. Coefficients that
+/// do not fit in the 96-bit mantissa return [`MoneyError::Overflow`] even under
+/// [`Round::Unnecessary`](crate::Round::Unnecessary); integer stores report
+/// [`MoneyError::Inexact`](crate::MoneyError::Inexact) before overflow.
 ///
 /// Callers use [`Money::checked_mul`](crate::Money::checked_mul) and
 /// [`Money::checked_div`](crate::Money::checked_div). The raw methods exist so
@@ -115,5 +123,6 @@ pub trait ScaleBy<Scl: Copy>: Store + sealed::Sealed {
 ///
 /// The marker enables `amount * scalar` and `amount *= scalar` on
 /// [`Money`](crate::Money) and the matching right-hand operators on
-/// [`AnyMoney`](crate::AnyMoney).
+/// [`AnyMoney`](crate::AnyMoney). [`crate::Ratio`] is only [`ScaleBy`], not
+/// [`ExactScaleBy`].
 pub trait ExactScaleBy<Scl: Copy>: ScaleBy<Scl> {}

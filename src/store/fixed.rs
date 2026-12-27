@@ -194,6 +194,28 @@ impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i64, SCALE> {}
 
 impl<const SCALE: u8> ExactScaleBy<i64> for Fixed<i128, SCALE> {}
 
+impl<const SCALE: u8> ScaleBy<crate::Ratio> for Fixed<i64, SCALE> {
+    #[inline]
+    fn checked_mul_raw(raw: i64, scalar: crate::Ratio, round: Round) -> Result<i64, MoneyError> {
+        crate::math::ratio_scale::integer_scale_mul_i64(raw, scalar, round)
+    }
+    #[inline]
+    fn checked_div_raw(raw: i64, scalar: crate::Ratio, round: Round) -> Result<i64, MoneyError> {
+        crate::math::ratio_scale::integer_scale_div_i64(raw, scalar, round)
+    }
+}
+
+impl<const SCALE: u8> ScaleBy<crate::Ratio> for Fixed<i128, SCALE> {
+    #[inline]
+    fn checked_mul_raw(raw: i128, scalar: crate::Ratio, round: Round) -> Result<i128, MoneyError> {
+        crate::math::ratio_scale::integer_scale_mul_i128(raw, scalar, round)
+    }
+    #[inline]
+    fn checked_div_raw(raw: i128, scalar: crate::Ratio, round: Round) -> Result<i128, MoneyError> {
+        crate::math::ratio_scale::integer_scale_div_i128(raw, scalar, round)
+    }
+}
+
 #[cfg(feature = "decimal")]
 #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
 impl<const SCALE: u8> ScaleBy<rust_decimal::Decimal> for Fixed<i64, SCALE> {

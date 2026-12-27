@@ -68,7 +68,6 @@ impl U256 {
         Self { hi, lo }
     }
 
-    #[cfg(feature = "decimal")]
     pub(crate) fn checked_add_u128(self, x: u128) -> Result<Self, MoneyError> {
         self.checked_add(Self::from_u128(x))
     }
@@ -164,8 +163,8 @@ impl U256 {
         let mut q = Self::ZERO;
         let mut r = Self::ZERO;
         for i in (0..self.bit_len()).rev() {
-            // Remainder stays `< d`. Callers in this crate keep `d` under
-            // 2^200, so the shifted remainder fits in 256 bits.
+            // Remainder stays `< d`. Decimal scaling keeps `d` under about
+            // `2^222`, so the shifted remainder still fits in 256 bits.
             r = r
                 .shl1_add(u128::from(self.bit(i)))
                 .ok_or(MoneyError::Overflow)?;
@@ -328,7 +327,6 @@ pub(crate) const fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyErr
 
 /// `a * b` as `hi * 2^64 + lo` with `lo < 2^64`. Used when an `i64` magnitude
 /// times a `u128` factor may exceed 128 bits but not 192.
-#[cfg(feature = "decimal")]
 pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
     let b_lo = b as u64;
     let b_hi = (b >> 64) as u64;
@@ -342,7 +340,6 @@ pub(crate) fn mul_u64_u128(a: u64, b: u128) -> (u128, u64) {
 
 /// Divide `hi * 2^64 + lo` by `den`. The dividend is at most 192 bits.
 /// `None` means the quotient does not fit in `u128`.
-#[cfg(feature = "decimal")]
 pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128) {
     if hi == 0 {
         let n = u128::from(lo);
@@ -359,17 +356,13 @@ pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128)
         }
         return (Some((q_hi << 64) + q_lo), rem);
     }
+    let q_hi = hi / den;
     let r_hi = hi % den;
     let (q_lo, rem) = div_mod_u128_lt(r_hi, lo, den);
-    if hi >= den {
-        (None, rem)
-    } else {
-        (Some(u128::from(q_lo)), rem)
-    }
+    (Some((q_hi << 64) | u128::from(q_lo)), rem)
 }
 
 /// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
-#[cfg(feature = "decimal")]
 fn div_mod_u128_lt(hi: u128, lo: u64, den: u128) -> (u64, u128) {
     let mut low = 0u64;
     let mut high = u64::MAX;
@@ -442,6 +435,47 @@ mod tests {
         let t1 = I256::from_i128_mul_u128(1, 1u128 << 127);
         let t2 = I256::from_i128_mul_u128(1, 1);
         assert!(!t1.checked_add(t2).unwrap().is_zero());
+    }
+
+    fn dividend_u192(hi: u128, lo: u64) -> U256 {
+        U256 {
+            hi: hi >> 64,
+            lo: (hi << 64) | u128::from(lo),
+        }
+    }
+
+    fn assert_div_mod_u192(hi: u128, lo: u64, den: u128) {
+        let (q, rem) = div_mod_u192(hi, lo, den);
+        assert!(rem < den);
+        let n = dividend_u192(hi, lo);
+        let (q_full, rem_full) = n.div_rem_u128(den).unwrap();
+        assert_eq!(rem_full, rem);
+        match q {
+            Some(quot) => {
+                assert_eq!(q_full, U256::from_u128(quot));
+            }
+            None => assert_ne!(q_full.hi(), 0),
+        }
+    }
+
+    #[test]
+    fn div_mod_u192_wide_denominator() {
+        assert_div_mod_u192(1u128 << 64, 0, (1u128 << 64) + 1);
+        assert_div_mod_u192(u128::MAX, u64::MAX, 1u128 << 64);
+        assert_div_mod_u192(u128::MAX, u64::MAX, u128::MAX);
+    }
+
+    #[test]
+    fn div_mod_u192_narrow_denominator_boundary() {
+        let hi_max = u64::MAX as u128;
+        assert_div_mod_u192(hi_max, u64::MAX, 1);
+        let (q, _) = div_mod_u192(hi_max, u64::MAX, 1);
+        assert_eq!(q, Some(u128::MAX));
+
+        let hi_overflow = (u64::MAX as u128) + 1;
+        assert_div_mod_u192(hi_overflow, 0, 1);
+        let (q, _) = div_mod_u192(hi_overflow, 0, 1);
+        assert_eq!(q, None);
     }
 
     fn assert_div_rem_roundtrip(dividend: U256, divisor: u128) {
