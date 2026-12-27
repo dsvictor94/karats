@@ -160,7 +160,7 @@
 //! | `std` | yes | Enables `alloc`. |
 //! | `alloc` | via `std` | `String`, `Money::split_vec`, `Money::allocate_vec`. |
 //! | `iso` | yes | ISO 4217 List One national/regional markers (155) in `iso` and default `iso::ALL` registry; splice with `set_registry!(..iso::ALL, …)`. |
-//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]. Implies `alloc`. |
+//! | `serde` | no | `{ "currency", "amount" }` for static [`Money`] and [`AnyMoney`]; canonical [`Ratio`] display text. Implies `alloc`. |
 //! | `decimal` | no | `Dec` store and `rust_decimal::Decimal` scalars. `rust_decimal` is public in those signatures. |
 //!
 //! ## Serde
@@ -176,7 +176,14 @@
 //! A `currency` field must match `C::INFO.code()` or deserialization returns
 //! [`MoneyError::CurrencyMismatch`]. [`AnyMoney`] decode resolves the code with
 //! `Currency::find`; an unknown code is [`MoneyError::InvalidCurrency`]. Serde
-//! implementations are on [`Money`] and [`AnyMoney`].
+//! implementations are on [`Money`] and [`AnyMoney`]. [`Ratio`] serializes as its
+//! [`Display`](core::fmt::Display) string (for example `"-3/2"`, `"0/1"`). Deserialize
+//! accepts only that canonical form: exactly one `/`, no whitespace or leading `+`,
+//! reduced numerator and denominator, and no negative denominator string such as
+//! `"3/-2"`. Bare integers, unreduced fractions, and leading zeros are rejected.
+//! Operands that overflow `i128`/`u128` (for example
+//! `"340282366920938463463374607431768211456/1"`) report
+//! [`MoneyError::Overflow`] instead of [`MoneyError::InvalidRatio`].
 //!
 //! # Compile-fail examples
 //!
