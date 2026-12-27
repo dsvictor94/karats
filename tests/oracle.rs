@@ -1116,7 +1116,7 @@ mod ratio_scalar_oracle {
         let mut low = F64_MIN_POS_NORMAL_BITS;
         let mut high = F64_MAX_FINITE_BITS;
         while low < high {
-            let mid = low + (high - low + 1) / 2;
+            let mid = low + (high - low).div_ceil(2);
             if cmp_positive_rational_to_f64(num, den, mid) != std::cmp::Ordering::Less {
                 low = mid;
             } else {
