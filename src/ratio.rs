@@ -5,8 +5,6 @@
 //! (see its documentation). [`Debug`](core::fmt::Debug) is for debugging, like
 //! [`Money`](crate::Money).
 
-#![allow(clippy::double_must_use)]
-
 use core::cmp::Ordering;
 use core::convert::TryFrom;
 use core::fmt;
@@ -41,7 +39,6 @@ impl Ratio {
     /// `denom == 0` is [`MoneyError::DivisionByZero`]. A reduced positive
     /// numerator of magnitude `2^127` is [`MoneyError::Overflow`]. `numer == 0`
     /// yields [`Self::ZERO`], even when `denom < 0`.
-    #[must_use]
     pub const fn try_new(numer: i128, denom: i128) -> Result<Self, MoneyError> {
         if denom == 0 {
             return Err(MoneyError::DivisionByZero);
@@ -59,7 +56,6 @@ impl Ratio {
     ///
     /// Lossless when the denominator is already non-negative and does not need
     /// to pass through `i128` (for example `2^127`).
-    #[must_use]
     pub const fn try_from_parts(numer: i128, denom: u128) -> Result<Self, MoneyError> {
         if denom == 0 {
             return Err(MoneyError::DivisionByZero);
@@ -88,7 +84,7 @@ impl Ratio {
         }
     }
 
-    const fn from_reduced_parts(
+    pub(crate) const fn from_reduced_parts(
         neg: bool,
         mut numer_mag: u128,
         mut denom_mag: u128,
@@ -152,7 +148,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the negated numerator would not fit in
     /// `i128`, including `i128::MIN / d` when `d` is odd.
-    #[must_use]
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
             return Ok(Self::ZERO);
@@ -173,7 +168,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the magnitude would not fit as a
     /// non-negative `i128` numerator, including `i128::MIN / d` when `d` is odd.
-    #[must_use]
     pub fn checked_abs(self) -> Result<Self, MoneyError> {
         if self.numer >= 0 {
             return Ok(self);
@@ -191,7 +185,6 @@ impl Ratio {
     /// Returns [`MoneyError::DivisionByZero`] when this ratio is zero, and
     /// [`MoneyError::Overflow`] when the reciprocal does not reduce into
     /// `(i128, u128)` (for example `1 / 2^127`).
-    #[must_use]
     pub fn checked_recip(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
             return Err(MoneyError::DivisionByZero);
@@ -206,7 +199,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the reduced sum does not fit in
     /// `i128` / `u128`.
-    #[must_use]
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         self.checked_add_sub(rhs, false)
     }
@@ -217,7 +209,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the reduced difference does not fit in
     /// `i128` / `u128`, including negation overflow when subtracting from zero.
-    #[must_use]
     pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
         self.checked_add_sub(rhs, true)
     }
@@ -228,7 +219,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the reduced product does not fit in
     /// `i128` / `u128`.
-    #[must_use]
     pub fn checked_mul(self, rhs: Self) -> Result<Self, MoneyError> {
         if self.is_zero() || rhs.is_zero() {
             return Ok(Self::ZERO);
@@ -254,7 +244,6 @@ impl Ratio {
     /// Returns [`MoneyError::DivisionByZero`] when `rhs` is zero, and
     /// [`MoneyError::Overflow`] when the reduced quotient does not fit in
     /// `i128` / `u128`.
-    #[must_use]
     pub fn checked_div(self, rhs: Self) -> Result<Self, MoneyError> {
         if rhs.is_zero() {
             return Err(MoneyError::DivisionByZero);
@@ -299,12 +288,13 @@ impl Ratio {
         let rem = sum.rem_u128(g)?;
         let g2 = gcd_u128(rem, g);
         let numer = sum.div_exact_u128(g2)?;
-        let denom = d1p
+        let denom_mag = d1p
             .checked_mul(d2p)
             .ok_or(MoneyError::Overflow)?
             .checked_mul(g / g2)
             .ok_or(MoneyError::Overflow)?;
-        Ok(Self { numer, denom })
+        let neg = numer < 0;
+        Self::from_reduced_parts(neg, numer.unsigned_abs(), denom_mag)
     }
 
     /// `parts` percent: `parts / 100`, reduced (for example `5` → `1/20`).
@@ -341,13 +331,16 @@ impl Ratio {
     /// 96-bit coefficient fits, or return [`MoneyError::Inexact`] under
     /// [`Round::Unnecessary`](crate::Round::Unnecessary).
     ///
-    /// When `|self| ≥ 2^96` (no `Decimal` mantissa can represent the magnitude at any
-    /// scale), returns [`MoneyError::Overflow`] even under
+    /// # Errors
+    ///
+    /// Returns [`MoneyError::Overflow`] when `|self| ≥ 2^96` (no `Decimal` mantissa can
+    /// represent the magnitude at any scale), even under
     /// [`Round::Unnecessary`](crate::Round::Unnecessary), consistent with `Dec`
-    /// [`Decimal`](rust_decimal::Decimal) division.
+    /// [`Decimal`](rust_decimal::Decimal) division. The same error applies when rounding
+    /// would raise the coefficient to `2^96` or above (for example `(2^97 - 1) / 2` under
+    /// [`Round::HalfUp`](crate::Round::HalfUp) or [`Round::HalfEven`](crate::Round::HalfEven)).
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
-    #[must_use]
     pub fn to_decimal(self, round: crate::Round) -> Result<rust_decimal::Decimal, MoneyError> {
         crate::math::dec::decimal_from_ratio(self.numer, self.denom, round)
     }
