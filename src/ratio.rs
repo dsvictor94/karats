@@ -342,7 +342,6 @@ impl Ratio {
     ///     Err(MoneyError::Inexact)
     /// );
     /// ```
-    #[must_use]
     pub fn to_i128(self, round: crate::Round) -> Result<i128, MoneyError> {
         crate::math::ratio_out::i128_from_ratio(self.numer, self.denom, round)
     }
@@ -367,7 +366,6 @@ impl Ratio {
     /// assert_eq!(over.to_i64(Round::Up), Err(MoneyError::Overflow));
     /// assert_eq!(over.to_i64(Round::Unnecessary), Err(MoneyError::Overflow));
     /// ```
-    #[must_use]
     pub fn to_i64(self, round: crate::Round) -> Result<i64, MoneyError> {
         crate::math::ratio_out::i64_from_ratio(self.numer, self.denom, round)
     }
@@ -394,7 +392,6 @@ impl Ratio {
     ///     Err(MoneyError::Inexact)
     /// );
     /// ```
-    #[must_use]
     pub fn to_f64(self, round: crate::Round) -> Result<f64, MoneyError> {
         crate::math::ratio_out::f64_from_ratio(self.numer, self.denom, round)
     }
