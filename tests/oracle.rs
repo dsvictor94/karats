@@ -853,6 +853,7 @@ mod dec_store_oracle {
             Just(1u128),
             Just(2),
             Just(3),
+            Just(1u128 << 127),
             Just(u128::MAX),
             (1u32..10_000).prop_map(u128::from),
         ]
