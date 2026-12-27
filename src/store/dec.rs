@@ -39,6 +39,11 @@ impl Sealed for Dec {}
 
 impl Store for Dec {
     type Raw = Decimal;
+
+    #[inline]
+    fn checked_ratio_raw(lhs: Decimal, rhs: Decimal) -> Result<crate::Ratio, MoneyError> {
+        crate::math::dec::dec_checked_ratio_raw(lhs, rhs)
+    }
 }
 
 impl CoreArithmetic for Dec {

@@ -1,4 +1,5 @@
 pub(crate) mod div;
+pub(crate) mod integer_ratio;
 pub(crate) mod pow10;
 pub(crate) mod ratio_scale;
 pub(crate) mod rescale;

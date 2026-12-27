@@ -31,10 +31,20 @@ impl<I> Sealed for Minor<I> {}
 
 impl Store for Minor<i64> {
     type Raw = i64;
+
+    #[inline]
+    fn checked_ratio_raw(lhs: i64, rhs: i64) -> Result<crate::Ratio, MoneyError> {
+        crate::math::integer_ratio::integer_checked_ratio_i64(lhs, rhs)
+    }
 }
 
 impl Store for Minor<i128> {
     type Raw = i128;
+
+    #[inline]
+    fn checked_ratio_raw(lhs: i128, rhs: i128) -> Result<crate::Ratio, MoneyError> {
+        crate::math::integer_ratio::integer_checked_ratio_i128(lhs, rhs)
+    }
 }
 
 impl CoreArithmetic for Minor<i64> {

@@ -587,6 +587,45 @@ pub(crate) fn dec_checked_div_raw_decimal(
     div_dec(a.mantissa(), a.scale(), b.mantissa(), b.scale(), round)
 }
 
+/// Exact ratio `lhs / rhs` when both operands are `Decimal` in the same store.
+#[inline]
+pub(crate) fn dec_checked_ratio_raw(lhs: Decimal, rhs: Decimal) -> Result<Ratio, MoneyError> {
+    if rhs.is_zero() {
+        return Err(MoneyError::DivisionByZero);
+    }
+    if lhs.is_zero() {
+        return Ok(Ratio::ZERO);
+    }
+    let m1 = lhs.mantissa();
+    let m2 = rhs.mantissa();
+    let s1 = lhs.scale();
+    let s2 = rhs.scale();
+    let neg = (m1 < 0) ^ (m2 < 0);
+    let mut n = m1.unsigned_abs();
+    let mut d = m2.unsigned_abs();
+    let g = gcd_u128(n, d);
+    n /= g;
+    d /= g;
+    match s2.cmp(&s1) {
+        Ordering::Greater => {
+            let exp = s2 - s1;
+            let pow10 = pow10_u128(exp).ok_or(MoneyError::Overflow)?;
+            let g2 = gcd_u128(pow10, d);
+            n = n.checked_mul(pow10 / g2).ok_or(MoneyError::Overflow)?;
+            d /= g2;
+        }
+        Ordering::Less => {
+            let exp = s1 - s2;
+            let pow10 = pow10_u128(exp).ok_or(MoneyError::Overflow)?;
+            let g2 = gcd_u128(pow10, n);
+            d = d.checked_mul(pow10 / g2).ok_or(MoneyError::Overflow)?;
+            n /= g2;
+        }
+        Ordering::Equal => {}
+    }
+    Ratio::from_reduced_parts(neg, n, d)
+}
+
 /// Mantissas divide evenly and `s_a >= s_b`, so the quotient scale is `s_a - s_b`.
 #[inline]
 fn div_decimal_fast(a: &Decimal, b: &Decimal) -> Option<Result<Decimal, MoneyError>> {
