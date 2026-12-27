@@ -1064,3 +1064,410 @@ mod dec_store_oracle {
         }
     }
 }
+
+mod ratio_scalar_oracle {
+    use super::*;
+    use num_traits::{One, ToPrimitive, Zero};
+
+    #[derive(Copy, Clone, Eq, PartialEq)]
+    enum Half {
+        Less,
+        Equal,
+        Greater,
+    }
+
+    fn half_bigint(rem: &BigInt, den: &BigInt) -> Half {
+        let double = rem * BigInt::from(2);
+        match double.cmp(den) {
+            std::cmp::Ordering::Less => Half::Less,
+            std::cmp::Ordering::Greater => Half::Greater,
+            std::cmp::Ordering::Equal => {
+                if den.bit(0) {
+                    Half::Less
+                } else {
+                    Half::Equal
+                }
+            }
+        }
+    }
+
+    fn should_bump_f64(
+        quot_odd: bool,
+        neg: bool,
+        round: Round,
+        half: Half,
+    ) -> Result<bool, MoneyError> {
+        let bump = match round {
+            Round::Unnecessary => return Err(MoneyError::Inexact),
+            Round::Down => false,
+            Round::Up => true,
+            Round::Ceiling => !neg,
+            Round::Floor => neg,
+            Round::HalfUp => matches!(half, Half::Equal | Half::Greater),
+            Round::HalfDown => matches!(half, Half::Greater),
+            Round::HalfEven => match half {
+                Half::Less => false,
+                Half::Greater => true,
+                Half::Equal => quot_odd,
+            },
+            Round::HalfCeiling => {
+                if neg {
+                    matches!(half, Half::Greater)
+                } else {
+                    matches!(half, Half::Equal | Half::Greater)
+                }
+            }
+            Round::HalfFloor => {
+                if neg {
+                    matches!(half, Half::Equal | Half::Greater)
+                } else {
+                    matches!(half, Half::Greater)
+                }
+            }
+        };
+        Ok(bump)
+    }
+
+    fn cmp_rational_i128(numer: i128, denom: u128, bound: i128) -> std::cmp::Ordering {
+        let n = BigInt::from(numer);
+        let d = BigInt::from(denom);
+        let b = BigInt::from(bound);
+        n.cmp(&(b * d))
+    }
+
+    fn outside_i64_range(numer: i128, denom: u128) -> bool {
+        cmp_rational_i128(numer, denom, i128::from(i64::MAX)) == std::cmp::Ordering::Greater
+            || cmp_rational_i128(numer, denom, i128::from(i64::MIN)) == std::cmp::Ordering::Less
+    }
+
+    fn cmp_ratio_pow2(num: &BigInt, den: &BigInt, exp: i32) -> std::cmp::Ordering {
+        if exp >= 0 {
+            let pow = BigInt::one() << exp as u32;
+            num.cmp(&(den * &pow))
+        } else {
+            let pow = BigInt::one() << (-exp) as u32;
+            (num * &pow).cmp(den)
+        }
+    }
+
+    fn log2_floor_rational(num: &BigInt, den: &BigInt) -> i32 {
+        let mut exp =
+            i32::try_from(num.bits()).expect("bits") - i32::try_from(den.bits()).expect("bits");
+        while cmp_ratio_pow2(num, den, exp) == std::cmp::Ordering::Less {
+            exp -= 1;
+        }
+        exp
+    }
+
+    fn scale_rational_big(
+        num: &BigInt,
+        den: &BigInt,
+        shift: i32,
+    ) -> Result<(BigInt, BigInt), MoneyError> {
+        if shift >= 0 {
+            let s = u32::try_from(shift).map_err(|_| MoneyError::Overflow)?;
+            let scaled = num << s;
+            let (q, r) = scaled.div_rem(den);
+            if q.bits() > 128 {
+                return Err(MoneyError::Overflow);
+            }
+            Ok((q, r))
+        } else {
+            let s = u32::try_from(-shift).map_err(|_| MoneyError::Overflow)?;
+            let d = den << s;
+            if d.is_zero() {
+                return Err(MoneyError::Overflow);
+            }
+            Ok((num / &d, num % &d))
+        }
+    }
+
+    const F64_SIG_BITS: i32 = 53;
+    const F64_EXP_BIAS: i32 = 1023;
+
+    fn assemble_f64_oracle(neg: bool, mut exp: i32, mut sig: u128) -> f64 {
+        const TWO_53: u128 = 1u128 << F64_SIG_BITS;
+        if sig >= TWO_53 {
+            sig >>= 1;
+            exp += 1;
+        }
+        let frac = sig & ((1u128 << (F64_SIG_BITS - 1)) - 1);
+        let biased = (exp + F64_EXP_BIAS) as u64;
+        let bits = (u64::from(neg) << 63) | (biased << 52) | (frac as u64);
+        f64::from_bits(bits)
+    }
+
+    fn expect_to_f64(numer: i128, denom: u128, round: Round) -> Result<f64, MoneyError> {
+        if numer == 0 {
+            return Ok(0.0);
+        }
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        let neg = numer < 0;
+        let num = BigInt::from(numer.unsigned_abs());
+        let den = BigInt::from(denom);
+        let exp = log2_floor_rational(&num, &den);
+        let shift = (F64_SIG_BITS - 1) - exp;
+        let (sig, rem) = scale_rational_big(&num, &den, shift)?;
+        let mut sig = sig.to_u128().ok_or(MoneyError::Overflow)?;
+        if !rem.is_zero() {
+            let half_den = if shift >= 0 {
+                den.clone()
+            } else {
+                den << u32::try_from(-shift).expect("shift")
+            };
+            let bump = should_bump_f64(sig & 1 == 1, neg, round, half_bigint(&rem, &half_den))?;
+            if bump {
+                sig = sig.checked_add(1).ok_or(MoneyError::Overflow)?;
+            }
+        }
+        Ok(assemble_f64_oracle(neg, exp, sig))
+    }
+
+    fn expect_to_i128(numer: i128, denom: u128, round: Round) -> Result<i128, MoneyError> {
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        let value = round_rational(BigInt::from(numer), BigInt::from(denom), round)?;
+        value.to_i128().ok_or(MoneyError::Overflow)
+    }
+
+    fn expect_to_i64(numer: i128, denom: u128, round: Round) -> Result<i64, MoneyError> {
+        if denom == 0 {
+            return Err(MoneyError::DivisionByZero);
+        }
+        if round == Round::Unnecessary && outside_i64_range(numer, denom) {
+            return Err(MoneyError::Overflow);
+        }
+        round_rational(BigInt::from(numer), BigInt::from(denom), round)?
+            .to_i64()
+            .ok_or(MoneyError::Overflow)
+    }
+
+    fn assert_i128(got: Result<i128, MoneyError>, expect: Result<i128, MoneyError>) {
+        match (got, expect) {
+            (Ok(a), Ok(b)) => assert_eq!(a, b),
+            (Err(MoneyError::Overflow), Err(MoneyError::Overflow)) => {}
+            (Err(MoneyError::Inexact), Err(MoneyError::Inexact)) => {}
+            (Err(MoneyError::DivisionByZero), Err(MoneyError::DivisionByZero)) => {}
+            (got, expect) => panic!("i128: got {got:?}, expect {expect:?}"),
+        }
+    }
+
+    fn assert_i64(got: Result<i64, MoneyError>, expect: Result<i64, MoneyError>) {
+        match (got, expect) {
+            (Ok(a), Ok(b)) => assert_eq!(a, b),
+            (Err(MoneyError::Overflow), Err(MoneyError::Overflow)) => {}
+            (Err(MoneyError::Inexact), Err(MoneyError::Inexact)) => {}
+            (Err(MoneyError::DivisionByZero), Err(MoneyError::DivisionByZero)) => {}
+            (got, expect) => panic!("i64: got {got:?}, expect {expect:?}"),
+        }
+    }
+
+    fn assert_f64(got: Result<f64, MoneyError>, expect: Result<f64, MoneyError>) {
+        match (got, expect) {
+            (Ok(a), Ok(b)) => assert_eq!(a.to_bits(), b.to_bits(), "a={a} b={b}"),
+            (Err(MoneyError::Overflow), Err(MoneyError::Overflow)) => {}
+            (Err(MoneyError::Inexact), Err(MoneyError::Inexact)) => {}
+            (Err(MoneyError::DivisionByZero), Err(MoneyError::DivisionByZero)) => {}
+            (got, expect) => panic!("f64: got {got:?}, expect {expect:?}"),
+        }
+    }
+
+    fn try_ratio(numer: i128, denom: u128) -> Option<Ratio> {
+        Ratio::try_from_parts(numer, denom).ok()
+    }
+
+    fn got_to_i128(numer: i128, denom: u128, round: Round) -> Result<i128, MoneyError> {
+        try_ratio(numer, denom).unwrap().to_i128(round)
+    }
+
+    fn got_to_i64(numer: i128, denom: u128, round: Round) -> Result<i64, MoneyError> {
+        try_ratio(numer, denom).unwrap().to_i64(round)
+    }
+
+    fn got_to_f64(numer: i128, denom: u128, round: Round) -> Result<f64, MoneyError> {
+        try_ratio(numer, denom).unwrap().to_f64(round)
+    }
+
+    #[test]
+    fn ratio_to_i128_edges_match_exact_rational() {
+        let samples: &[(i128, u128)] = &[
+            (0, 1),
+            (1, 1),
+            (-1, 1),
+            (1, 2),
+            (3, 2),
+            (5, 2),
+            (-3, 2),
+            (-5, 2),
+            (11, 10),
+            (-11, 10),
+            (1, 3),
+            (-1, 3),
+            (i128::MAX, 1),
+            (i128::MIN, 1),
+            (i128::MAX, 2),
+            (i128::MIN, 2),
+            (i128::MAX, u128::MAX),
+            (i128::MIN, u128::MAX),
+            (((i64::MAX as i128) * 2) + 1, 2),
+            (((i64::MIN as i128) * 2) - 1, 2),
+        ];
+        for &(numer, denom) in samples {
+            if try_ratio(numer, denom).is_none() {
+                continue;
+            }
+            for round in MODES {
+                assert_i128(
+                    got_to_i128(numer, denom, round),
+                    expect_to_i128(numer, denom, round),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ratio_to_i64_edges_match_exact_rational() {
+        let max_half = (i128::from(i64::MAX) * 2) + 1;
+        let min_half = (i128::from(i64::MIN) * 2) - 1;
+        let samples: &[(i128, u128)] = &[
+            (0, 1),
+            (1, 2),
+            (5, 2),
+            (-5, 2),
+            (i64::MAX as i128, 1),
+            (i64::MIN as i128, 1),
+            (max_half, 2),
+            (min_half, 2),
+            (i128::MAX, 1),
+            (i128::MIN, 1),
+            (i128::MAX, 2),
+            (i128::MIN, 3),
+        ];
+        for &(numer, denom) in samples {
+            if try_ratio(numer, denom).is_none() {
+                continue;
+            }
+            for round in MODES {
+                assert_i64(
+                    got_to_i64(numer, denom, round),
+                    expect_to_i64(numer, denom, round),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ratio_to_f64_edges_match_exact_rational() {
+        let two_53 = 1i128 << 53;
+        let two_76 = 1u128 << 76;
+        let wide_numer = 18_014_398_509_482_017i128;
+        let wide_denom = 1_099_511_627_779u128;
+        let samples: &[(i128, u128)] = &[
+            (0, 1),
+            (1, 1),
+            (-1, 1),
+            (3, 2),
+            (-3, 2),
+            (1, 3),
+            (-1, 3),
+            (1, 10),
+            (1, 8),
+            (two_53, 1),
+            (two_53 - 1, 1),
+            (two_53 + 1, 1),
+            ((1i128 << 54) - 1, 2),
+            (1, 1u128 << 127),
+            (2, u128::MAX),
+            (i128::MIN, u128::MAX),
+            (i128::MAX, u128::MAX),
+            (i128::MIN, (1u128 << 127) + 1),
+            (1, two_76),
+            (3, two_76 << 1),
+            (3, 1u128 << 127),
+            (3, u128::MAX),
+            (wide_numer, wide_denom),
+            (
+                -165177139985673062386549305202196385415,
+                331956310634104282517628283634723785009,
+            ),
+            (i128::MIN, 1),
+        ];
+        for &(numer, denom) in samples {
+            if try_ratio(numer, denom).is_none() {
+                continue;
+            }
+            for round in MODES {
+                assert_f64(
+                    got_to_f64(numer, denom, round),
+                    expect_to_f64(numer, denom, round),
+                );
+            }
+        }
+    }
+
+    fn oracle_denom() -> impl Strategy<Value = u128> {
+        prop_oneof![
+            Just(1u128),
+            Just(2),
+            Just(3),
+            Just(10),
+            Just(u128::MAX),
+            (1u32..10_000).prop_map(u128::from),
+        ]
+    }
+
+    fn oracle_numer() -> impl Strategy<Value = i128> {
+        prop_oneof![
+            Just(0),
+            Just(1),
+            Just(-1),
+            Just(i128::MIN),
+            Just(i128::MAX),
+            Just(i64::MAX as i128),
+            Just(i64::MIN as i128),
+            any::<i32>().prop_map(i128::from),
+            (0u128..(1u128 << 54)).prop_map(|mag| mag as i128),
+            (0u128..(1u128 << 54)).prop_map(|mag| -(mag as i128)),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(48))]
+
+        #[test]
+        fn ratio_to_i128_matches_one_rounding(
+            numer in oracle_numer(),
+            denom in oracle_denom(),
+            round in mode_index(),
+        ) {
+            prop_assume!(try_ratio(numer, denom).is_some());
+            assert_i128(
+                got_to_i128(numer, denom, round),
+                expect_to_i128(numer, denom, round),
+            );
+        }
+
+        #[test]
+        fn ratio_to_i64_matches_one_rounding(
+            numer in oracle_numer(),
+            denom in oracle_denom(),
+            round in mode_index(),
+        ) {
+            prop_assume!(try_ratio(numer, denom).is_some());
+            assert_i64(got_to_i64(numer, denom, round), expect_to_i64(numer, denom, round));
+        }
+
+        #[test]
+        fn ratio_to_f64_matches_one_rounding(
+            numer in oracle_numer(),
+            denom in oracle_denom(),
+            round in mode_index(),
+        ) {
+            prop_assume!(try_ratio(numer, denom).is_some());
+            assert_f64(got_to_f64(numer, denom, round), expect_to_f64(numer, denom, round));
+        }
+    }
+}
