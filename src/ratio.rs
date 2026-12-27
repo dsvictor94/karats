@@ -767,14 +767,28 @@ mod tests {
                 neg_third.to_decimal(Round::Unnecessary),
                 Err(MoneyError::Inexact)
             );
-            let down = third.to_decimal(Round::Down).unwrap();
-            let up = third.to_decimal(Round::Up).unwrap();
-            let half_even = third.to_decimal(Round::HalfEven).unwrap();
-            let half_up = third.to_decimal(Round::HalfUp).unwrap();
-            assert!(down < dec(34, 2) && down > dec(33, 2));
-            assert!(up > down);
-            assert_eq!(half_even.scale(), 28);
-            assert_eq!(half_up.scale(), 28);
+            let ten28_third = ((10u128.pow(28) - 1) / 3) as i128;
+            assert_eq!(third.to_decimal(Round::Down).unwrap(), dec(ten28_third, 28));
+            assert_eq!(
+                third.to_decimal(Round::Up).unwrap(),
+                dec(ten28_third + 1, 28)
+            );
+            assert_eq!(
+                third.to_decimal(Round::HalfEven).unwrap(),
+                dec(ten28_third, 28)
+            );
+            assert_eq!(
+                third.to_decimal(Round::HalfUp).unwrap(),
+                dec(ten28_third, 28)
+            );
+            assert_eq!(
+                neg_third.to_decimal(Round::Down).unwrap(),
+                dec(-ten28_third, 28)
+            );
+            assert_eq!(
+                neg_third.to_decimal(Round::Up).unwrap(),
+                dec(-ten28_third - 1, 28)
+            );
             let tiny = Ratio::try_from_parts(1, pow10_u128(30).unwrap()).unwrap();
             assert!(tiny.to_decimal(Round::Down).unwrap().is_zero());
             let max_denom = Ratio::try_from_parts(1, u128::MAX).unwrap();
