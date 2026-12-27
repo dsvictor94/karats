@@ -147,7 +147,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the negated numerator would not fit in
     /// `i128`, including `i128::MIN / d` when `d` is odd.
-    #[must_use]
     pub fn checked_neg(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
             return Ok(Self::ZERO);
@@ -168,7 +167,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the magnitude would not fit as a
     /// non-negative `i128` numerator, including `i128::MIN / d` when `d` is odd.
-    #[must_use]
     pub fn checked_abs(self) -> Result<Self, MoneyError> {
         if self.numer >= 0 {
             return Ok(self);
@@ -186,7 +184,6 @@ impl Ratio {
     /// Returns [`MoneyError::DivisionByZero`] when this ratio is zero, and
     /// [`MoneyError::Overflow`] when the reciprocal does not reduce into
     /// `(i128, u128)` (for example `1 / 2^127`).
-    #[must_use]
     pub fn checked_recip(self) -> Result<Self, MoneyError> {
         if self.is_zero() {
             return Err(MoneyError::DivisionByZero);
@@ -201,7 +198,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the reduced sum does not fit in
     /// `i128` / `u128`.
-    #[must_use]
     pub fn checked_add(self, rhs: Self) -> Result<Self, MoneyError> {
         self.checked_add_sub(rhs, false)
     }
@@ -212,7 +208,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the reduced difference does not fit in
     /// `i128` / `u128`, including negation overflow when subtracting from zero.
-    #[must_use]
     pub fn checked_sub(self, rhs: Self) -> Result<Self, MoneyError> {
         self.checked_add_sub(rhs, true)
     }
@@ -223,7 +218,6 @@ impl Ratio {
     ///
     /// Returns [`MoneyError::Overflow`] when the reduced product does not fit in
     /// `i128` / `u128`.
-    #[must_use]
     pub fn checked_mul(self, rhs: Self) -> Result<Self, MoneyError> {
         if self.is_zero() || rhs.is_zero() {
             return Ok(Self::ZERO);
@@ -249,7 +243,6 @@ impl Ratio {
     /// Returns [`MoneyError::DivisionByZero`] when `rhs` is zero, and
     /// [`MoneyError::Overflow`] when the reduced quotient does not fit in
     /// `i128` / `u128`.
-    #[must_use]
     pub fn checked_div(self, rhs: Self) -> Result<Self, MoneyError> {
         if rhs.is_zero() {
             return Err(MoneyError::DivisionByZero);
@@ -294,12 +287,13 @@ impl Ratio {
         let rem = sum.rem_u128(g)?;
         let g2 = gcd_u128(rem, g);
         let numer = sum.div_exact_u128(g2)?;
-        let denom = d1p
+        let denom_mag = d1p
             .checked_mul(d2p)
             .ok_or(MoneyError::Overflow)?
             .checked_mul(g / g2)
             .ok_or(MoneyError::Overflow)?;
-        Ok(Self { numer, denom })
+        let neg = numer < 0;
+        Self::from_reduced_parts(neg, numer.unsigned_abs(), denom_mag)
     }
 
     /// `parts` percent: `parts / 100`, reduced (for example `5` → `1/20`).
