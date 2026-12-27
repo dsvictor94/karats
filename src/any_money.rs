@@ -267,7 +267,6 @@ where
             raw,
         })
     }
-    #[must_use]
     /// Exact share of `rhs` represented by `self`, when code and scale match.
     ///
     /// [`MoneyError::CurrencyMismatch`] is returned before

@@ -83,7 +83,7 @@ impl Ratio {
         }
     }
 
-    const fn from_reduced_parts(
+    pub(crate) const fn from_reduced_parts(
         neg: bool,
         mut numer_mag: u128,
         mut denom_mag: u128,
