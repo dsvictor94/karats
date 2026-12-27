@@ -371,3 +371,17 @@ mod compile_fail_ratio_mul_on_integer {
     //! let _ = price * Ratio::ONE;
     //! ```
 }
+
+#[cfg(feature = "decimal")]
+#[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
+mod compile_fail_ratio_mul_on_dec {
+    //! [`Ratio`](crate::Ratio) is [`ScaleBy`](crate::ScaleBy) only on `Dec`; there is no
+    //! [`ExactScaleBy<Ratio>`](crate::ExactScaleBy).
+    //!
+    //! ```compile_fail
+    //! use karats::{Dec, Money, Ratio, Usd};
+    //! use rust_decimal::Decimal;
+    //! let price = Money::<Usd, Dec>::from_raw(Decimal::ONE);
+    //! let _ = price * Ratio::ONE;
+    //! ```
+}
