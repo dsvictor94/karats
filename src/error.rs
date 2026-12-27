@@ -22,7 +22,8 @@ pub enum MoneyError {
     /// A divisor was zero.
     ///
     /// [`crate::Money::checked_div`], [`crate::Money::checked_rem`],
-    /// [`crate::Ratio::try_new`], [`crate::Ratio::try_from_parts`], and
+    /// [`crate::Ratio::try_new`], [`crate::Ratio::try_from_parts`],
+    /// [`crate::Ratio::checked_div`], [`crate::Ratio::checked_recip`], and
     /// [`FromStr`](core::str::FromStr) for [`Ratio`](crate::Ratio). A zero split
     /// count is [`SplitByZero`](Self::SplitByZero), not this variant.
     DivisionByZero,
