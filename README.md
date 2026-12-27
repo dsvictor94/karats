@@ -56,7 +56,7 @@ let discount = book.checked_mul(Ratio::percent(5), Round::HalfEven)?;
 
 `discount` is `USD 0.56`. The same multiplication with `Round::HalfDown` is `USD 0.55`.
 
-To turn one amount into a share of another in the same store, `checked_ratio` returns an exact reduced `Ratio` (there is no `/` between two money values).
+To turn one amount into a share of another in the same store, `checked_ratio` returns an exact reduced `Ratio` (there is no `/` between two money values). The same type rounds out to scalars with `to_i64`, `to_i128`, `to_f64`, and `to_decimal` (feature `decimal`), using the same `Round` modes.
 
 ## Splitting a bill
 
