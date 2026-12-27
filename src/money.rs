@@ -286,7 +286,6 @@ where
     pub fn checked_rem(self, rhs: Self) -> Result<Self, MoneyError> {
         S::checked_rem_raw(self.raw, rhs.raw).map(Self::new_raw)
     }
-    #[must_use]
     /// Exact share of `rhs` represented by `self`: `self / rhs` as a [`crate::Ratio`].
     ///
     /// Both operands must use the same store `S`. On [`Minor`](crate::Minor) and
@@ -320,6 +319,7 @@ where
     /// # Ok(())
     /// # }
     /// ```
+    #[must_use]
     pub fn checked_ratio(self, rhs: Self) -> Result<crate::Ratio, MoneyError> {
         S::checked_ratio_raw(self.raw, rhs.raw)
     }

@@ -7,7 +7,6 @@ use rust_decimal::Decimal;
 use crate::error::MoneyError;
 use crate::math::gcd_u128;
 use crate::math::pow10::{POW10_U128, pow10_u128};
-use crate::math::u256::fit_i128_u128;
 use crate::math::u256::{U256, mul_u128};
 use crate::ratio::Ratio;
 use crate::round::{self, Half, Round};
@@ -624,8 +623,7 @@ pub(crate) fn dec_checked_ratio_raw(lhs: Decimal, rhs: Decimal) -> Result<Ratio,
         }
         Ordering::Equal => {}
     }
-    let numer = fit_i128_u128(neg, n)?;
-    Ratio::try_from_parts(numer, d)
+    Ratio::from_reduced_parts(neg, n, d)
 }
 
 /// Mantissas divide evenly and `s_a >= s_b`, so the quotient scale is `s_a - s_b`.

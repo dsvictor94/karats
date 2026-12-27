@@ -397,13 +397,10 @@ pub(crate) fn div_mod_u192(hi: u128, lo: u64, den: u128) -> (Option<u128>, u128)
         }
         return (Some((q_hi << 64) + q_lo), rem);
     }
+    let q_hi = hi / den;
     let r_hi = hi % den;
     let (q_lo, rem) = div_mod_u128_lt(r_hi, lo, den);
-    if hi >= den {
-        (None, rem)
-    } else {
-        (Some(u128::from(q_lo)), rem)
-    }
+    (Some((q_hi << 64) | u128::from(q_lo)), rem)
 }
 
 /// `hi < den`, `den > u64::MAX`, so the quotient fits in `u64`.
@@ -479,6 +476,47 @@ mod tests {
         let t1 = I256::from_i128_mul_u128(1, 1u128 << 127);
         let t2 = I256::from_i128_mul_u128(1, 1);
         assert!(!t1.checked_add(t2).unwrap().is_zero());
+    }
+
+    fn dividend_u192(hi: u128, lo: u64) -> U256 {
+        U256 {
+            hi: hi >> 64,
+            lo: (hi << 64) | u128::from(lo),
+        }
+    }
+
+    fn assert_div_mod_u192(hi: u128, lo: u64, den: u128) {
+        let (q, rem) = div_mod_u192(hi, lo, den);
+        assert!(rem < den);
+        let n = dividend_u192(hi, lo);
+        let (q_full, rem_full) = n.div_rem_u128(den).unwrap();
+        assert_eq!(rem_full, rem);
+        match q {
+            Some(quot) => {
+                assert_eq!(q_full, U256::from_u128(quot));
+            }
+            None => assert_ne!(q_full.hi(), 0),
+        }
+    }
+
+    #[test]
+    fn div_mod_u192_wide_denominator() {
+        assert_div_mod_u192(1u128 << 64, 0, (1u128 << 64) + 1);
+        assert_div_mod_u192(u128::MAX, u64::MAX, 1u128 << 64);
+        assert_div_mod_u192(u128::MAX, u64::MAX, u128::MAX);
+    }
+
+    #[test]
+    fn div_mod_u192_narrow_denominator_boundary() {
+        let hi_max = u64::MAX as u128;
+        assert_div_mod_u192(hi_max, u64::MAX, 1);
+        let (q, _) = div_mod_u192(hi_max, u64::MAX, 1);
+        assert_eq!(q, Some(u128::MAX));
+
+        let hi_overflow = (u64::MAX as u128) + 1;
+        assert_div_mod_u192(hi_overflow, 0, 1);
+        let (q, _) = div_mod_u192(hi_overflow, 0, 1);
+        assert_eq!(q, None);
     }
 
     fn assert_div_rem_roundtrip(dividend: U256, divisor: u128) {
