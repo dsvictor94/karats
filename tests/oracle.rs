@@ -1069,7 +1069,10 @@ mod dec_store_oracle {
 
 mod ratio_scalar_oracle {
     use super::*;
-    use num_traits::{One, ToPrimitive, Zero};
+    use num_traits::{ToPrimitive, Zero};
+
+    const F64_MIN_POS_NORMAL_BITS: u64 = 0x0010_0000_0000_0000;
+    const F64_MAX_FINITE_BITS: u64 = 0x7fef_ffff_ffff_ffff;
 
     #[derive(Copy, Clone, Eq, PartialEq)]
     enum Half {
@@ -1078,18 +1081,60 @@ mod ratio_scalar_oracle {
         Greater,
     }
 
-    fn half_bigint(rem: &BigInt, den: &BigInt) -> Half {
-        let double = rem * BigInt::from(2);
-        match double.cmp(den) {
+    /// Positive normal (or `+0.0`) `f64` bits as an exact reduced `(numer, denom)` pair.
+    fn f64_positive_rational(bits: u64) -> (BigInt, BigInt) {
+        if bits == 0 {
+            return (BigInt::zero(), BigInt::from(1u8));
+        }
+        let frac = bits & ((1u64 << 52) - 1);
+        let biased_exp = ((bits >> 52) & 0x7ff) as i32;
+        debug_assert!(biased_exp > 0 && biased_exp < 2047);
+        let exp = biased_exp - 1023 - 52;
+        let mant = (BigInt::from(1u8) << 52) | BigInt::from(frac);
+        if exp >= 0 {
+            (mant << exp as u32, BigInt::from(1u8))
+        } else {
+            (mant, BigInt::from(1u8) << (-exp) as u32)
+        }
+    }
+
+    fn cmp_positive_rational_to_f64(num: &BigInt, den: &BigInt, bits: u64) -> std::cmp::Ordering {
+        let (rn, rd) = f64_positive_rational(bits);
+        (num * &rd).cmp(&(den * &rn))
+    }
+
+    fn rational_eq_f64_bits(num: &BigInt, den: &BigInt, bits: u64) -> bool {
+        cmp_positive_rational_to_f64(num, den, bits) == std::cmp::Ordering::Equal
+    }
+
+    fn largest_f64_le_rational(num: &BigInt, den: &BigInt) -> u64 {
+        if cmp_positive_rational_to_f64(num, den, F64_MIN_POS_NORMAL_BITS)
+            == std::cmp::Ordering::Less
+        {
+            return 0;
+        }
+        let mut low = F64_MIN_POS_NORMAL_BITS;
+        let mut high = F64_MAX_FINITE_BITS;
+        while low < high {
+            let mid = low + (high - low + 1) / 2;
+            if cmp_positive_rational_to_f64(num, den, mid) != std::cmp::Ordering::Less {
+                low = mid;
+            } else {
+                high = mid - 1;
+            }
+        }
+        low
+    }
+
+    fn rational_cmp_midpoint(num: &BigInt, den: &BigInt, lo_bits: u64, hi_bits: u64) -> Half {
+        let (ln, ld) = f64_positive_rational(lo_bits);
+        let (hn, hd) = f64_positive_rational(hi_bits);
+        let left = num * BigInt::from(2) * &ld * &hd;
+        let right = den * (&ln * &hd + &hn * &ld);
+        match left.cmp(&right) {
             std::cmp::Ordering::Less => Half::Less,
             std::cmp::Ordering::Greater => Half::Greater,
-            std::cmp::Ordering::Equal => {
-                if den.bit(0) {
-                    Half::Less
-                } else {
-                    Half::Equal
-                }
-            }
+            std::cmp::Ordering::Equal => Half::Equal,
         }
     }
 
@@ -1130,73 +1175,20 @@ mod ratio_scalar_oracle {
         Ok(bump)
     }
 
-    fn cmp_rational_i128(numer: i128, denom: u128, bound: i128) -> std::cmp::Ordering {
-        let n = BigInt::from(numer);
-        let d = BigInt::from(denom);
-        let b = BigInt::from(bound);
-        n.cmp(&(b * d))
-    }
-
-    fn outside_i64_range(numer: i128, denom: u128) -> bool {
-        cmp_rational_i128(numer, denom, i128::from(i64::MAX)) == std::cmp::Ordering::Greater
-            || cmp_rational_i128(numer, denom, i128::from(i64::MIN)) == std::cmp::Ordering::Less
-    }
-
-    fn cmp_ratio_pow2(num: &BigInt, den: &BigInt, exp: i32) -> std::cmp::Ordering {
-        if exp >= 0 {
-            let pow = BigInt::one() << exp as u32;
-            num.cmp(&(den * &pow))
-        } else {
-            let pow = BigInt::one() << (-exp) as u32;
-            (num * &pow).cmp(den)
-        }
-    }
-
-    fn log2_floor_rational(num: &BigInt, den: &BigInt) -> i32 {
-        let mut exp =
-            i32::try_from(num.bits()).expect("bits") - i32::try_from(den.bits()).expect("bits");
-        while cmp_ratio_pow2(num, den, exp) == std::cmp::Ordering::Less {
-            exp -= 1;
-        }
-        exp
-    }
-
-    fn scale_rational_big(
+    fn round_positive_between(
+        lo_bits: u64,
+        hi_bits: u64,
+        neg: bool,
+        round: Round,
         num: &BigInt,
         den: &BigInt,
-        shift: i32,
-    ) -> Result<(BigInt, BigInt), MoneyError> {
-        if shift >= 0 {
-            let s = u32::try_from(shift).map_err(|_| MoneyError::Overflow)?;
-            let scaled = num << s;
-            let (q, r) = scaled.div_rem(den);
-            if q.bits() > 128 {
-                return Err(MoneyError::Overflow);
-            }
-            Ok((q, r))
-        } else {
-            let s = u32::try_from(-shift).map_err(|_| MoneyError::Overflow)?;
-            let d = den << s;
-            if d.is_zero() {
-                return Err(MoneyError::Overflow);
-            }
-            Ok((num / &d, num % &d))
-        }
-    }
-
-    const F64_SIG_BITS: i32 = 53;
-    const F64_EXP_BIAS: i32 = 1023;
-
-    fn assemble_f64_oracle(neg: bool, mut exp: i32, mut sig: u128) -> f64 {
-        const TWO_53: u128 = 1u128 << F64_SIG_BITS;
-        if sig >= TWO_53 {
-            sig >>= 1;
-            exp += 1;
-        }
-        let frac = sig & ((1u128 << (F64_SIG_BITS - 1)) - 1);
-        let biased = (exp + F64_EXP_BIAS) as u64;
-        let bits = (u64::from(neg) << 63) | (biased << 52) | (frac as u64);
-        f64::from_bits(bits)
+    ) -> Result<f64, MoneyError> {
+        let lo = f64::from_bits(lo_bits);
+        let hi = f64::from_bits(hi_bits);
+        let half = rational_cmp_midpoint(num, den, lo_bits, hi_bits);
+        let pick_hi = should_bump_f64(lo_bits & 1 != 0, neg, round, half)?;
+        let mag = if pick_hi { hi } else { lo };
+        Ok(if neg { -mag } else { mag })
     }
 
     fn expect_to_f64(numer: i128, denom: u128, round: Round) -> Result<f64, MoneyError> {
@@ -1209,22 +1201,37 @@ mod ratio_scalar_oracle {
         let neg = numer < 0;
         let num = BigInt::from(numer.unsigned_abs());
         let den = BigInt::from(denom);
-        let exp = log2_floor_rational(&num, &den);
-        let shift = (F64_SIG_BITS - 1) - exp;
-        let (sig, rem) = scale_rational_big(&num, &den, shift)?;
-        let mut sig = sig.to_u128().ok_or(MoneyError::Overflow)?;
-        if !rem.is_zero() {
-            let half_den = if shift >= 0 {
-                den.clone()
-            } else {
-                den << u32::try_from(-shift).expect("shift")
-            };
-            let bump = should_bump_f64(sig & 1 == 1, neg, round, half_bigint(&rem, &half_den))?;
-            if bump {
-                sig = sig.checked_add(1).ok_or(MoneyError::Overflow)?;
-            }
+
+        let lo_bits = largest_f64_le_rational(&num, &den);
+        if rational_eq_f64_bits(&num, &den, lo_bits) {
+            let lo = f64::from_bits(lo_bits);
+            return Ok(if neg { -lo } else { lo });
         }
-        Ok(assemble_f64_oracle(neg, exp, sig))
+
+        let hi_bits = if lo_bits == 0 {
+            F64_MIN_POS_NORMAL_BITS
+        } else if lo_bits == F64_MAX_FINITE_BITS {
+            f64::MAX.to_bits() + 1
+        } else {
+            lo_bits + 1
+        };
+
+        if round == Round::Unnecessary {
+            return Err(MoneyError::Inexact);
+        }
+        round_positive_between(lo_bits, hi_bits, neg, round, &num, &den)
+    }
+
+    fn cmp_rational_i128(numer: i128, denom: u128, bound: i128) -> std::cmp::Ordering {
+        let n = BigInt::from(numer);
+        let d = BigInt::from(denom);
+        let b = BigInt::from(bound);
+        n.cmp(&(b * d))
+    }
+
+    fn outside_i64_range(numer: i128, denom: u128) -> bool {
+        cmp_rational_i128(numer, denom, i128::from(i64::MAX)) == std::cmp::Ordering::Greater
+            || cmp_rational_i128(numer, denom, i128::from(i64::MIN)) == std::cmp::Ordering::Less
     }
 
     fn expect_to_i128(numer: i128, denom: u128, round: Round) -> Result<i128, MoneyError> {
