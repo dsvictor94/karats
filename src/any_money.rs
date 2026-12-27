@@ -278,6 +278,7 @@ where
     /// Returns [`MoneyError::CurrencyMismatch`] when the code or scale differs,
     /// [`MoneyError::DivisionByZero`] when `rhs` is zero (same currency), and
     /// [`MoneyError::Overflow`] when the quotient does not fit in [`crate::Ratio`].
+    #[must_use]
     pub fn checked_ratio(self, rhs: AnyMoney<'_, S>) -> Result<crate::Ratio, MoneyError> {
         same_currency(self.currency, rhs.currency)?;
         S::checked_ratio_raw(self.raw, rhs.raw)
