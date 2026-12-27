@@ -213,7 +213,7 @@ pub(crate) fn fit_i64_u64(neg: bool, mag: u64) -> Result<i64, MoneyError> {
 }
 
 #[inline]
-pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
+pub(crate) const fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
     if mag == 0 {
         return Ok(0);
     }
@@ -225,8 +225,10 @@ pub(crate) fn fit_i128_u128(neg: bool, mag: u128) -> Result<i128, MoneyError> {
         } else {
             Ok(-(mag as i128))
         }
+    } else if mag > i128::MAX as u128 {
+        Err(MoneyError::Overflow)
     } else {
-        i128::try_from(mag).map_err(|_| MoneyError::Overflow)
+        Ok(mag as i128)
     }
 }
 
