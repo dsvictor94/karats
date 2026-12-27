@@ -1057,6 +1057,8 @@ mod dec_store_oracle {
                 Just(3u128),
                 Just(10u128.pow(28)),
                 Just(MAX_COEFF as u128),
+                Just(u128::MAX),
+                Just(1u128 << 127),
             ],
             round in mode_index(),
         ) {
