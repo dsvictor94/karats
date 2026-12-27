@@ -341,12 +341,16 @@ impl Ratio {
     ///
     /// # Errors
     ///
-    /// Returns [`MoneyError::Overflow`] when `|self| ≥ 2^96` (no `Decimal` mantissa can
-    /// represent the magnitude at any scale), even under
-    /// [`Round::Unnecessary`](crate::Round::Unnecessary), consistent with `Dec`
-    /// [`Decimal`](rust_decimal::Decimal) division. The same error applies when rounding
-    /// would raise the coefficient to `2^96` or above (for example `(2^97 - 1) / 2` under
-    /// [`Round::HalfUp`](crate::Round::HalfUp) or [`Round::HalfEven`](crate::Round::HalfEven)).
+    /// - [`MoneyError::Inexact`]: `round` is [`Round::Unnecessary`](crate::Round::Unnecessary)
+    ///   and the exact rational does not fit in a [`Decimal`](rust_decimal::Decimal) (for example
+    ///   a non-terminating fraction, a terminating value whose natural scale exceeds 28, or one
+    ///   whose natural-scale coefficient exceeds 96 bits).
+    /// - [`MoneyError::Overflow`]: `|self| ≥ 2^96` (no `Decimal` mantissa can represent the
+    ///   magnitude at any scale), even under [`Round::Unnecessary`](crate::Round::Unnecessary),
+    ///   consistent with `Dec` [`Decimal`](rust_decimal::Decimal) division. The same error applies
+    ///   when rounding would raise the coefficient to `2^96` or above (for example `(2^97 - 1) / 2`
+    ///   under [`Round::HalfUp`](crate::Round::HalfUp) or
+    ///   [`Round::HalfEven`](crate::Round::HalfEven)).
     #[cfg(feature = "decimal")]
     #[cfg_attr(docsrs, doc(cfg(feature = "decimal")))]
     pub fn to_decimal(self, round: crate::Round) -> Result<rust_decimal::Decimal, MoneyError> {
